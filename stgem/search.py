@@ -1,0 +1,74 @@
+import numpy as np
+import torch
+from typing import Union
+from stgem.featurevector import FeatureVector
+class SearchSpace:
+    """
+    Represents an n-dimensional search space
+    Every input (decision variable) is normalized in the interval [-1,1]
+    The output (objective) is normalized in the interval [0,1]
+    """
+
+    def __init__(self, input_vector= None, input_dimension=0, output_dimension=1, constraint=None, seed=None):
+
+        assert not (input_vector and input_dimension >0)
+
+        if input_vector:
+            input_dimension = input_vector._dimension
+
+        self.input_vector = input_vector
+        self.input_dimension = input_dimension
+        self.I = np.empty((0, self.input_dimension))
+
+        self.output_dimension = output_dimension
+        self.O = np.empty((0, self.output_dimension))
+
+        if seed is None:
+            self.rng = np.random.RandomState()
+        else:
+            self.rng = np.random.RandomState(seed=seed)
+            torch.manual_seed(seed)
+
+        self.constraint = constraint
+
+    @property
+    def rng_state(self) -> dict:
+        return {"numpy": self.rng, "torch.random": torch.random.get_rng_state()}
+
+    @rng_state.setter
+    def rng_state(self, value: dict):
+        self.rng = value["numpy"]
+        torch.random.set_rng_state(value["torch.random"])
+
+    def is_valid(self, input: np.array) -> bool:
+        # This is here until valid tests are changed to preconditions. This
+        # line ensures that model-based SUTs work and can be pickled.
+        if self.constraint is None:
+            return True
+        else:
+            return self.constraint(input)
+
+    def sample_input_space(self, max_trials=10000) -> np.array:
+        for i in range(max_trials):
+            candidate = self.rng.uniform(-1, 1, size=self.input_dimension)
+            if self.is_valid(candidate):
+                return candidate
+        raise Exception("sample_input_space: max_trials exceeded")
+
+    def record_normalized(self, input: np.array, output: Union[np.array, float]):
+        self.I = np.append(self.I, [input], axis=0)
+        if np.isscalar(output):
+            self.O = np.append(self.O, [[output]], axis=0)
+        else:
+            self.O = np.append(self.O, [output], axis=0)
+
+
+
+    def record(self, input: FeatureVector, output: Union[np.array, float]):
+        self.record_normalized(input._as_normalized_array(), output)
+
+    def known_inputs(self):
+        return self.I
+
+    def known_outputs(self):
+        return self.O

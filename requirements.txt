@@ -1,0 +1,17 @@
+antlr4-python3-runtime==4.10
+click
+commonmark
+dill~=0.3.4
+GPyOpt
+keras~=2.8.0
+matplotlib
+multiprocess
+myst-parser
+numpy~=1.22.1
+pandas
+Platypus-Opt~=1.0.4
+pytest
+sphinx
+sphinx-rtd-theme
+tensorflow~=2.8.0
+torch~=1.12.1
