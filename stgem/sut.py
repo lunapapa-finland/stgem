@@ -1,4 +1,4 @@
-from stgem.featurevector import Feature, FeatureVector, Real
+from stgem.features import Feature, FeatureVector, Real
 import numpy as np
 from typing import Union
 import types

@@ -2,7 +2,7 @@ import numpy as np
 
 import stgem.monitor.stl.robustness as STL
 from stgem.monitor.stl.parser import parse
-from stgem.featurevector import FeatureVector
+from stgem.features import FeatureVector
 
 
 class STLRobustness:

@@ -42,6 +42,12 @@ class FeatureVector:
             r.append(n)
         return r
 
+    def _to_dict(self):
+        r = {}
+        for f, v in zip(self._features, self._values):
+            r[f._name] = v
+        return r
+
     def _from_normalized_values(self, nv):
         r = []
         i = 0

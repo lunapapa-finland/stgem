@@ -2,8 +2,8 @@ import numpy as np
 import math
 
 from stgem.budget import WallTime
-from stgem.featurevector import Real
-from stgem.teststrategy.task import falsify
+from stgem.features import Real
+from stgem.task import falsify
 
 
 def f1(

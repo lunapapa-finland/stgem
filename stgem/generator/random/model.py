@@ -101,7 +101,7 @@ class LHS(Random_Model):
 
         def random_func(self):
             self.current += 1
-            print(self.current, len(self.random_tests))
+            # print(self.current, len(self.random_tests))
             if self.current >= len(self.random_tests):
                 raise Exception("Random sample exhausted.")
 

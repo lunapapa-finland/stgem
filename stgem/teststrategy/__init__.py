@@ -5,11 +5,13 @@ from joblib import Parallel, delayed
 
 from stgem import logging
 from stgem.search import SearchSpace
+import math
 
 class TestStrategy:
     def __init__(self, budget):
         self.budget = budget
-    def setup(self, seed = None):
+
+    def setup(self, seed=None):
         pass
 
     def stop_condition(self) -> bool:
@@ -24,7 +26,6 @@ class TestStrategy:
     def finalize_run(self, data: pd.DataFrame):
         pass
 
-
     def _append_data(self, data: pd.DataFrame, step_result: dict):
         i = data.shape[0] + 1
         new_data = pd.DataFrame(columns=step_result.keys(), index=[i])
@@ -33,7 +34,6 @@ class TestStrategy:
             if type(v) is np.ndarray or type(v) is dict:
                 new_data[k] = new_data[k].astype(object)
         new_data.loc[i] = list(step_result.values())
-        new_data.insert(0, "TestStrategy", self.__class__.__name__)
         data = pd.concat([data, new_data])
         return data
 
@@ -47,7 +47,7 @@ class TestStrategy:
                 data = self._append_data(data, step_result)
                 self.finalize_step(data, step_result)
                 self.budget.consume("executions")
-                bar(1-self.budget.remaining())
+                bar(1 - self.budget.remaining())
                 if self.stop_condition():
                     break
             bar(1)
@@ -57,10 +57,10 @@ class TestStrategy:
     @classmethod
     def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1):
         if seed_factory is None:
-            seed_iterator=iter(range(1, n_replicas+ 1))
+            seed_iterator = iter(range(1, n_replicas + 1))
             seed_factory = (lambda: next(seed_iterator))
         else:
-            seed_factory =seed_factory
+            seed_factory = seed_factory
 
         # This is because the CI pipeline gets a segmentation fault for calling
         # garbage collection for some reason.
@@ -99,9 +99,9 @@ class TestStrategy:
             raise SystemExit("The number of workers must be positive.")
         elif n_workers == 1:
             # Do not use multiprocessing.
-            replicas=[]
+            replicas = []
             for idx in range(n_replicas):
-                replicas.append(run_one_replica(idx,done))
+                replicas.append(run_one_replica(idx, done))
         else:
             # Use multiprocessing
             indexes = range(n_replicas)
@@ -110,29 +110,46 @@ class TestStrategy:
         results = pd.DataFrame()
 
         for r in replicas:
-            results=pd.concat([results,r[0]], ignore_index=True)
+            results = pd.concat([results, r[0]], ignore_index=True)
             done.append(r[1])
 
         return results, done
 
+class OfflineTestGeneration(TestStrategy):
+    def __init__(self, sut, generator, budget):
+
+        self.sut = sut
+        self.generator = generator
+        self.budget = budget
+
+    def setup(self, seed=None):
+        self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
+        self.generator.setup(search_space=self.ss)
+
+    def stop_condition(self):
+        return self.budget.remaining() == 0
+
+    def step(self):
+        input_fv, _ = self.generator.generate_next(budget_remaining=self.budget.remaining())
+        return input_fv._to_dict()
 
 class ExploreExploitOneGoal(TestStrategy):
     def __init__(self, sut, explore_generator, exploit_generator, goal,
                  budget, budget_for_exploration=0.2, budget_for_training=0.8,
-                 fitness_thressold = 0.0
+                 fitness_thressold=0.0
                  ):
-        self.sut=sut
+        self.sut = sut
 
         self.explore_generator = explore_generator
         self.exploit_generator = exploit_generator
 
         self.goal = goal
 
-        self.budget=budget
-        self.budget_for_exploration=budget_for_exploration
-        self.budget_for_training= budget_for_training
+        self.budget = budget
+        self.budget_for_exploration = budget_for_exploration
+        self.budget_for_training = budget_for_training
 
-        self.min_fitness=1.0
+        self.min_fitness = 1.0
         self.fitness_thressold = fitness_thressold
 
     def setup(self, seed=None):
@@ -143,6 +160,7 @@ class ExploreExploitOneGoal(TestStrategy):
 
     def stop_condition(self):
         return self.budget.remaining() == 0 or self.min_fitness <= self.fitness_thressold
+
     def step(self):
 
         if self.budget.remaining() > 1 - self.budget_for_exploration:
@@ -155,19 +173,11 @@ class ExploreExploitOneGoal(TestStrategy):
         input_fv, robustness_estimation = generator.generate_next(budget_remaining=self.budget.remaining())
         output_fv = self.sut.execute_test_fv(input_fv)
         fitness = self.goal(input_fv, output_fv)
-        self.min_fitness = min (fitness, self.min_fitness)
+        self.min_fitness = min(fitness, self.min_fitness)
         self.ss.record(input_fv, fitness)
 
-        return self.report(generator, input_fv,output_fv, fitness)
-
-    def report(self, generator, input_fv, output_fv, fitness):
-        r= {'generator': generator.__class__.__name__, 'fitness': fitness}
-        for f,v in zip(input_fv._features, input_fv._values):
-            r[f._name] = v
-        for f,v in zip(output_fv._features, output_fv._values):
-            r[f._name] = v
+        r = {'generator': generator.__class__.__name__, 'fitness': fitness} | input_fv._to_dict() | output_fv._to_dict()
         return r
-
 
 
 class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
@@ -181,13 +191,13 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
             generator.train_on_search_space(budget=self.budget)
 
         input_fv, robustness_estimation = generator.generate_next(budget=self.budget)
-        output_fv = self.sut.execute_test(input_fv,budget=self.budget)
+        output_fv = self.sut.execute_test(input_fv, budget=self.budget)
 
         fitness = self.goal(input_fv, output_fv)
         self.min_fitness = min(self.min_fitness, fitness)
         self.ss.record(input_fv, fitness)
 
-        return {'generator': generator.__class__.__name__,'fitness': fitness}
+        return {'generator': generator.__class__.__name__, 'fitness': fitness}
 
 
 class FixedBudgetExploreExploitOneGoal(ExploreExploitOneGoal):

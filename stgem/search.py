@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 from typing import Union
-from stgem.featurevector import FeatureVector
+from stgem.features import FeatureVector
 class SearchSpace:
     """
     Represents an n-dimensional search space

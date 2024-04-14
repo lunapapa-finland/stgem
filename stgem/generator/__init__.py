@@ -2,7 +2,7 @@ import numpy as np
 
 from stgem import merge_dictionary, SearchSpace
 
-from stgem.featurevector import FeatureVector
+from stgem.features import FeatureVector
 
 class ZeroLevelGenerator:
     """Base class for all generation algorithms."""

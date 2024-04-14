@@ -1,7 +1,7 @@
 import numpy as np
 import math
-from stgem.featurevector import Real, RealVector
-from stgem.teststrategy.task import falsify
+from stgem.features import Real, RealVector
+from stgem.task import falsify
 
 
 def f1(

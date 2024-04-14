@@ -9,17 +9,17 @@ from stgem.sut import as_SystemUnderTest
 from stgem import logging
 import pandas as pd
 import time
-
-def falsify(sut, requirement, n = 0 , budget = None, generator="OGAN", robustness_threshold = 0.0):
+from stgem.teststrategy import OfflineTestGeneration
+def falsify(sut, requirement, n = 0 , budget = None, exploit_generator="OGAN", robustness_threshold = 0.0):
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:
         budget = Executions(n)
 
-    exploit_generator = asZeroLevelGenerator(generator)
+    exploit_generator = as_ZeroLevelGenerator(exploit_generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
 
-    print("\nAttempting to falsify {} using {} ".format(requirement, generator) )
+    print("\nAttempting to falsify {} using {} ".format(requirement, exploit_generator) )
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut= as_SystemUnderTest(sut),
@@ -48,11 +48,15 @@ def falsify(sut, requirement, n = 0 , budget = None, generator="OGAN", robustnes
     return results
 
 
-def asZeroLevelGenerator(generator) -> ZeroLevelGenerator:
+def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
-            case "Random":
+            case None:
                 generator = None
+            case "None":
+                generator = None
+            case "Random":
+                generator = RandomGenerator()
             case "OGAN":
                 generator = OGAN()
             case "WOGAN":
@@ -68,7 +72,7 @@ def generare_critical_tests(sut, requirement, n = 0 , budget = None, generator="
     if n > 0:
         budget = Executions(n)
 
-    exploit_generator = asZeroLevelGenerator(generator)
+    exploit_generator = as_ZeroLevelGenerator(generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
 
 
@@ -98,3 +102,43 @@ def generare_critical_tests(sut, requirement, n = 0 , budget = None, generator="
     print("All critical tests:")
     print(critical_results.sort_values(by='fitness', ascending=True))
     return critical_results, results
+
+from stgem.generator.random.model import Uniform, LHS, Halton
+def offline_test_generator( sut, n = 0, model = "Uniform" , budget =None):
+    assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
+
+    if n > 0:
+        budget = Executions(n)
+
+    match model:
+        case "Uniform":
+            mo = Uniform()
+        case "LHS":
+            assert n>0, "LHS sampling plan requires to know the number of tests in advance"
+            mo = LHS({"samples": n})
+        case "Halton":
+            mo = Halton()
+        case _:
+            raise "Unknown model"
+    generator = RandomGenerator(model=mo)
+
+    print("\nGenerating tests using Random {} ".format(model))
+    start = time.time()
+    tester = OfflineTestGeneration(
+     sut = as_SystemUnderTest(sut),
+     generator =generator,
+     budget = budget
+    )
+    results = tester.run()
+    end = time.time()
+
+    print("{} tests generated in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
+                                                                    len(results) / (end - start)))
+
+    pd.option_context('display.max_cols', None)
+    pd.option_context('display.max_rows', None)
+    pd.set_option('display.width', None)
+
+    print("All tests:")
+    print(results)
+    return results
