@@ -32,8 +32,18 @@ def test_offline_test_generation2():
     print(results[-10:])
 
 
-from stgem.task import offline_test_generator
+from stgem.task import offline_test_generator, generate_critical_tests
+
+
 def test_offline_test_generation3():
-    offline_test_generator(f1,n=20,model="Uniform")
-    offline_test_generator(f1,n=20,model="LHS")
-    offline_test_generator(f1,budget=WallTime(2), model= "Halton")
+    offline_test_generator(f1, n=20, generator="Uniform")
+    offline_test_generator(f1, n=20, generator="LHS")
+    offline_test_generator(f1, budget=WallTime(2), generator="Halton")
+
+
+def test_offline_test_generation3():
+    # first train a wogan generator online
+    critical_tests,all_tests,tester=generate_critical_tests(f1, "result>0", n=100, generator="WOGAN")
+    # then use trained wogan offline
+    trained_wogan = tester.exploit_generator
+    offline_test_generator(f1, n=20, generator=trained_wogan)
