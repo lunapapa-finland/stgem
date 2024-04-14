@@ -136,7 +136,7 @@ class ExploreExploitOneGoal(TestStrategy):
         self.fitness_thressold = fitness_thressold
 
     def setup(self, seed=None):
-        self.ss = SearchSpace(input_vector=self.sut.input_featurevector(), seed=seed)
+        self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
         self.explore_generator.setup(search_space=self.ss)
         if self.exploit_generator:
             self.exploit_generator.setup(search_space=self.ss)
