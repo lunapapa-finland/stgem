@@ -17,7 +17,7 @@ from stgem.generator.random import RandomGenerator
 def test_offline_test_generation():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
                                    generator=RandomGenerator(),
-                                   budget=WallTime(3))
+                                   budget=WallTime(2))
     results=tester.run()
     print(results[-10:])
 
@@ -36,4 +36,4 @@ from stgem.task import offline_test_generator
 def test_offline_test_generation3():
     offline_test_generator(f1,n=20,model="Uniform")
     offline_test_generator(f1,n=20,model="LHS")
-    offline_test_generator(f1,budget=WallTime(3), model= "Halton")
+    offline_test_generator(f1,budget=WallTime(2), model= "Halton")
