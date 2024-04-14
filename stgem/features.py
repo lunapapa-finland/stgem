@@ -1,24 +1,29 @@
 import math
 
 import numpy as np
-
+import copy
 
 class Feature:
-    pass
+
+    def _from_normalized_value(self,v):
+        raise NotImplemented
 
 
-class FeatureVector:
+    def _normalized_value(self,v):
+        raise NotImplemented
+
+class FeatureVector(Feature):
     def __init__(self, name="", values=None, from_normalized_values=None, features=None):
         self._name = name
         self._features = features
 
         if features is not None:
             for c in features:
-                assert isinstance(c, RealVector) or isinstance(c, Real)
+                assert isinstance(c, Feature)
 
         if from_normalized_values is not None:
             self._nvalues = from_normalized_values
-            self._values = self._from_normalized_values(from_normalized_values)
+            self._values = self._from_normalized_value(from_normalized_values)
         elif values is None:
             self._nvalues = None
             self._values = self._default_values()
@@ -29,12 +34,17 @@ class FeatureVector:
         # assert self.is_consistent()
 
     def __call__(self, name):
-        return FeatureVector(name, self._features)
+        newf= copy.deepcopy(self)
+        newf._name=name
+        return newf
 
     def _default_values(self):
         r = []
         for c in self._features:
-            if isinstance(c, RealVector):
+            if isinstance(c, FeatureVector):
+                c._values = c._default_values()
+                n= None
+            elif isinstance(c, RealVector):
                 n = RealVector(c._dimension, c._min_value, c._max_value)
             else:
                 # Real
@@ -43,12 +53,13 @@ class FeatureVector:
         return r
 
     def _to_dict(self):
+        # TODO Make it recursive...
         r = {}
         for f, v in zip(self._features, self._values):
             r[f._name] = v
         return r
 
-    def _from_normalized_values(self, nv):
+    def _from_normalized_value(self, nv):
         r = []
         i = 0
         for c in self._features:
@@ -63,12 +74,15 @@ class FeatureVector:
         return r
 
     def __getattr__(self, item):
-        idx = self._names.index(item)
+        try:
+            n = [c._name for c in self.__dict__["_features"]]
+            idx = n.index(item)
+        except:
+            raise AttributeError(item)
+
         v = self._values[idx]
-        # coerce lists, np arrays into vector and signal
         if isinstance(self._features[idx], FeatureVector):
-            if not isinstance(v, FeatureVector):
-                v = FeatureVector(values=v, features=self._features[idx])
+           return self._features[idx]
         return v
 
     def __setattr__(self, key, value):
@@ -93,30 +107,35 @@ class FeatureVector:
     def _from_values(self, values):
         return FeatureVector(values=values, features=self._features)
 
-    def _components_by_name(self):
+    def _set(self,value):
+        r=[]
+        for v,f in zip(value,self._features):
+            if isinstance(f,FeatureVector):
+                f._set(v)
+                r.append(None)
+            else:
+                r.append(v)
+        self._values = r
+
+    def _features_by_name(self):
         """Returns a dictionary with the components index by  names"""
         d = {}
         for c in self._features:
             d[c._name] = c
         return d
 
-    def _is_compatible(self, other_spec):
-        # TODO
-        return True
-
-    def _is_consistent(self):
-        # TODO
-        return True
 
     def _as_normalized_array(self):
-        # TODO This does not work because the values are packed...
         r = np.zeros(self._dimension)
         i = 0
         for v, c in zip(self._values, self._features):
-            n = c._normalized_values(v)
+            n = c._normalized_value(v)
             r[i:i + c._dimension] = n
             i = i + c._dimension
         return r
+
+    def _normalized_value(self, v):
+        return self._as_normalized_array()
 
     def _ranges_by_name(self):
         """Returns a dictionary with the ranges index by variable names"""
@@ -158,7 +177,7 @@ class RealVector(Feature):
             r.append(v)
         return r
 
-    def _normalized_values(self, values):
+    def _normalized_value(self, values):
         r = []
         for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
@@ -192,7 +211,7 @@ class Real(Feature):
     def _ranges(self):
         return [self.min_value, self.max_value]
 
-    def _normalized_values(self, x):
+    def _normalized_value(self, x):
         nA = -1
         nB = 1
 
@@ -228,7 +247,7 @@ class Integer(Real):
     def _dimension(self):
         return 1
 
-    def _normalized_values(self, x):
+    def _normalized_value(self, x):
         nA = -1
         nB = 1
         return nA + (nB - nA) * (x / self.max_value)
@@ -240,12 +259,6 @@ class Integer(Real):
     def _sample(self, rng):
         return int(rng.uniform(0, self.max_value + 1))
 
-    def _denormalize(self, x):
-        # We split [-1, 1] into len(self.values) parts, the first part
-        # corresponds to the first variable value, second to second variable,
-        # etc.
-        idx = int(0.5 * (x + 1) * len(self.values)) if x < 1 else len(self.values) - 1
-        return self.values[idx]
 
 
 class Categorical:
