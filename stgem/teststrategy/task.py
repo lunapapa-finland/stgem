@@ -16,19 +16,8 @@ def falsify(sut, requirement, n = 0 , budget = None, generator="OGAN", robustnes
     if n > 0:
         budget = Executions(n)
 
-    budget_for_exploration=0.2
-
-    if not isinstance(generator, ZeroLevelGenerator):
-        match generator:
-            case "Random":
-                exploit_generator = None
-                budget_for_exploration =1
-            case "OGAN":
-                exploit_generator = OGAN()
-            case "WOGAN":
-                exploit_generator = WOGAN()
-            case _:
-                raise "Unknown generator"
+    exploit_generator = asZeroLevelGenerator(generator)
+    budget_for_exploration = 0.2 if exploit_generator else 1
 
     print("\nAttempting to falsify {} using {} ".format(requirement, generator) )
     start = time.time()
@@ -58,25 +47,30 @@ def falsify(sut, requirement, n = 0 , budget = None, generator="OGAN", robustnes
     print(results.sort_values(by='fitness', ascending=True)[0:10])
     return results
 
+
+def asZeroLevelGenerator(generator) -> ZeroLevelGenerator:
+    if not isinstance(generator, ZeroLevelGenerator):
+        match generator:
+            case "Random":
+                generator = None
+            case "OGAN":
+                generator = OGAN()
+            case "WOGAN":
+                generator = WOGAN()
+            case _:
+                raise Exception("Unknown generator")
+    return generator
+
+
 def generare_critical_tests(sut, requirement, n = 0 , budget = None, generator="WOGAN", robustness_threshold = 0):
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:
         budget = Executions(n)
 
-    budget_for_exploration=0.2
+    exploit_generator = asZeroLevelGenerator(generator)
+    budget_for_exploration = 0.2 if exploit_generator else 1
 
-    if not isinstance(generator, ZeroLevelGenerator):
-        match generator:
-            case "Random":
-                exploit_generator = None
-                budget_for_exploration =1
-            case "OGAN":
-                exploit_generator = OGAN()
-            case "WOGAN":
-                exploit_generator = WOGAN()
-            case _:
-                raise "Unknown generator"
 
     print("\nGenerating critical tests {} using {} ".format(requirement, generator) )
     start = time.time()
