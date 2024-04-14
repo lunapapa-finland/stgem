@@ -66,7 +66,7 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     return generator
 
 
-def generare_critical_tests(sut, requirement, n = 0 , budget = None, generator="WOGAN", robustness_threshold = 0):
+def generate_critical_tests(sut, requirement, n = 0, budget = None, generator="WOGAN", robustness_threshold = 0):
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:
@@ -101,28 +101,29 @@ def generare_critical_tests(sut, requirement, n = 0 , budget = None, generator="
 
     print("All critical tests:")
     print(critical_results.sort_values(by='fitness', ascending=True))
-    return critical_results, results
+    return critical_results, results, tester
 
 from stgem.generator.random.model import Uniform, LHS, Halton
-def offline_test_generator( sut, n = 0, model = "Uniform" , budget =None):
+def offline_test_generator(sut, n = 0, generator ="Uniform", budget =None):
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:
         budget = Executions(n)
 
-    match model:
-        case "Uniform":
-            mo = Uniform()
-        case "LHS":
-            assert n>0, "LHS sampling plan requires to know the number of tests in advance"
-            mo = LHS({"samples": n})
-        case "Halton":
-            mo = Halton()
-        case _:
-            raise "Unknown model"
-    generator = RandomGenerator(model=mo)
+    if not isinstance(generator, ZeroLevelGenerator):
+        match generator:
+            case "Uniform":
+                mo = Uniform()
+            case "LHS":
+                assert n>0, "LHS sampling plan requires to know the number of tests in advance"
+                mo = LHS({"samples": n})
+            case "Halton":
+                mo = Halton()
+            case _:
+                raise "Unknown generator"
+        generator = RandomGenerator(model=mo)
 
-    print("\nGenerating tests using Random {} ".format(model))
+    print("\nGenerating tests using {}".format(generator.__class__.__name__))
     start = time.time()
     tester = OfflineTestGeneration(
      sut = as_SystemUnderTest(sut),
