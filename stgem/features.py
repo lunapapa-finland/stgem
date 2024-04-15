@@ -33,9 +33,11 @@ class FeatureVector(Feature):
 
         # assert self.is_consistent()
 
-    def __call__(self, name):
+    def __call__(self, name=""):
+        # clone
         newf= copy.deepcopy(self)
-        newf._name=name
+        if name !="":
+            newf._name=name
         return newf
 
     def _default_values(self):
