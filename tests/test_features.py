@@ -69,7 +69,9 @@ def test_features3():
     assert np.array_equal(fvuav._as_normalized_array(),expect)
     print(" OK")
 
+# TODO: Test categorial and integer features
 
+# TODO: Test Feature Vector as Python Function parameter
 def todo_stest_features2():
     # TODO Implement Signals
 
