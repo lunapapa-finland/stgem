@@ -3,14 +3,15 @@ import math
 import numpy as np
 import copy
 
+
 class Feature:
 
-    def _from_normalized_value(self,v):
+    def _from_normalized_value(self, v):
         raise NotImplemented
 
-
-    def _normalized_value(self,v):
+    def _normalized_value(self, v):
         raise NotImplemented
+
 
 class FeatureVector(Feature):
     def __init__(self, name="", values=None, from_normalized_values=None, features=None):
@@ -35,9 +36,9 @@ class FeatureVector(Feature):
 
     def __call__(self, name=""):
         # clone
-        newf= copy.deepcopy(self)
-        if name !="":
-            newf._name=name
+        newf = copy.deepcopy(self)
+        if name != "":
+            newf._name = name
         return newf
 
     def _default_values(self):
@@ -45,12 +46,12 @@ class FeatureVector(Feature):
         for c in self._features:
             if isinstance(c, FeatureVector):
                 c._values = c._default_values()
-                n= None
+                n = None
             elif isinstance(c, RealVector):
                 n = RealVector(c._dimension, c._min_value, c._max_value)
             else:
                 # Real
-                n = c.min_value
+                n = c._min_value
             r.append(n)
         return r
 
@@ -84,7 +85,7 @@ class FeatureVector(Feature):
 
         v = self._values[idx]
         if isinstance(self._features[idx], FeatureVector):
-           return self._features[idx]
+            return self._features[idx]
         return v
 
     def __setattr__(self, key, value):
@@ -109,10 +110,10 @@ class FeatureVector(Feature):
     def _from_values(self, values):
         return FeatureVector(values=values, features=self._features)
 
-    def _set(self,value):
-        r=[]
-        for v,f in zip(value,self._features):
-            if isinstance(f,FeatureVector):
+    def _set(self, value):
+        r = []
+        for v, f in zip(value, self._features):
+            if isinstance(f, FeatureVector):
                 f._set(v)
                 r.append(None)
             else:
@@ -125,7 +126,6 @@ class FeatureVector(Feature):
         for c in self._features:
             d[c._name] = c
         return d
-
 
     def _as_normalized_array(self):
         r = np.zeros(self._dimension)
@@ -195,14 +195,14 @@ class Real(Feature):
     def __init__(self, name="", min_value=-math.inf, max_value=+math.inf):
         self._name = name
         assert min_value < max_value
-        self.min_value = min_value
-        self.max_value = max_value
+        self._min_value = min_value
+        self._max_value = max_value
 
     def __getitem__(self, item):
         if item == 0:
-            return self.min_value
+            return self._min_value
         elif item == 1:
-            return self.max_value
+            return self._max_value
         else:
             raise KeyError
 
@@ -211,39 +211,40 @@ class Real(Feature):
         return 1
 
     def _ranges(self):
-        return [self.min_value, self.max_value]
+        return [self._min_value, self._max_value]
 
     def _normalized_value(self, x):
         nA = -1
         nB = 1
 
-        return nA + (nB - nA) * ((x - self.min_value) / (self.max_value - self.min_value))
+        return nA + (nB - nA) * ((x - self._min_value) / (self._max_value - self._min_value))
 
     def _from_normalized_value(self, x):
         """" returns x scaled from range [-1, 1] to [A, B]"""
-        return (self.max_value - self.min_value) * (x + 1) / 2 + self.min_value
+        return (self._max_value - self._min_value) * (x + 1) / 2 + self._min_value
 
     def _sample(self, rng):
-        return rng.uniform(self.min_value, self.max_value)
+        return rng.uniform(self._min_value, self._max_value)
 
 
 class Integer(Real):
-    # TODO
-    """A categorical variable with given discrete values"""
+    # TODO test his
+    """An integer in [0, max_value]"""
 
     def __init__(self, max_value):
-        self.max_value = max_value
+        self._min_value = 0
+        self._max_value = max_value
 
     def __getitem__(self, item):
         if item == 0:
             return 0
         elif item == 1:
-            return self.max_value
+            return self._max_value
         else:
             raise KeyError
 
     def _ranges(self):
-        return [0, self.max_value]
+        return [0, self._max_value]
 
     @property
     def _dimension(self):
@@ -252,44 +253,34 @@ class Integer(Real):
     def _normalized_value(self, x):
         nA = -1
         nB = 1
-        return nA + (nB - nA) * (x / self.max_value)
+        return nA + (nB - nA) * (x / self._max_value)
 
     def _from_normalized_value(self, x):
         """" returns x scaled from range [-1, 1] to [A, B]"""
-        return int(0.5 * (self.max_value * x + self.max_value))
+        return int((self._max_value - self._min_value) * (x + 1) / 2 + self._min_value)
 
     def _sample(self, rng):
-        return int(rng.uniform(0, self.max_value + 1))
+        return int(rng.uniform(0, self._max_value + 1))
 
 
+class Categorical(Integer):
+    # TODO test his
+    """An element in a finite set"""
 
-class Categorical:
-    # TODO
-    """A categorical variable with given discrete values"""
-
-    def __init__(self, values):
-        assert len(values) > 1
-        self.values = values
-
-    def __getitem__(self, item):
-        if item == 0:
-            return 0
-        elif item == 1:
-            return self.values - 1
-        else:
-            raise KeyError
-
-    def _denormalize(self, x):
-        # We split [-1, 1] into len(self.values) parts, the first part
-        # corresponds to the first variable value, second to second variable,
-        # etc.
-        idx = int(0.5 * (x + 1) * len(self.values)) if x < 1 else len(self.values) - 1
-        return self.values[idx]
+    def __init__(self, value_set):
+        assert len(value_set) > 1
+        self._value_set = value_set
+        self._min_value = value_set[0]
+        self._max_index = len(value_set) - 1
 
     def _normalize(self, x, nA, nB):
         """ returns a real number [nA,nB] """
-        idx = self.values.index(x) / (len(self.values) - 1)
+        idx = self._value_set.index(x) / self._max_index
         return nA + (nB - nA) * idx
 
+    def _from_normalized_value(self, x):
+        """" returns x scaled from range [-1, 1] to [A, B]"""
+        return self._value_set[int( self._max_index * (x + 1) / 2 )]
+
     def _sample(self, rng):
-        return int(rng.uniform(self.values))
+        return self._value_set[int(rng.uniform(self._value_set))]
