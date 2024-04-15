@@ -1,7 +1,7 @@
+import copy
 import math
 
 import numpy as np
-import copy
 
 
 class Feature:
@@ -36,10 +36,10 @@ class FeatureVector(Feature):
 
     def __call__(self, name=""):
         # clone
-        newf = copy.deepcopy(self)
+        new_feature = copy.deepcopy(self)
         if name != "":
-            newf._name = name
-        return newf
+            new_feature._name = name
+        return new_feature
 
     def _default_values(self):
         r = []
@@ -80,7 +80,7 @@ class FeatureVector(Feature):
         try:
             n = [c._name for c in self.__dict__["_features"]]
             idx = n.index(item)
-        except:
+        except (ValueError, KeyError):
             raise AttributeError(item)
 
         v = self._values[idx]
@@ -110,6 +110,9 @@ class FeatureVector(Feature):
     def _from_values(self, values):
         return FeatureVector(values=values, features=self._features)
 
+    def _to_values(self):
+        return copy.deepcopy(self._values)
+
     def _set(self, value):
         r = []
         for v, f in zip(value, self._features):
@@ -120,12 +123,6 @@ class FeatureVector(Feature):
                 r.append(v)
         self._values = r
 
-    def _features_by_name(self):
-        """Returns a dictionary with the components index by  names"""
-        d = {}
-        for c in self._features:
-            d[c._name] = c
-        return d
 
     def _as_normalized_array(self):
         r = np.zeros(self._dimension)
@@ -138,6 +135,13 @@ class FeatureVector(Feature):
 
     def _normalized_value(self, v):
         return self._as_normalized_array()
+
+    def _features_by_name(self):
+        """Returns a dictionary with the components index by  names"""
+        d = {}
+        for c in self._features:
+            d[c._name] = c
+        return d
 
     def _ranges_by_name(self):
         """Returns a dictionary with the ranges index by variable names"""
@@ -214,10 +218,7 @@ class Real(Feature):
         return [self._min_value, self._max_value]
 
     def _normalized_value(self, x):
-        nA = -1
-        nB = 1
-
-        return nA + (nB - nA) * ((x - self._min_value) / (self._max_value - self._min_value))
+        return 2 * ((x - self._min_value) / (self._max_value - self._min_value)) - 1
 
     def _from_normalized_value(self, x):
         """" returns x scaled from range [-1, 1] to [A, B]"""
@@ -251,9 +252,7 @@ class Integer(Real):
         return 1
 
     def _normalized_value(self, x):
-        nA = -1
-        nB = 1
-        return nA + (nB - nA) * (x / self._max_value)
+        return 2 * (x / self._max_value) - 1
 
     def _from_normalized_value(self, x):
         """" returns x scaled from range [-1, 1] to [A, B]"""
@@ -269,18 +268,18 @@ class Categorical(Integer):
 
     def __init__(self, value_set):
         assert len(value_set) > 1
-        self._value_set = value_set
+        self._value_list = value_set
         self._min_value = value_set[0]
         self._max_index = len(value_set) - 1
 
-    def _normalize(self, x, nA, nB):
-        """ returns a real number [nA,nB] """
-        idx = self._value_set.index(x) / self._max_index
-        return nA + (nB - nA) * idx
+    def _normalized_value(self, x):
+        """ returns a real number [-1,1] """
+        idx = self._value_list.index(x) / self._max_index
+        return 2 * idx -1
 
     def _from_normalized_value(self, x):
-        """" returns x scaled from range [-1, 1] to [A, B]"""
-        return self._value_set[int( self._max_index * (x + 1) / 2 )]
+        """" returns the member of _value_list based on a normalized index [-1,1]"""
+        return self._value_list[int(self._max_index * (x + 1) / 2)]
 
     def _sample(self, rng):
-        return self._value_set[int(rng.uniform(self._value_set))]
+        return self._value_list[int(rng.uniform(self._value_list))]
