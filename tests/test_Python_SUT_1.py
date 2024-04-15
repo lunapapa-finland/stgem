@@ -1,36 +1,52 @@
-import numpy as np
 import math
-from stgem.features import Real, RealVector
+
+import numpy as np
+
+from stgem.features import Real, RealVector, FeatureVector
 from stgem.task import falsify
 
 
 def f1(
         x1: Real(min_value=0, max_value=2 * math.pi),
         x2: Real(min_value=0, max_value=2 * math.pi),
-        x3: Real(min_value=0, max_value=2 * math.pi)) -> Real(min_value=0, max_value=300):
+        x3: Real(min_value=0, max_value=2 * math.pi)) \
+        -> Real(min_value=0, max_value=300
+                ):
+    return 300 - 101 * (np.sin(x1) + np.sin(x2 * 2) + np.sin(x3 * 3))
 
-    result = 300 - 100 * (np.sin(x1) + np.sin(x2 * 2) + np.sin(x3 * 3))
 
-    return result
-
-
-def test_Python_SUT_1():
-    falsify(f1, "return>0", 50)
+def test_python_sut_1():
+    falsify(f1, requirement="return>0", n=200)
 
 
 def f2(x: RealVector(3, 0, 2 * math.pi)) -> Real(min_value=0, max_value=300):
-    result = 300 - 100 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
+    result = 300 - 101 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
     return result
 
 
-def test_Python_SUT_2():
+def test_python_sut_2():
     falsify(f2, "return>0", 50)
 
 
-def f3(x: RealVector(3, 0, 2 * math.pi)) -> Real(min_value=0, max_value=300):
-    result = 300 - 100 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
+def f3(x: RealVector(3, 0, 2 * math.pi)) -> Real(name="result", min_value=0, max_value=300):
+    # named return value
+    result = 300 - 101 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
     return result
 
 
-def test_Python_SUT_3():
-    falsify(f3, "return>0", 50)
+def test_python_sut_3():
+    falsify(f3, "result>0", 50)
+
+# TODO
+
+def f4( x: RealVector(3, 0, 2 * math.pi)) \
+        -> FeatureVector("result", features=[
+            Real(name="r1", min_value=0, max_value=300),
+            Real(name="r2", min_value=0, max_value=300)
+        ]):
+    result = 300 - 100 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
+    return [result,300-result]
+
+
+def test_python_sut43():
+    falsify(f4, "result_r1>0", 50)
