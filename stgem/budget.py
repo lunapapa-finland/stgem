@@ -4,7 +4,7 @@ import math, time
 class Budget:
     def __init__(self, thresholds=None):
         # Setup the quantities and their initial values.
-        default_quantities = ["executions", "execution_time", "generation_time", "training_time", "wall_time"]
+        default_quantities = ["executions", "goal", "execution_time", "generation_time", "training_time", "wall_time"]
         self.quantities = {q: 0 for q in default_quantities}
 
         # Setup a budget directly reporting the corresponding quantity for the
@@ -88,6 +88,10 @@ class Budget:
 
 def Executions(n):
     return Budget({"executions": n})
+
+def Goal(n):
+    return Budget({"goal": n})
+
 
 def WallTime(seconds):
     return Budget({"wall_time": seconds})
