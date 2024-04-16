@@ -1,5 +1,5 @@
 from stgem.teststrategy import ExploreExploitOneGoal, FixedBudgetExploreExploitOneGoal
-from stgem.budget import Executions
+from stgem.budget import Goal, Executions
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
 from stgem.generator.wogan import WOGAN
@@ -10,7 +10,10 @@ from stgem import logging
 import pandas as pd
 import time
 from stgem.teststrategy import OfflineTestGeneration
+
 def falsify(sut, requirement, n = 0 , budget = None, exploit_generator="OGAN", robustness_threshold = 0.0):
+    """Attempts to falsify requirement for the system under test sut."""
+
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:
@@ -67,10 +70,10 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
 
 
 def generate_critical_tests(sut, requirement, n = 0, budget = None, generator="WOGAN", robustness_threshold = 0):
-    assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
+    assert (n > 0) ^ (budget is not None), "Specify either number of tests to generate n or a budget object"
 
     if n > 0:
-        budget = Executions(n)
+        budget = Goal(n)
 
     exploit_generator = as_ZeroLevelGenerator(generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
@@ -100,7 +103,10 @@ def generate_critical_tests(sut, requirement, n = 0, budget = None, generator="W
     pd.set_option('display.width', None)
 
     print("All critical tests:")
-    print(critical_results.sort_values(by='fitness', ascending=True))
+    if robustness_threshold>0:
+        print(critical_results.sort_values(by='fitness', ascending=True))
+    else:
+        print(critical_results)
     return critical_results, results, tester
 
 from stgem.generator.random.model import Uniform, LHS, Halton
