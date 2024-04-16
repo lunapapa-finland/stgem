@@ -172,7 +172,10 @@ class ExploreExploitOneGoal(TestStrategy):
 
         input_fv, robustness_estimation = generator.generate_next(budget_remaining=self.budget.remaining())
         output_fv = self.sut.execute_test_fv(input_fv)
+
         fitness = self.goal(input_fv, output_fv)
+        if fitness <= self.fitness_thressold:
+            self.budget.consume("goal")
         self.min_fitness = min(fitness, self.min_fitness)
         self.ss.record(input_fv, fitness)
 
@@ -194,10 +197,13 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
         output_fv = self.sut.execute_test(input_fv, budget=self.budget)
 
         fitness = self.goal(input_fv, output_fv)
+        if fitness <= self.fitness_thressold:
+            self.budget.consume("goal")
         self.min_fitness = min(self.min_fitness, fitness)
         self.ss.record(input_fv, fitness)
 
-        return {'generator': generator.__class__.__name__, 'fitness': fitness}
+        r = {'generator': generator.__class__.__name__, 'fitness': fitness} | input_fv._to_dict() | output_fv._to_dict()
+        return r
 
 
 class FixedBudgetExploreExploitOneGoal(ExploreExploitOneGoal):
