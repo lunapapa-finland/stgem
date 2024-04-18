@@ -147,8 +147,21 @@ class FeatureVector(Feature):
         """Returns a dictionary with the ranges index by variable names"""
         r = {}
         for c in self._features:
-            r[c._name] = c._ranges()
+            if isinstance(c, FeatureVector):
+                for k,v in c._ranges_by_name().items():
+                    r[c._name+"_"+k]=v
+            else:
+                r[c._name] = c._ranges()
+        print(r)
         return r
+
+    def _value_by_name(self,name):
+        ns=name.split("_")
+        idx = self._names.index(ns[0])
+        if len(ns)>1:
+            return self._features[idx]._value_by_name("_".join(ns[1:]))
+        else:
+            return self._values[idx]
 
     @property
     def _names(self):

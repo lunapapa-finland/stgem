@@ -1,7 +1,7 @@
 import numpy as np
 import math
 
-from stgem.budget import WallTime
+from stgem.budget import WallTime, Executions
 from stgem.features import Real
 from stgem.task import falsify
 
@@ -17,4 +17,4 @@ def f1(
 
 def test_falsify():
     # run for 10 seconds
-    falsify(f1, "result>0", budget= WallTime(10))
+    falsify(f1, "result>0", budget= Executions(250))

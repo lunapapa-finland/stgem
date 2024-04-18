@@ -17,7 +17,7 @@ def f1(
 import matplotlib.pyplot as plt
 def test_generare_critical_tests():
 
-    critical_tests, all_tests, tester=generate_critical_tests(f1, "result>0", generator="WOGAN", budget= WallTime(3), robustness_threshold=0.02)
+    critical_tests, all_tests, tester=generate_critical_tests(f1, "result>0", generator="WOGAN", n= 50, robustness_threshold=0.1)
 
     ax = plt.figure().add_subplot(projection='3d')
     ax.scatter( critical_tests["x1"], critical_tests["x2"], critical_tests["x3"])

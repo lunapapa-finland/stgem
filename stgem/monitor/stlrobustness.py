@@ -40,14 +40,14 @@ class STLRobustness:
         self.formula_variables = []
         self.time_bounded = []
 
-    def _setup_specification(self, signal_spec):
+    def _setup_specification(self, fv):
         def get_specification_object(specification, ranges, nu):
             if isinstance(specification, STL.STL):
                 return specification
             else:
                 return parse(specification, ranges=ranges, nu=nu)
 
-        self.specification = get_specification_object(self.specification_to_setup, signal_spec._ranges_by_name(),
+        self.specification = get_specification_object(self.specification_to_setup, fv._ranges_by_name(),
                                                       nu=self.nu)
         self.horizon = self.specification.horizon
 
@@ -91,12 +91,10 @@ class STLRobustness:
         trajectories = {}
         for var in self.formula_variables:
             try:
-                idx = output._names.index(var)
-                trajectories[var] = np.array([output._values[idx]])
+                trajectories[var] = [output._value_by_name(var)]
             except ValueError:
                 try:
-                    idx = test._names.index(var)
-                    trajectories[var] = np.array([test._values[idx]])
+                    trajectories[var] = [test._value_by_name(var)]
                 except ValueError:
                     raise Exception("Variable '{}' not in input or output variables.".format(var))
 

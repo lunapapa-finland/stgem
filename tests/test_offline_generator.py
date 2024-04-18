@@ -41,7 +41,7 @@ def test_offline_test_generation3():
     offline_test_generator(f1, budget=WallTime(2), generator="Halton")
 
 
-def test_offline_test_generation3():
+def test_offline_test_generation4():
     # first train a wogan generator online
     critical_tests,all_tests,tester=generate_critical_tests(f1, "result>0", n=100, generator="WOGAN")
     # then use trained wogan offline

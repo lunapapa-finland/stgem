@@ -37,16 +37,36 @@ def f3(x: RealVector(3, 0, 2 * math.pi)) -> Real(name="result", min_value=0, max
 def test_python_sut_3():
     falsify(f3, "result>0", 50)
 
-# TODO
+
 
 def f4( x: RealVector(3, 0, 2 * math.pi)) \
-        -> FeatureVector("result", features=[
+        -> FeatureVector( features=[
             Real(name="r1", min_value=0, max_value=300),
             Real(name="r2", min_value=0, max_value=300)
         ]):
-    result = 300 - 100 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
-    return [result,300-result]
+    result = 300 - 110 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
+    return [result, x[2]]
 
 
-def test_python_sut43():
-    falsify(f4, "result_r1>0", 50)
+def test_python_sut4():
+    falsify(f4, " (r1 > 0) and (r2 > 0.5) ", 50)
+
+
+# TODO
+
+def f5( x: RealVector(3, 0, 2 * math.pi)) \
+        -> FeatureVector(features=[
+            Real(name="r1", min_value=0, max_value=300),
+            Real(name="r2", min_value=0, max_value=300),
+            FeatureVector("r3", features=[
+              Real(name="x0", min_value=0, max_value=300),
+              Real(name="x1", min_value=0, max_value=300)
+                ])
+        ]):
+    result = 300 - 110 * (np.sin(x[0]) + np.sin(x[1] * 2) + np.sin(x[2] * 3))
+    return [result, x[2], [ x[0],x[1]]]
+
+
+
+def test_python_sut5():
+    falsify(f5, " (r1 > 0) and (r2 > 0.5) and (r3_x0 < 0.5) ", 50)
