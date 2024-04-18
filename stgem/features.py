@@ -212,7 +212,10 @@ class Signal(RealVector):
 
     def _normalized_value(self, values):
         r = []
-        for v in values[0]:
+        if len(values)==2 and not np.isscalar(values[0]):
+            # values are two lists: sampes and timestamps
+            values = values[0]
+        for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
         return r
 class Real(Feature):

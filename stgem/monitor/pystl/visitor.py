@@ -5,7 +5,7 @@ if __name__ is not None and "." in __name__:
 else:
     from stlParser import stlParser
 
-from stgem.monitor.stl.robustness import *
+from stgem.monitor.pystl.robustness import *
 
 # This class defines a complete generic visitor for a parse tree produced by stlParser.
 

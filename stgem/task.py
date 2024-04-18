@@ -4,7 +4,7 @@ from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
 from stgem.generator.wogan import WOGAN
 from stgem.generator.random import RandomGenerator
-from stgem.monitor import robustness
+from stgem.monitor.stl import robustness_monitor
 from stgem.sut import as_SystemUnderTest
 from stgem import logging
 import pandas as pd
@@ -26,7 +26,7 @@ def falsify(sut, requirement, n = 0 , budget = None, exploit_generator="OGAN", r
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut= as_SystemUnderTest(sut),
-        goal=robustness(requirement),
+        goal=robustness_monitor(requirement),
         explore_generator=RandomGenerator(),
         exploit_generator= exploit_generator,
         budget=budget,
@@ -83,7 +83,7 @@ def generate_critical_tests(sut, requirement, n = 0, budget = None, generator="W
     start = time.time()
     tester = FixedBudgetExploreExploitOneGoal(
         sut= as_SystemUnderTest(sut),
-        goal=robustness(requirement),
+        goal=robustness_monitor(requirement),
         explore_generator=RandomGenerator(),
         exploit_generator= exploit_generator,
         budget=budget,
