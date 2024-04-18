@@ -52,8 +52,6 @@ def test_python_sut4():
     falsify(f4, " (r1 > 0) and (r2 > 0.5) ", 50)
 
 
-# TODO
-
 def f5( x: RealVector(3, 0, 2 * math.pi)) \
         -> FeatureVector(features=[
             Real(name="r1", min_value=0, max_value=300),
