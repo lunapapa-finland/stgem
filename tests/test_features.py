@@ -72,19 +72,18 @@ def test_features3():
 # TODO: Test categorial and integer features
 
 # TODO: Test Feature Vector as Python Function parameter
-def todo_stest_features2():
+def test_signal1():
     # TODO Implement Signals
 
-    vt3 = FeatureVector(name="V", components=[
+    v3 = FeatureVector(name="V", features=[
         Real("e1", -100, 100),
         Real("e2", 100, 200),
-        SignalType(name="e3", samples=2, min_value=-100, max_value=100),
+        Signal(name="e3", samples=2, min_value=-100, max_value=100),
         Real("e4", 0, 500),
-    ])
+    ])._set( [-100,150,[[50, 50], [1, 2]], 250])
 
-    v3 = VectorValue(values=[-100, 150, SignalValue([50, 50], [1, 1]), 250], vtype=vt3)
-
-    assert np.array_equal(v3.as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
+    print(v3._values)
+    assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
 
     assert v3.e1 == -100
     v3.e1=21
@@ -93,6 +92,7 @@ def todo_stest_features2():
 
     print(v3.e1, v3.e2, v3.e3, v3.e3[0], v3.e4)
 
+def todo():
     fvt = Vector(name="car", components=[
         SignalType("GAS", 5, 0, 200),
         SignalType("BREAK", 5, 0, 200),

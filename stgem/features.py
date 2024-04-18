@@ -122,7 +122,7 @@ class FeatureVector(Feature):
             else:
                 r.append(v)
         self._values = r
-
+        return self
 
     def _as_normalized_array(self):
         r = np.zeros(self._dimension)
@@ -205,7 +205,16 @@ class RealVector(Feature):
     def _ranges(self):
         return [self._min_value, self._max_value]
 
+class Signal(RealVector):
+    def __init__(self, min_value, max_value, name="", samples=0, sampling_rate=1):
+        self._sampling_rate= sampling_rate
+        RealVector.__init__(self, samples, min_value, max_value, name)
 
+    def _normalized_value(self, values):
+        r = []
+        for v in values[0]:
+            r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
+        return r
 class Real(Feature):
     """A variable over a continuous range [min_value, max_value]."""
 
