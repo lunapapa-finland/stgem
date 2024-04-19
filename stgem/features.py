@@ -142,10 +142,12 @@ class FeatureVector(Feature):
         return self._as_normalized_array()
 
     def _feature_by_name(self, name):
-        for c in self._features:
-            if c._name == name:
-                return c
-        raise NameError(name)
+        ns = name.split(".")
+        idx = self._names.index(ns[0])
+        if len(ns) > 1:
+            return self._features[idx]._feature_by_name(".".join(ns[1:]))
+        else:
+            return self._features[idx]
 
     def _features_by_name(self):
         """Returns a dictionary with the components index by  names"""

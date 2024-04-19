@@ -274,6 +274,7 @@ class STLRobustness:
         return self._evaluate_signal_fv(vector)
 
     def _evaluate_fv(self, fv: FeatureVector) -> float:
+        # TODO: Remove, we always use the signals version
         if self.specification is None:
             # setup specification only during first call
             self._setup_specification(fv._ranges_by_name())
@@ -288,7 +289,7 @@ class STLRobustness:
         return self._evaluate_dict(trajectories)
 
     def _evaluate_dict(self, d: dict) -> float:
-
+        # TODO: Remove, we always use the signals version
         if self.specification is None:
             # setup specification only during first call
             self._setup_specification()
