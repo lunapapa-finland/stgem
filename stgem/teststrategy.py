@@ -161,7 +161,7 @@ class ExploreExploitOneGoal(TestStrategy):
         self.min_fitness = 1.0
         self.fitness_threshold = fitness_threshold
 
-    def setup(self, seed=None):
+    def setup(self, seed: int = None):
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
         self.explore_generator.setup(search_space=self.ss)
         if self.exploit_generator:

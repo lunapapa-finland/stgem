@@ -1,10 +1,9 @@
 import heapq
 
-from stgem.generator import ZeroLevelGenerator
+from stgem import logging, SearchSpace
 from stgem.exceptions import GenerationException
+from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan.model import Model, OGAN_Model
-
-from stgem import logging
 
 
 class OGAN(ZeroLevelGenerator):
@@ -19,27 +18,28 @@ class OGAN(ZeroLevelGenerator):
         "reset_each_training": False
     }
 
-    def __init__(self, model=None, parameters=None, model_parameters= None, input_dimension=0, search_space=None):
+    def __init__(self, model: Model = None, parameters: dict = None, model_parameters: dict = None,
+                 input_dimension: int = 0, search_space: SearchSpace = None):
         if model is None:
-            models = [ OGAN_Model(parameters=model_parameters)]
+            models = [OGAN_Model(parameters=model_parameters)]
         elif isinstance(model, Model):
-                models = [ model ]
+            models = [model]
         else:
-                models= model
-        super().__init__(models, parameters, input_dimension,search_space)
+            models = model
+        super().__init__(models, parameters, input_dimension, search_space)
 
     def setup(self, search_space):
         super().setup(search_space)
         self.first_training = True
-        self.model_trained = 0 # keeps track how many tests were generated when a model was previously trained
+        self.model_trained = 0  # keeps track how many tests were generated when a model was previously trained
 
-    def train(self, I, O, budget_remaining = 1.0):
+    def train(self, I, O, budget_remaining=1.0):
 
         self.performance.append({})
         discriminator_losses = []
         generator_losses = []
-        self.performance[-1]["discriminator_loss"]= discriminator_losses
-        self.performance[-1]["generator_loss"]= generator_losses
+        self.performance[-1]["discriminator_loss"] = discriminator_losses
+        self.performance[-1]["generator_loss"] = generator_losses
 
         # Currently we support only a single OGAN model.
         model = self.get_models(0)[0]
@@ -70,8 +70,7 @@ class OGAN(ZeroLevelGenerator):
             self.model_trained = self.tests_generated
         self.first_training = False
 
-
-    def generate_next_normalized(self, budget_remaining = 1.0):
+    def generate_next_normalized(self, budget_remaining=1.0):
 
         heap = []
         target_fitness = 0
@@ -103,7 +102,8 @@ class OGAN(ZeroLevelGenerator):
                     raise
 
                 # Pick only the valid tests.
-                valid_idx = [i for i in range(self.N_candidate_tests) if self.search_space.is_valid(candidate_tests[i]) == 1]
+                valid_idx = [i for i in range(self.N_candidate_tests) if
+                             self.search_space.is_valid(candidate_tests[i]) == 1]
                 candidate_tests = candidate_tests[valid_idx]
                 N_generated += self.N_candidate_tests
                 N_invalid += self.N_candidate_tests - len(valid_idx)
@@ -135,7 +135,8 @@ class OGAN(ZeroLevelGenerator):
         best_test = heap[0][2]
         best_estimated_objective = heap[0][0]
 
-        logging.debug("Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(best_test, best_estimated_objective, N_generated, N_invalid))
+        logging.debug(
+            "Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(
+                best_test, best_estimated_objective, N_generated, N_invalid))
 
         return best_test, best_estimated_objective
-

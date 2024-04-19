@@ -1,14 +1,14 @@
 import numpy as np
 
 import stgem.monitor.stl.robustness as STL
-from stgem.monitor.stl.parser import parse
 from stgem.features import FeatureVector
+from stgem.monitor.stl.parser import parse
 
 
 class STLRobustness:
     """Provides robustness for an STL specification.
 
-    By default the robustness is not scaled, but if scale is True and variable
+    By default, the robustness is not scaled, but if scale is True and variable
     ranges have been specified for the signals, then the robustness is scaled to
     [0, 1].
 
@@ -23,7 +23,7 @@ class STLRobustness:
     sometimes useful if the observed values are very close to 0 but positive
     and the machine learning models consider such a value to be 0. Raising the
     bar a bit can encourage the models to work harder and eventually produce
-    robustness which is nonpositive."""
+    robustness which is non-positive."""
 
     def __init__(self, specification, epsilon=0, scale=False, strict_horizon_check=True, nu=None):
         super().__init__()
@@ -65,7 +65,6 @@ class STLRobustness:
             if isinstance(node, STL.Finally):
                 self.time_bounded.append(node)
                 self.time_bounded.append(node.formula_robustness.formulas[0])
-
 
     def adjust_time_bounds(self):
         for x in self.time_bounded:
@@ -184,7 +183,7 @@ class STLRobustness:
 
         if False and output.is_vector_of_signals():
             # TODO fix this
-            self.sampling_period =output.get_sampling_period(self.time_bounded)
+            self.sampling_period = output.get_sampling_period(self.time_bounded)
             robustness, range = self._evaluate_vsignal(input, output)
         else:
             self.sampling_period = 1
@@ -204,4 +203,3 @@ class STLRobustness:
                 robustness = min(1, robustness)
 
         return robustness
-

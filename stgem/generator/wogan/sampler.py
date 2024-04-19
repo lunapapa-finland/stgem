@@ -1,5 +1,6 @@
 import numpy as np
 
+
 class Sampler:
     """Base class for samplers."""
 
@@ -36,6 +37,7 @@ class Sampler:
         values correspond to new tests."""
 
         raise NotImplementedError
+
 
 class SBST_Sampler(Sampler):
     """The default WOGAN sampler that was proposed in the paper 'Wasserstein
@@ -78,16 +80,17 @@ class SBST_Sampler(Sampler):
             # We increase the shift linearly according to the given initial and
             # given final value.
             if self.shift is None:
-                alpha1 = (self.shift_function_parameters["initial"] - self.shift_function_parameters["final"])/budget_remaining
+                alpha1 = (self.shift_function_parameters["initial"] - self.shift_function_parameters[
+                    "final"]) / budget_remaining
                 beta1 = self.shift_function_parameters["final"]
-                self.shift = lambda x: alpha1*x + beta1
+                self.shift = lambda x: alpha1 * x + beta1
 
             # We decrease the quantile linearly according to the given initial
             # and given final value.
             if self.quantile is None:
-                alpha2 = (self.quantile_start - self.quantile_end)/budget_remaining
+                alpha2 = (self.quantile_start - self.quantile_end) / budget_remaining
                 beta2 = self.quantile_end
-                self.quantile = lambda x: alpha2*x + beta2
+                self.quantile = lambda x: alpha2 * x + beta2
 
             self.first_call = False
 
@@ -101,7 +104,7 @@ class SBST_Sampler(Sampler):
         # exceeds M go to the highest bin.
         if x <= M:
             if x < M:
-                return int( (self.bins)/(M - m) * (x - m) )
+                return int((self.bins) / (M - m) * (x - m))
             else:
                 return self.bins - 1
         else:
@@ -112,7 +115,7 @@ class SBST_Sampler(Sampler):
 
         """
         The distribution on the bin indices is defined as follows. Suppose that
-        S is a nonnegative and decreasing function satisfying S(-x) = 1 - S(x)
+        S is a non-negative and decreasing function satisfying S(-x) = 1 - S(x)
         for all x. Consider the middle points of the bins. We map the middle
         point of the middle bin to 0 and the remaining middle points
         symmetrically around 0 with first middle point corresponding to -1 and
@@ -125,16 +128,16 @@ class SBST_Sampler(Sampler):
         # interval is mapped to 0 and otherwise the point common to the two
         # middle bin intervals is mapped to 0.
         if self.bins % 2 == 0:
-            h = lambda x: x - (int(self.bins/2) + 0.0) * (1/self.bins)
+            h = lambda x: x - (int(self.bins / 2) + 0.0) * (1 / self.bins)
         else:
-            h = lambda x: x - (int(self.bins/2) + 0.5) * (1/self.bins)
+            h = lambda x: x - (int(self.bins / 2) + 0.5) * (1 / self.bins)
 
         # We basically take the middle point of a bin interval, map it to
         # [-1, 1] and apply S on the resulting point to find the unnormalized
         # bin weight. The sink bin has weight 0.
         weights = np.zeros(shape=(self.bins + 1))
         for n in range(self.bins):
-            weights[n] = self.bin_weight(h((n + 0.5) * (1/self.bins)) + shift)
+            weights[n] = self.bin_weight(h((n + 0.5) * (1 / self.bins)) + shift)
 
         return weights
 
@@ -143,7 +146,8 @@ class SBST_Sampler(Sampler):
 
         shift = self.current_shift_value
 
-        if N == 0: return []
+        if N == 0:
+            return []
 
         weights = self.bin_weights(shift)
 
@@ -187,19 +191,19 @@ class SBST_Sampler(Sampler):
         Q = self.quantile(budget_remaining)
         O = np.sort(objectives)
         K = len(O)
-        M = O[:int(Q*len(objectives))][-1]
+        M = O[:int(Q * len(objectives))][-1]
         m = O[0]
         # Make M slightly bigger based on the number of tests. This comes from
         # the unbiased estimate for the support of uniform random variable. We
         # do analogously for the minimum.
-        M = min(1, ((K + 1)/K)*M)
-        m = max(0, ((K - 1)/K)*m)
+        M = min(1, ((K + 1) / K) * M)
+        m = max(0, ((K - 1) / K) * m)
         if self.zero_minimum:
             m = 0.0
 
         # Put the tests into bins. 
         # ---------------------------------------------------------------------
-        test_bins = {i:[] for i in range(self.bins + 1)}
+        test_bins = {i: [] for i in range(self.bins + 1)}
         for n, o in enumerate(objectives):
             test_bins[self.get_bin(o, M, m)].append(n)
 
@@ -232,6 +236,7 @@ class SBST_Sampler(Sampler):
             sample[c + n] = idx
 
         return sample
+
 
 class Quantile_Sampler(SBST_Sampler):
     """The quantile sampler is based on similar ideas as the SBST sampler. The
@@ -286,6 +291,7 @@ class Quantile_Sampler(SBST_Sampler):
 
         return idx
 
+
 class Random_Bin_Sampler(SBST_Sampler):
     """A sampler that has uniformly random weights on bins. Used for
     establishing baseline results. The settings work as in SBST_Sampler."""
@@ -312,7 +318,7 @@ class Random_Bin_Sampler(SBST_Sampler):
         if N == 0: return []
 
         # Equal weights on all bins except the sink bin that has weight 0.
-        weights = [1]*self.bins + [0]
+        weights = [1] * self.bins + [0]
         # If a bin has no tests, we set its sampling probability to 0.
         for n in range(self.bins):
             if len(bins[n]) == 0:
@@ -326,6 +332,7 @@ class Random_Bin_Sampler(SBST_Sampler):
 
         return idx
 
+
 class Random_Sampler(Sampler):
     """A sampler that samples the given tests uniformly randomly, that is, the
     tests are not binned as in Random_Sampler."""
@@ -334,4 +341,3 @@ class Random_Sampler(Sampler):
 
     def __call__(self, N, objectives, budget_remaining, new=None):
         return np.random.choice(list(range(len(objectives))), N)
-

@@ -14,7 +14,7 @@ class SearchSpace:
     """
 
     def __init__(self, input_vector: FeatureVector = None, input_dimension: int = 0, output_dimension: int = 1,
-                 constraint=None, seed=None):
+                 constraint=None, seed: int = None):
 
         assert not (input_vector and input_dimension > 0)
 

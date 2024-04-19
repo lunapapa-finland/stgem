@@ -1,11 +1,14 @@
-import numpy as np
-import heapq, importlib
+import heapq
+import importlib
 
-from stgem.generator import ZeroLevelGenerator
+import numpy as np
+
+from stgem import logging, SearchSpace
 from stgem.exceptions import GenerationException
+from stgem.generator import ZeroLevelGenerator
 from stgem.generator.model import Model
 from stgem.generator.wogan.model import WOGAN_Model
-from stgem import logging
+from stgem.generator.wogan.sampler import Sampler
 
 
 class WOGAN(ZeroLevelGenerator):
@@ -27,16 +30,22 @@ class WOGAN(ZeroLevelGenerator):
         }
     }
 
-    def __init__(self, model=None, parameters=None, model_parameters= None, input_dimension=0, search_space=None):
+    sampler: Sampler
+    objective_idx: int
+    model_trained: int
+    first_training: bool
+
+    def __init__(self, model: Model = None, parameters: dict = None, model_parameters: dict = None,
+                 input_dimension: int = 0, search_space: SearchSpace = None):
         if model is None:
-            models = [ WOGAN_Model(parameters=model_parameters)]
+            models = [WOGAN_Model(parameters=model_parameters)]
         elif isinstance(model, Model):
             models = [model]
         else:
             models = model
-        super().__init__(models,parameters, input_dimension,search_space)
+        super().__init__(models, parameters, input_dimension, search_space)
 
-    def setup(self, search_space):
+    def setup(self, search_space: SearchSpace):
         super().setup(search_space)
 
         # Load the sampler.
@@ -45,12 +54,13 @@ class WOGAN(ZeroLevelGenerator):
         self.sampler = sampler_class(parameters=self.sampler_parameters)
 
         self.initialize()
-    def initialize(self):
-        self.model_trained = 0 # Keeps track on how many tests were generated when a model was previously trained.
-        self.first_training = True
-        self.objective_idx = 0 # WOGAN only supports one objective
 
-    def train(self, I: np.array, O: np.array, budget_remaining: float = 0.5) -> dict :
+    def initialize(self):
+        self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
+        self.first_training = True
+        self.objective_idx = 0  # WOGAN only supports one objective
+
+    def train(self, I: np.array, O: np.array, budget_remaining: float = 0.5) -> dict:
         self.performance.append({})
 
         analyzer_losses = []
@@ -58,10 +68,10 @@ class WOGAN(ZeroLevelGenerator):
         generator_losses = []
         gradient_penalties = []
 
-        self.performance[-1]["analyzer_loss"]=analyzer_losses
-        self.performance[-1]["critic_loss"]= critic_losses
-        self.performance[-1]["generator_loss"]= generator_losses
-        self.performance[-1]["gradient_penalty"]= gradient_penalties
+        self.performance[-1]["analyzer_loss"] = analyzer_losses
+        self.performance[-1]["critic_loss"] = critic_losses
+        self.performance[-1]["generator_loss"] = generator_losses
+        self.performance[-1]["gradient_penalty"] = gradient_penalties
 
         # Currently we support only a single WOGAN model.
         model = self.get_models(0)[0]
@@ -73,8 +83,8 @@ class WOGAN(ZeroLevelGenerator):
         # During the first training, we ignore the delay.1
         if self.first_training or tests_generated - self.model_trained >= self.train_delay:
 
-            objectives_idx = list(range( tests_generated))
-            latest = [ tests_generated - 1 - i for i in
+            objectives_idx = list(range(tests_generated))
+            latest = [tests_generated - 1 - i for i in
                       range(self.train_delay)] if not self.first_training else []
 
             BS = min(self.wgan_batch_size, len(O))
@@ -109,10 +119,6 @@ class WOGAN(ZeroLevelGenerator):
             self.model_trained = tests_generated
 
         self.first_training = False
-
-
-
-
 
     def generate_next_normalized(self, budget_remaining: float = 0.5):
         # We generate a new valid test as follows. For each active model, we
@@ -183,8 +189,8 @@ class WOGAN(ZeroLevelGenerator):
 
         # Save information on how many tests needed to be generated etc.
         # -----------------------------------------------------------------
-        self.performance[-1]["N_tests_generated"]= N_generated
-        self.performance[-1]["N_invalid_tests_generated"]= N_invalid
+        self.performance[-1]["N_tests_generated"] = N_generated
+        self.performance[-1]["N_invalid_tests_generated"] = N_invalid
 
         best_next_input = heap[0][2]
         best_estimated_objective = heap[0][0]
@@ -194,4 +200,3 @@ class WOGAN(ZeroLevelGenerator):
                 best_next_input, best_estimated_objective, N_generated, N_invalid))
 
         return best_next_input, best_estimated_objective
-

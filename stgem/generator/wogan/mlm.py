@@ -2,10 +2,12 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+
 class WOGAN_NN(nn.Module):
     """Base class for simple dense neural networks."""
 
-    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, hidden_activation, batch_normalization=False, layer_normalization=False):
+    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, hidden_activation,
+                 batch_normalization=False, layer_normalization=False):
         super().__init__()
 
         # The dimension of the input vector.
@@ -74,10 +76,12 @@ class WOGAN_NN(nn.Module):
 
         return x
 
+
 class CriticNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN critic."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu", batch_normalization=False, layer_normalization=False):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu", batch_normalization=False,
+                 layer_normalization=False):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
@@ -85,12 +89,14 @@ class CriticNetwork(WOGAN_NN):
                          hidden_activation=hidden_activation,
                          batch_normalization=batch_normalization,
                          layer_normalization=layer_normalization
-        )
+                         )
+
 
 class GeneratorNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN generator."""
 
-    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu", batch_normalization=False, layer_normalization=False):
+    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu", batch_normalization=False,
+                 layer_normalization=False):
         super().__init__(input_shape=noise_dim,
                          hidden_neurons=hidden_neurons,
                          output_shape=output_shape,
@@ -98,7 +104,8 @@ class GeneratorNetwork(WOGAN_NN):
                          hidden_activation=hidden_activation,
                          batch_normalization=batch_normalization,
                          layer_normalization=layer_normalization
-                        )
+                         )
+
 
 class AnalyzerNetwork(WOGAN_NN):
     """Define a regression neural network model for the WOGAN analyzer."""
@@ -110,8 +117,9 @@ class AnalyzerNetwork(WOGAN_NN):
                          output_activation="sigmoid",
                          hidden_activation=hidden_activation,
                          layer_normalization=layer_normalization
-                        )
-    
+                         )
+
+
 class AnalyzerNetwork_classifier(WOGAN_NN):
     """Define a classification neural network model for the WOGAN analyzer."""
 
@@ -124,7 +132,8 @@ class AnalyzerNetwork_classifier(WOGAN_NN):
                          output_activation="linear",
                          hidden_activation="relu",
                          batch_normalization=True
-                        )
+                         )
+
 
 class AnalyzerNetwork_conv(nn.Module):
     """Defines a neural network model for the WOGAN analyzer which uses 1D
@@ -176,24 +185,24 @@ class AnalyzerNetwork_conv(nn.Module):
         C = nn.Conv1d(in_channels=1,
                       out_channels=feature_maps[0],
                       kernel_size=kernel_sizes[0][0],
-                      padding=kernel_sizes[0][0]-1
-                     )
+                      padding=kernel_sizes[0][0] - 1
+                      )
         M = nn.MaxPool1d(kernel_size=kernel_sizes[0][1],
-                         padding=kernel_sizes[0][1]-1
-                        )
+                         padding=kernel_sizes[0][1] - 1
+                         )
         x = M(C(x))
         self.conv_layers.append(C)
         self.maxpool_layers.append(M)
         for i, K in enumerate(feature_maps[1:]):
             C = nn.Conv1d(in_channels=feature_maps[i],
                           out_channels=K,
-                          kernel_size=kernel_sizes[i+1][0],
-                          padding=kernel_sizes[i+1][0]-1
-                         )
+                          kernel_size=kernel_sizes[i + 1][0],
+                          padding=kernel_sizes[i + 1][0] - 1
+                          )
             torch.nn.init.kaiming_uniform_(C.weight)
-            M = nn.MaxPool1d(kernel_size=kernel_sizes[i+1][1],
-                             padding=kernel_sizes[i+1][1]-1
-                            )
+            M = nn.MaxPool1d(kernel_size=kernel_sizes[i + 1][1],
+                             padding=kernel_sizes[i + 1][1] - 1
+                             )
             x = M(C(x))
             self.conv_layers.append(C)
             self.maxpool_layers.append(M)

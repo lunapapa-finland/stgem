@@ -1,7 +1,9 @@
-from stgem.features import Feature, FeatureVector, Real
-import numpy as np
-from typing import Union
 import types
+from typing import Union
+
+import numpy as np
+
+from stgem.features import Feature, FeatureVector
 
 
 class SystemUnderTest:
@@ -51,8 +53,8 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
             else:
                 add_to = self.output_features
 
-            if type(v) == list or type(v) == tuple:
-                # multple return parameters as list
+            if type(v) is list or type(v) is tuple:
+                # multiple return parameters as list
                 assert k == "return", "Only return values can be defined as a sequence of features"
                 for f in v:
                     assert f._name != "", "Feature should have a name"
@@ -66,7 +68,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
 
         assert len(self.output_features) == 1, "Missing annotation for the return value"
 
-    def execute_test_fv(self, input_fv: FeatureVector) ->  FeatureVector:
+    def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
         test = self.from_ipv_to_testinput(input_fv)
         output = self.function(*test)
         output_fv = self.from_testouput_to_ofv(output)

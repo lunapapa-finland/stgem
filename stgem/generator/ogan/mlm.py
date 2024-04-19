@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+
 class GeneratorNetwork(nn.Module):
     """Defines the neural network model for the GAN generator. """
 
@@ -53,9 +54,10 @@ class GeneratorNetwork(nn.Module):
         """:meta private:"""
         for layer in self.layers[:-1]:
             x = self.hidden_activation(layer(x))
-        x = torch.tanh(self.layers[-1](x)) # Squash the output values to [-1, 1].
+        x = torch.tanh(self.layers[-1](x))  # Squash the output values to [-1, 1].
 
         return x
+
 
 class DiscriminatorNetwork(nn.Module):
     """Defines the neural network model for the GAN discriminator."""
@@ -116,6 +118,7 @@ class DiscriminatorNetwork(nn.Module):
 
         return x
 
+
 class DiscriminatorNetwork1dConv(nn.Module):
     """Defines a neural network module for the GAN discriminator which uses 1D
     convolution. Useful when the test can be viewed as a time series."""
@@ -166,24 +169,24 @@ class DiscriminatorNetwork1dConv(nn.Module):
         C = nn.Conv1d(in_channels=1,
                       out_channels=feature_maps[0],
                       kernel_size=kernel_sizes[0][0],
-                      padding=kernel_sizes[0][0]-1
-                     )
+                      padding=kernel_sizes[0][0] - 1
+                      )
         M = nn.MaxPool1d(kernel_size=kernel_sizes[0][1],
-                         padding=kernel_sizes[0][1]-1
-                        )
+                         padding=kernel_sizes[0][1] - 1
+                         )
         x = M(C(x))
         self.conv_layers.append(C)
         self.maxpool_layers.append(M)
         for i, K in enumerate(feature_maps[1:]):
             C = nn.Conv1d(in_channels=feature_maps[i],
                           out_channels=K,
-                          kernel_size=kernel_sizes[i+1][0],
-                          padding=kernel_sizes[i+1][0]-1
-                         )
+                          kernel_size=kernel_sizes[i + 1][0],
+                          padding=kernel_sizes[i + 1][0] - 1
+                          )
             torch.nn.init.kaiming_uniform_(C.weight)
-            M = nn.MaxPool1d(kernel_size=kernel_sizes[i+1][1],
-                             padding=kernel_sizes[i+1][1]-1
-                            )
+            M = nn.MaxPool1d(kernel_size=kernel_sizes[i + 1][1],
+                             padding=kernel_sizes[i + 1][1] - 1
+                             )
             x = M(C(x))
             self.conv_layers.append(C)
             self.maxpool_layers.append(M)
@@ -210,4 +213,3 @@ class DiscriminatorNetwork1dConv(nn.Module):
         x = torch.sigmoid(self.bottom(x))
 
         return x
-

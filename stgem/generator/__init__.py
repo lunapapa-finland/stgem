@@ -1,15 +1,19 @@
+from typing import List
+
 import numpy as np
 
 from stgem import merge_dictionary, SearchSpace
-
 from stgem.features import FeatureVector
+from stgem.generator.model import Model
+
 
 class ZeroLevelGenerator:
     """Base class for all generation algorithms."""
 
     default_parameters = {}
 
-    def __init__(self, models=None, parameters=None, input_dimension=0, search_space=None):
+    def __init__(self, models: List[Model] = None, parameters: dict = None, input_dimension: int = 0,
+                 search_space: SearchSpace = None):
 
         self.performance = []
 
@@ -92,6 +96,6 @@ class ZeroLevelGenerator:
 
     def generate_next(self, budget_remaining: float = 1.0) -> tuple[FeatureVector, float]:
         assert self.search_space.input_vector
-        nv,estimation= self.generate_next_normalized(budget_remaining)
-        v= FeatureVector(features=self.search_space.input_vector._features, from_normalized_values=nv), estimation
+        nv, estimation = self.generate_next_normalized(budget_remaining)
+        v = FeatureVector(features=self.search_space.input_vector._features, from_normalized_values=nv), estimation
         return v
