@@ -7,7 +7,7 @@ from joblib import Parallel, delayed
 from stgem import logging
 from stgem.budget import Budget
 from stgem.generator import ZeroLevelGenerator
-from stgem.monitor import STLRobustness
+from stgem.monitor import Monitor
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
@@ -144,7 +144,7 @@ class ExploreExploitOneGoal(TestStrategy):
     ss: SearchSpace
 
     def __init__(self, sut: SystemUnderTest, explore_generator: ZeroLevelGenerator,
-                 exploit_generator: ZeroLevelGenerator, goal: STLRobustness,
+                 exploit_generator: ZeroLevelGenerator, goal: Monitor,
                  budget: Budget, budget_for_exploration: float = 0.2,
                  budget_for_training: float = 0.8, fitness_threshold: float = 0.0):
         super().__init__(budget)

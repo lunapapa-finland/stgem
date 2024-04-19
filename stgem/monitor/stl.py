@@ -3,8 +3,9 @@ import numpy as np
 import stgem.monitor.pystl.robustness as STL
 from stgem.monitor.pystl.parser import parse
 from stgem.features import FeatureVector, Signal
+from stgem.monitor import Monitor
 
-class STLRobustness:
+class STLRobustness(Monitor):
     """Provides robustness for an STL specification.
 
     By default the robustness is not scaled, but if scale is True and variable
