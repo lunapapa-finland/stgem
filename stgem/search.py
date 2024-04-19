@@ -1,7 +1,11 @@
+from typing import Union
+
 import numpy as np
 import torch
-from typing import Union
+
 from stgem.features import FeatureVector
+
+
 class SearchSpace:
     """
     Represents an n-dimensional search space
@@ -9,9 +13,10 @@ class SearchSpace:
     The output (objective) is normalized in the interval [0,1]
     """
 
-    def __init__(self, input_vector= None, input_dimension=0, output_dimension=1, constraint=None, seed=None):
+    def __init__(self, input_vector: FeatureVector = None, input_dimension: int = 0, output_dimension: int = 1,
+                 constraint=None, seed=None):
 
-        assert not (input_vector and input_dimension >0)
+        assert not (input_vector and input_dimension > 0)
 
         if input_vector:
             input_dimension = input_vector._dimension
@@ -61,8 +66,6 @@ class SearchSpace:
             self.O = np.append(self.O, [[output]], axis=0)
         else:
             self.O = np.append(self.O, [output], axis=0)
-
-
 
     def record(self, input: FeatureVector, output: Union[np.array, float]):
         self.record_normalized(input._as_normalized_array(), output)

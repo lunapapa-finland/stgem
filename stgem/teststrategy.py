@@ -1,14 +1,19 @@
-import pandas as pd
-import numpy as np
 import gc
+
+import numpy as np
+import pandas as pd
 from joblib import Parallel, delayed
 
 from stgem import logging
+from stgem.budget import Budget
+from stgem.generator import ZeroLevelGenerator
+from stgem.monitor import STLRobustness
 from stgem.search import SearchSpace
-import math
+from stgem.sut import SystemUnderTest
+
 
 class TestStrategy:
-    def __init__(self, budget):
+    def __init__(self, budget: Budget):
         self.budget = budget
 
     def setup(self, seed=None):
@@ -115,12 +120,13 @@ class TestStrategy:
 
         return results, done
 
-class OfflineTestGeneration(TestStrategy):
-    def __init__(self, sut, generator, budget):
 
+class OfflineTestGeneration(TestStrategy):
+    def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, budget: Budget):
+        super().__init__(budget)
+        self.ss = None
         self.sut = sut
         self.generator = generator
-        self.budget = budget
 
     def setup(self, seed=None):
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
@@ -133,11 +139,15 @@ class OfflineTestGeneration(TestStrategy):
         input_fv, _ = self.generator.generate_next(budget_remaining=self.budget.remaining())
         return input_fv._to_dict()
 
+
 class ExploreExploitOneGoal(TestStrategy):
-    def __init__(self, sut, explore_generator, exploit_generator, goal,
-                 budget, budget_for_exploration=0.2, budget_for_training=0.8,
-                 fitness_thressold=0.0
-                 ):
+    ss: SearchSpace
+
+    def __init__(self, sut: SystemUnderTest, explore_generator: ZeroLevelGenerator,
+                 exploit_generator: ZeroLevelGenerator, goal: STLRobustness,
+                 budget: Budget, budget_for_exploration: float = 0.2,
+                 budget_for_training: float = 0.8, fitness_threshold: float = 0.0):
+        super().__init__(budget)
         self.sut = sut
 
         self.explore_generator = explore_generator
@@ -145,12 +155,11 @@ class ExploreExploitOneGoal(TestStrategy):
 
         self.goal = goal
 
-        self.budget = budget
         self.budget_for_exploration = budget_for_exploration
         self.budget_for_training = budget_for_training
 
         self.min_fitness = 1.0
-        self.fitness_thressold = fitness_thressold
+        self.fitness_threshold = fitness_threshold
 
     def setup(self, seed=None):
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
@@ -159,7 +168,7 @@ class ExploreExploitOneGoal(TestStrategy):
             self.exploit_generator.setup(search_space=self.ss)
 
     def stop_condition(self):
-        return self.budget.remaining() == 0 or self.min_fitness <= self.fitness_thressold
+        return self.budget.remaining() == 0 or self.min_fitness <= self.fitness_threshold
 
     def select_and_train_generator(self):
         if self.budget.remaining() > 1 - self.budget_for_exploration:
@@ -178,7 +187,7 @@ class ExploreExploitOneGoal(TestStrategy):
         output_fv = self.sut.execute_test_fv(input_fv)
 
         fitness = self.goal(input_fv, output_fv)
-        if fitness <= self.fitness_thressold:
+        if fitness <= self.fitness_threshold:
             self.budget.consume("goal")
         self.min_fitness = min(fitness, self.min_fitness)
         self.ss.record(input_fv, fitness)
@@ -197,6 +206,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
             generator.train_on_search_space(budget=self.budget)
 
         return generator
+
 
 class FixedBudgetExploreExploitOneGoal(ExploreExploitOneGoal):
     def stop_condition(self):

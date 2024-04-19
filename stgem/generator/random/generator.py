@@ -1,18 +1,21 @@
+import numpy as np
+
+from stgem import SearchSpace
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.random.model import Model, Uniform
-import numpy as np
 
 
 class Random(ZeroLevelGenerator):
     """Baseline random algorithm for generating a test suite."""
 
-    def __init__(self, model=None, parameters=None, model_parameters=None, input_dimension=0, search_space=None):
+    def __init__(self, model: Model = None, parameters: dict = None, model_parameters: dict = None,
+                 input_dimension: int = 0, search_space: SearchSpace = None):
         if model is None:
             models = [Uniform(parameters=model_parameters)]
         elif isinstance(model, Model):
-                models = [ model ]
+            models = [model]
         else:
-                models= model
+            models = model
         super().__init__(models, parameters, input_dimension, search_space)
 
     def train(self, I: np.array, O: np.array, budget_remaining: float = 1.0) -> dict:
