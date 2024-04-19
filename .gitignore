@@ -1,0 +1,9 @@
+
+# Python virtual env
+venv
+
+# Python artifact cache
+__pycache__
+
+# IDE configs
+.idea
