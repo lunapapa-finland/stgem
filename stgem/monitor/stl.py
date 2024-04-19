@@ -4,7 +4,6 @@ import stgem.monitor.pystl.robustness as STL
 from stgem.monitor.pystl.parser import parse
 from stgem.features import FeatureVector, Signal
 
-
 class STLRobustness:
     """Provides robustness for an STL specification.
 
@@ -246,9 +245,8 @@ class STLRobustness:
         # Adjust time bounds.
         self.adjust_time_bounds()
 
-        robustness_signal, effective_range_signal = self.specification.eval(trajectories, fuzzy_scale=False)
-        print("rs",robustness_signal)
-        print("ers",effective_range_signal)
+        robustness_signal, effective_range_signal = self.specification.eval(trajectories)
+
         # Reset time bounds. This allows reusing the specifications.
         self.reset_time_bounds()
 
@@ -338,9 +336,9 @@ def robustness(obj, requirement, scale=default):
     elif type(obj) is dict:
         if scale is default:
             scale = False
-        assert scale==False, "Dictionary has no scale information"
+        assert not scale, "Dictionary has no scale information."
         m = STLRobustness(requirement, scale=False)
         return m._evaluate_signal_dict(obj)
     else:
-        raise "Unknown object type"
+        raise ValueError("Unknown object type.")
 

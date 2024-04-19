@@ -1,16 +1,16 @@
-import math
 from stgem.features import FeatureVector, Real, Signal
 from stgem.monitor.stl import robustness
 import pandas as pd
 import numpy as np
 
 def test_1():
-    d= {
+    d = {
         "x1": 0,
         "x2": 10,
         "x3": 20
     }
-    assert robustness(d,"x1>-10 and x2 < 15") == 5.0
+
+    assert robustness(d, "x1 > -10 and x2 < 15") == 5.0
 
 def test_2():
     f=  FeatureVector(features=[

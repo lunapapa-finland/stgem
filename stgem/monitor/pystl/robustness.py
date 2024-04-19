@@ -225,17 +225,6 @@ class STL:
     def __iter__(self):
         return TreeIterator(self)
 
-    def _scale(self, robustness_signal, range_signal=None):
-        """Scales the robustness according to the range signal in place."""
-
-        # Notice that we assume here that the range low endpoint is nonpositive
-        # and the range high endpoint is positive. The code will execute in all
-        # situations but might give unexpected results if the assumptions are
-        # not satisfied.
-        # TODO: Division by zero.
-        if range_signal is not None:
-            np.multiply(robustness_signal, (robustness_signal < 0)/(np.abs(range_signal[:,0])) + (robustness_signal >= 0)/range_signal[:,1], out=robustness_signal)
-
 class Atom(STL):
     """Base class for atoms."""
 
@@ -244,10 +233,10 @@ class Signal(Atom):
     def __init__(self, name, range=None):
         self.formulas = []
         self.name = name
-        self.range =copy.copy(range) if range is not None else None
+        self.range = copy.copy(range) if range is not None else None
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
@@ -265,7 +254,7 @@ class Constant(Atom):
         self.range = [val, val]
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range:
             effective_range_signal = np.full(shape=(len(traces.timestamps), 2), fill_value=self.val)
         else:
@@ -288,15 +277,15 @@ class Sum(Atom):
 
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        left_formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
-        right_formula_robustness, _ = self.formulas[1].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        left_formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
+        right_formula_robustness, _ = self.formulas[1].eval(traces, return_effective_range=False)
         return np.add(left_formula_robustness, right_formula_robustness, out=left_formula_robustness), effective_range_signal
 
 class Subtract(Atom):
@@ -313,15 +302,15 @@ class Subtract(Atom):
 
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        left_formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
-        right_formula_robustness, _ = self.formulas[1].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        left_formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
+        right_formula_robustness, _ = self.formulas[1].eval(traces, return_effective_range=False)
         return np.subtract(left_formula_robustness, right_formula_robustness, out=left_formula_robustness), effective_range_signal
 
 class Multiply(Atom):
@@ -336,15 +325,15 @@ class Multiply(Atom):
             self.range = [A, B]
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        left_formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
-        right_formula_robustness, _ = self.formulas[1].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        left_formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
+        right_formula_robustness, _ = self.formulas[1].eval(traces, return_effective_range=False)
         return np.multiply(left_formula_robustness, right_formula_robustness, out=left_formula_robustness), effective_range_signal
 
 class Divide(Atom):
@@ -363,15 +352,15 @@ class Divide(Atom):
             self.range = [A, B]
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        left_formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
-        right_formula_robustness, _ = self.formulas[1].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        left_formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
+        right_formula_robustness, _ = self.formulas[1].eval(traces, return_effective_range=False)
         return np.divide(left_formula_robustness, right_formula_robustness, out=left_formula_robustness), effective_range_signal
 
 class GreaterThan(Atom):
@@ -392,15 +381,15 @@ class GreaterThan(Atom):
 
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        left_formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
-        right_formula_robustness, _ = self.formulas[1].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        left_formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
+        right_formula_robustness, _ = self.formulas[1].eval(traces, return_effective_range=False)
         return np.subtract(left_formula_robustness, right_formula_robustness, out=left_formula_robustness), effective_range_signal
 
 class LessThan(Atom):
@@ -421,15 +410,15 @@ class LessThan(Atom):
 
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        left_formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
-        right_formula_robustness, _ = self.formulas[1].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        left_formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
+        right_formula_robustness, _ = self.formulas[1].eval(traces, return_effective_range=False)
         return np.subtract(right_formula_robustness, left_formula_robustness, out=right_formula_robustness), effective_range_signal
 
 class Abs(Atom):
@@ -451,14 +440,14 @@ class Abs(Atom):
 
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        formula_robustness, _ = self.formulas[0].eval(traces, fuzzy_scale=False, return_effective_range=False)
+        formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
         return np.abs(formula_robustness, out=formula_robustness), effective_range_signal
 
 class Equals(Atom):
@@ -486,14 +475,14 @@ class Equals(Atom):
 
         self.horizon = 0
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if return_effective_range and self.range is not None:
             effective_range_signal = np.empty(shape=(len(traces.timestamps), 2))
             effective_range_signal[:] = np.array([self.range[0], self.range[1]]).reshape(1, 2)
         else:
             effective_range_signal = None
 
-        robustness, _ = self.formula_robustness.eval(traces, fuzzy_scale=False, return_effective_range=False)
+        robustness, _ = self.formula_robustness.eval(traces, return_effective_range=False)
         return np.where(robustness == 0, 1, robustness), effective_range_signal
 
 class Next(STL):
@@ -503,18 +492,15 @@ class Next(STL):
         self.range = self.formulas[0].range.copy() if self.formulas[0].range is not None else None
         self.horizon = 1 + self.formulas[0].horizon
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        formula_robustness, formula_effective_range_signal = self.formulas[0].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        formula_robustness, formula_effective_range_signal = self.formulas[0].eval(traces, return_effective_range=return_effective_range)
         robustness = np.roll(formula_robustness, -1)[:-1]
         if return_effective_range and self.range is not None:
             effective_range_signal = np.roll(formula_effective_range_signal, -1)[:-1]
         else:
             effective_range_signal = None
 
-        if fuzzy_scale and return_effective_range and isinstance(self.formulas[0], Atom):
-            self._scale(robustness, formula_effective_range)
-
-        return robustness, formula_effective_range
+        return robustness, effective_range_signal
 
 class Until(STL):
 
@@ -531,9 +517,9 @@ class Until(STL):
 
         self.horizon = self.upper_time_bound +  max(self.formulas[0].horizon, self.formulas[1].horizon)
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        left_formula_robustness, left_formula_effective_range_signal = self.formulas[0].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
-        right_formula_robustness, right_formula_effective_range_signal = self.formulas[1].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        left_formula_robustness, left_formula_effective_range_signal = self.formulas[0].eval(traces, return_effective_range=return_effective_range)
+        right_formula_robustness, right_formula_effective_range_signal = self.formulas[1].eval(traces, return_effective_range=return_effective_range)
 
         robustness = np.empty(shape=(len(left_formula_robustness)))
         return_effective_range = return_effective_range and left_formula_effective_range_signal is not None and left_formula_effective_range_signal is not None
@@ -635,9 +621,6 @@ class Until(STL):
                 if return_effective_range:
                     effective_range_signal[current_time_pos] = right_formula_effective_range_signal[maximum_idx]
 
-        if fuzzy_scale and return_effective_range and isinstance(self.formulas[0], Atom):
-            self._scale(robustness, effective_range_signal)
-
         return robustness, effective_range_signal if return_effective_range else None
 
 class Global(STL):
@@ -649,8 +632,8 @@ class Global(STL):
         self.range = None if self.formulas[0].range is None else self.formulas[0].range.copy()
         self.horizon = self.upper_time_bound + self.formulas[0].horizon
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        formula_robustness, formula_effective_range_signal = self.formulas[0].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        formula_robustness, formula_effective_range_signal = self.formulas[0].eval(traces, return_effective_range=return_effective_range)
         robustness = np.empty(shape=(len(formula_robustness)))
         if return_effective_range and formula_effective_range_signal is not None:
             effective_range_signal = np.empty(shape=(len(formula_effective_range_signal), 2))
@@ -709,9 +692,6 @@ class Global(STL):
             prev_lower_bound_pos = prev_lower_bound_pos
             prev_upper_bound_pos = prev_upper_bound_pos
 
-        if fuzzy_scale and return_effective_range and isinstance(self.formulas[0], Atom):
-            self._scale(robustness, effective_range_signal)
-
         return robustness, effective_range_signal if return_effective_range and formula_effective_range_signal is not None else None
 
 class Finally(STL):
@@ -724,8 +704,8 @@ class Finally(STL):
         self.range = self.formula_robustness.range.copy() if self.formula_robustness.range is not None else None
         self.horizon = self.upper_time_bound + self.formulas[0].horizon
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        return self.formula_robustness.eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        return self.formula_robustness.eval(traces, return_effective_range=return_effective_range)
 
 class Not(STL):
 
@@ -738,16 +718,13 @@ class Not(STL):
 
         self.horizon = self.formulas[0].horizon
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        formula_robustness, formula_effective_range_signal = self.formulas[0].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        formula_robustness, formula_effective_range_signal = self.formulas[0].eval(traces, return_effective_range=return_effective_range)
         if return_effective_range and formula_effective_range_signal is not None:
             np.multiply(-1, formula_effective_range_signal, out=formula_effective_range_signal)
             effective_range_signal = np.roll(formula_effective_range_signal, -1, axis=1)
         else:
             effective_range_signal = None
-
-        if fuzzy_scale and effective_range_signal is not None and isinstance(self.formulas[0], Atom):
-            self._scale(formula_robustness, effective_range_signal)
 
         return np.multiply(-1, formula_robustness, out=formula_robustness), effective_range_signal
 
@@ -764,8 +741,8 @@ class Implication(STL):
 
         self.horizon = max(self.formulas[0].horizon, self.formulas[1].horizon)
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        return self.formula_robustness.eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        return self.formula_robustness.eval(traces, return_effective_range=return_effective_range)
 
 class Or(STL):
 
@@ -777,8 +754,8 @@ class Or(STL):
         self.range = self.formula_robustness.range.copy() if self.formula_robustness.range is not None else None
         self.horizon = self.formula_robustness.horizon
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
-        return self.formula_robustness.eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+    def eval(self, traces, return_effective_range=True):
+        return self.formula_robustness.eval(traces, return_effective_range=return_effective_range)
 
 class And(STL):
 
@@ -798,13 +775,13 @@ class And(STL):
         else:
             self.range = [min(A), min(B)]
 
-    def eval(self, traces, fuzzy_scale=False, return_effective_range=True):
+    def eval(self, traces, return_effective_range=True):
         if self.nu is None:
-            return self._eval_traditional(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+            return self._eval_traditional(traces, return_effective_range=return_effective_range)
         else:
-            return self._eval_alternative(traces, self.nu, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+            return self._eval_alternative(traces, self.nu, return_effective_range=return_effective_range)
 
-    def _eval_traditional(self, traces, fuzzy_scale, return_effective_range):
+    def _eval_traditional(self, traces, return_effective_range):
         """This is the usual and."""
 
         # Evaluate the robustness of all subformulas and save the robustness
@@ -812,7 +789,7 @@ class And(STL):
         M = len(self.formulas)
         ranges_available = False
         for i in range(M):
-            formula_robustness, formula_range_signal = self.formulas[i].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+            formula_robustness, formula_range_signal = self.formulas[i].eval(traces, return_effective_range=return_effective_range)
             if i == 0:
                 rho = np.empty(shape=(M, len(formula_robustness)))
                 if formula_range_signal is not None:
@@ -827,16 +804,13 @@ class And(STL):
                     del bounds
                     ranges_available = False
 
-            if fuzzy_scale and ranges_available and isinstance(self.formulas[i], Atom):
-                self._scale(rho[i,:], bounds[i,:])
-
         if ranges_available:
             min_idx = np.argmin(rho, axis=0)
             return rho[min_idx,np.arange(len(min_idx))], bounds[min_idx,np.arange(len(min_idx))]
         else:
             return np.min(rho, axis=0), None
 
-    def _eval_alternative(self, traces, nu, fuzzy_scale, return_effective_range):
+    def _eval_alternative(self, traces, nu, return_effective_range):
         """This is the alternative and."""
 
         # Evaluate the robustness of all subformulas and save the robustness
@@ -844,7 +818,7 @@ class And(STL):
         M = len(self.formulas)
         ranges_available = False
         for i in range(M):
-            formula_robustness, formula_range_signal = self.formulas[i].eval(traces, fuzzy_scale=fuzzy_scale, return_effective_range=return_effective_range)
+            formula_robustness, formula_range_signal = self.formulas[i].eval(traces, return_effective_range=return_effective_range)
             if i == 0:
                 rho = np.empty(shape=(M, len(formula_robustness)))
                 if return_effective_range and formula_range_signal is not None:
@@ -897,9 +871,6 @@ class And(STL):
                     else:
                         range_signal[i,0] = 0
                         range_signal[i,1] = np.dot(weights, bounds[:,i,1]) / np.sum(weights)
-
-            if fuzzy_scale and ranges_available and isinstance(self.formulas[i], Atom):
-                self._scale(robustness[i], range_signal[i])
 
         return robustness, range_signal if ranges_available else None
 
