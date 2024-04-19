@@ -1,4 +1,4 @@
-antlr4-python3-runtime==4.10
+antlr4-python3-runtime==4.13
 dill~=0.3.4
 tensorflow~=2.8.0
 torch~=1.12.1

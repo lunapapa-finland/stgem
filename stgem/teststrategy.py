@@ -177,7 +177,7 @@ class ExploreExploitOneGoal(TestStrategy):
         input_fv, robustness_estimation = generator.generate_next(budget_remaining=self.budget.remaining())
         output_fv = self.sut.execute_test_fv(input_fv)
 
-        fitness = self.goal(input_fv, output_fv)
+        fitness = self.goal(input_fv | output_fv)
         if fitness <= self.fitness_thressold:
             self.budget.consume("goal")
         self.min_fitness = min(fitness, self.min_fitness)

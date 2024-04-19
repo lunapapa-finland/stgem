@@ -62,6 +62,9 @@ class FeatureVector(Feature):
             r[f._name] = v
         return r
 
+    def __or__(self,other):
+        nv= FeatureVector(name=self._name, values=self._values + other._values, features=self._features + other._features)
+        return nv
     def _from_normalized_value(self, nv):
         r = []
         i = 0
@@ -149,17 +152,17 @@ class FeatureVector(Feature):
         for c in self._features:
             if isinstance(c, FeatureVector):
                 for k,v in c._ranges_by_name().items():
-                    r[c._name+"_"+k]=v
+                    r[c._name+"."+k]=v
             else:
                 r[c._name] = c._ranges()
         print(r)
         return r
 
     def _value_by_name(self,name):
-        ns=name.split("_")
+        ns=name.split(".")
         idx = self._names.index(ns[0])
         if len(ns)>1:
-            return self._features[idx]._value_by_name("_".join(ns[1:]))
+            return self._features[idx]._value_by_name(".".join(ns[1:]))
         else:
             return self._values[idx]
 

@@ -74,7 +74,7 @@ INF
     : 'inf' ;
 
 NAME
-    : LETTER (LETTER | [0-9] | '_')* ;
+    : LETTER (LETTER | [0-9] | '_' | ('.' LETTER ) )* ;
 
 NUMBER
     : (MINUS)? INT_NUMBER

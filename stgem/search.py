@@ -67,6 +67,7 @@ class SearchSpace:
     def record(self, input: FeatureVector, output: Union[np.array, float]):
         self.record_normalized(input._as_normalized_array(), output)
 
+    # TODO: Add a method record dataframe to record all the rows in a df
     def known_inputs(self):
         return self.I
 

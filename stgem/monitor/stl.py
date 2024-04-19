@@ -172,9 +172,6 @@ class STLRobustness:
             try:
                 trajectories[var] = [fv._value_by_name(var)]
             except ValueError:
-                try:
-                    trajectories[var] = [fv._value_by_name(var)]
-                except ValueError:
                     raise Exception("Variable '{}' not in Feature vector.".format(var))
 
         return self._evaluate_dict(trajectories)
@@ -216,16 +213,23 @@ class STLRobustness:
         return robustness
 
 
+
+
 def robustness_monitor(requirement, scale= True):
     monitor= STLRobustness(requirement,scale=scale)
     return monitor
 
+default = None
 
-def robustness(obj, requirement, scale=True):
+def robustness(obj, requirement, scale=default):
     if isinstance(obj, FeatureVector):
+        if scale is default:
+            scale = True
         m = STLRobustness(requirement, scale=scale)
         return m._evaluate_fv(obj)
     elif type(obj) is dict:
+        if scale is default:
+            scale = False
         assert scale==False, "Dictionary has no scale information"
         m = STLRobustness(requirement, scale=False)
         return m._evaluate_dict(obj)
