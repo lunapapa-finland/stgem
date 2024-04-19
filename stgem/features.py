@@ -1,6 +1,6 @@
 import copy
-import math
 
+import math
 import numpy as np
 
 
@@ -62,6 +62,11 @@ class FeatureVector(Feature):
             r[f._name] = v
         return r
 
+    def __or__(self, other):
+        nv = FeatureVector(name=self._name, values=self._values + other._values,
+                           features=self._features + other._features)
+        return nv
+
     def _from_normalized_value(self, nv):
         r = []
         i = 0
@@ -122,7 +127,7 @@ class FeatureVector(Feature):
             else:
                 r.append(v)
         self._values = r
-
+        return self
 
     def _as_normalized_array(self):
         r = np.zeros(self._dimension)
@@ -136,6 +141,12 @@ class FeatureVector(Feature):
     def _normalized_value(self, v):
         return self._as_normalized_array()
 
+    def _feature_by_name(self, name):
+        for c in self._features:
+            if c._name == name:
+                return c
+        raise NameError(name)
+
     def _features_by_name(self):
         """Returns a dictionary with the components index by  names"""
         d = {}
@@ -147,8 +158,21 @@ class FeatureVector(Feature):
         """Returns a dictionary with the ranges index by variable names"""
         r = {}
         for c in self._features:
-            r[c._name] = c._ranges()
+            if isinstance(c, FeatureVector):
+                for k, v in c._ranges_by_name().items():
+                    r[c._name + "." + k] = v
+            else:
+                r[c._name] = c._ranges()
+        print(r)
         return r
+
+    def _value_by_name(self, name):
+        ns = name.split(".")
+        idx = self._names.index(ns[0])
+        if len(ns) > 1:
+            return self._features[idx]._value_by_name(".".join(ns[1:]))
+        else:
+            return self._values[idx]
 
     @property
     def _names(self):
@@ -191,6 +215,29 @@ class RealVector(Feature):
 
     def _ranges(self):
         return [self._min_value, self._max_value]
+
+
+class Signal(RealVector):
+    def __init__(self, min_value, max_value, name="", samples=0, sampling_period=1):
+        self._sampling_period = sampling_period
+        RealVector.__init__(self, samples, min_value, max_value, name)
+
+    def _timestamps(self, values):
+        r = []
+        if len(values) == 2 and not np.isscalar(values[1]):
+            # values are two lists: sampes and timestamps
+            return values[1]
+        else:
+            return [self._sampling_period * i for i in range(len(values))]
+
+    def _normalized_value(self, values):
+        r = []
+        if len(values) == 2 and not np.isscalar(values[0]):
+            # values are two lists: sampes and timestamps
+            values = values[0]
+        for v in values:
+            r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
+        return r
 
 
 class Real(Feature):
@@ -275,7 +322,7 @@ class Categorical(Integer):
     def _normalized_value(self, x):
         """ returns a real number [-1,1] """
         idx = self._value_list.index(x) / self._max_index
-        return 2 * idx -1
+        return 2 * idx - 1
 
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""

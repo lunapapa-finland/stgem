@@ -51,7 +51,11 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
             if k != "return":
                 add_to = self.input_features
             else:
-                add_to = self.output_features
+                if  isinstance(v, FeatureVector):
+                    self.output_features=v._features
+                    continue
+                else:
+                    add_to = self.output_features
 
             if type(v) is list or type(v) is tuple:
                 # multiple return parameters as list
@@ -66,7 +70,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
                     v._name = k
                 add_to.append(v)
 
-        assert len(self.output_features) == 1, "Missing annotation for the return value"
+        assert len(self.output_features) >= 1, "Missing annotation for the return value"
 
     def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
         test = self.from_ipv_to_testinput(input_fv)

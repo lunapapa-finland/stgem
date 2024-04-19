@@ -1,12 +1,13 @@
 import matplotlib.pyplot as plt
+import seaborn as sns
 
 from stgem.features import FeatureVector
 
-
-def multiple_tests_scatter(fv: FeatureVector, title: str, test_names, tests):
-    nv = len(fv._features) - 1
+def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
+    nv = len(fv._features)-1
     nt = len(tests)
 
+    sns.set_style("darkgrid")
     fig, ax = plt.subplots(nv, nt)
     fig.set_figheight(5 * nv)
     fig.set_figwidth(5 * nt)

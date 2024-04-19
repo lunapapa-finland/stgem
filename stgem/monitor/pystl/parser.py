@@ -1,9 +1,9 @@
 from antlr4.CommonTokenStream import CommonTokenStream
 from antlr4.InputStream import InputStream
 
-from stgem.monitor.stl.stlLexer import stlLexer as Lexer
-from stgem.monitor.stl.stlParser import stlParser as Parser
-from stgem.monitor.stl.visitor import stlParserVisitor as Visitor
+from stgem.monitor.pystl.stlLexer import stlLexer as Lexer
+from stgem.monitor.pystl.stlParser import stlParser as Parser
+from stgem.monitor.pystl.visitor import stlParserVisitor as Visitor
 
 def parse(phi, ranges=None, nu=None):
     """ parses a specification requirement into an equivalent STL structure

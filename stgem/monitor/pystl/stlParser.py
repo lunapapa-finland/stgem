@@ -1,4 +1,4 @@
-# Generated from stlParser.g4 by ANTLR 4.10.1
+# Generated from stlParser.g4 by ANTLR 4.13.1
 # encoding: utf-8
 from antlr4 import *
 from io import StringIO
@@ -105,7 +105,7 @@ class stlParser ( Parser ):
 
     def __init__(self, input:TokenStream, output:TextIO = sys.stdout):
         super().__init__(input, output)
-        self.checkVersion("4.10.1")
+        self.checkVersion("4.13.1")
         self._interp = ParserATNSimulator(self, self.atn, self.decisionsToDFA, self.sharedContextCache)
         self._predicates = None
 
@@ -501,7 +501,7 @@ class stlParser ( Parser ):
                 self.signal(0)
                 self.state = 31
                 _la = self._input.LA(1)
-                if not(_la==stlParser.RELOP or _la==stlParser.EQUALITYOP):
+                if not(_la==13 or _la==14):
                     self._errHandler.recoverInline(self)
                 else:
                     self._errHandler.reportMatch(self)
@@ -587,7 +587,7 @@ class stlParser ( Parser ):
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 3)")
                         self.state = 50
                         _la = self._input.LA(1)
-                        if not(_la==stlParser.IMPLIESOP or _la==stlParser.EQUIVOP):
+                        if not(_la==21 or _la==22):
                             self._errHandler.recoverInline(self)
                         else:
                             self._errHandler.reportMatch(self)
@@ -763,7 +763,7 @@ class stlParser ( Parser ):
             self.state = 68
             self._errHandler.sync(self)
             token = self._input.LA(1)
-            if token in [stlParser.NUMBER]:
+            if token in [25]:
                 localctx = stlParser.SignalNumberContext(self, localctx)
                 self._ctx = localctx
                 _prevctx = localctx
@@ -771,14 +771,14 @@ class stlParser ( Parser ):
                 self.state = 58
                 self.match(stlParser.NUMBER)
                 pass
-            elif token in [stlParser.NAME]:
+            elif token in [24]:
                 localctx = stlParser.SignalNameContext(self, localctx)
                 self._ctx = localctx
                 _prevctx = localctx
                 self.state = 59
                 self.match(stlParser.NAME)
                 pass
-            elif token in [stlParser.LPAREN]:
+            elif token in [2]:
                 localctx = stlParser.SignalParenthesisExprContext(self, localctx)
                 self._ctx = localctx
                 _prevctx = localctx
@@ -789,7 +789,7 @@ class stlParser ( Parser ):
                 self.state = 62
                 self.match(stlParser.RPAREN)
                 pass
-            elif token in [stlParser.VBAR]:
+            elif token in [6]:
                 localctx = stlParser.SignalAbsExprContext(self, localctx)
                 self._ctx = localctx
                 _prevctx = localctx
@@ -824,7 +824,7 @@ class stlParser ( Parser ):
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 3)")
                         self.state = 71
                         _la = self._input.LA(1)
-                        if not(_la==stlParser.MULT or _la==stlParser.DIV):
+                        if not(_la==10 or _la==11):
                             self._errHandler.recoverInline(self)
                         else:
                             self._errHandler.reportMatch(self)
@@ -842,7 +842,7 @@ class stlParser ( Parser ):
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 2)")
                         self.state = 74
                         _la = self._input.LA(1)
-                        if not(_la==stlParser.PLUS or _la==stlParser.MINUS):
+                        if not(_la==8 or _la==9):
                             self._errHandler.recoverInline(self)
                         else:
                             self._errHandler.reportMatch(self)
@@ -920,14 +920,14 @@ class stlParser ( Parser ):
             self.enterOuterAlt(localctx, 1)
             self.state = 81
             _la = self._input.LA(1)
-            if not(_la==stlParser.LPAREN or _la==stlParser.LBRACK):
+            if not(_la==2 or _la==4):
                 self._errHandler.recoverInline(self)
             else:
                 self._errHandler.reportMatch(self)
                 self.consume()
             self.state = 82
             _la = self._input.LA(1)
-            if not(_la==stlParser.INF or _la==stlParser.NUMBER):
+            if not(_la==23 or _la==25):
                 self._errHandler.recoverInline(self)
             else:
                 self._errHandler.reportMatch(self)
@@ -936,14 +936,14 @@ class stlParser ( Parser ):
             self.match(stlParser.COMMA)
             self.state = 84
             _la = self._input.LA(1)
-            if not(_la==stlParser.INF or _la==stlParser.NUMBER):
+            if not(_la==23 or _la==25):
                 self._errHandler.recoverInline(self)
             else:
                 self._errHandler.reportMatch(self)
                 self.consume()
             self.state = 85
             _la = self._input.LA(1)
-            if not(_la==stlParser.RPAREN or _la==stlParser.RBRACK):
+            if not(_la==3 or _la==5):
                 self._errHandler.recoverInline(self)
             else:
                 self._errHandler.reportMatch(self)

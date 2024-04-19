@@ -1,0 +1,344 @@
+import numpy as np
+
+import stgem.monitor.pystl.robustness as STL
+from stgem.monitor.pystl.parser import parse
+from stgem.features import FeatureVector, Signal
+
+class STLRobustness:
+    """Provides robustness for an STL specification.
+
+    By default the robustness is not scaled, but if scale is True and variable
+    ranges have been specified for the signals, then the robustness is scaled to
+    [0, 1].
+
+    The parameter strict_horizon_check controls if an exception is raised if
+    the signal is too short to determine the truth value of the specification.
+    If False and the signal is too short, then the best estimate for the
+    robustness is returned, but this value might be incorrect if the signal is
+    augmented with appropriate values.
+
+    The parameter epsilon is a value which is added to positive robustness
+    values. A positive epsilon value thus makes falsification harder. This is
+    sometimes useful if the observed values are very close to 0 but positive
+    and the machine learning models consider such a value to be 0. Raising the
+    bar a bit can encourage the models to work harder and eventually produce
+    robustness which is nonpositive."""
+
+    def __init__(self, specification, epsilon=0, scale=False, strict_horizon_check=True, nu=None):
+        super().__init__()
+
+        self.nu = nu
+        self.specification = None
+        self.specification_to_setup = specification
+
+        self.epsilon = epsilon
+        self.scale = scale
+        self.strict_horizon_check = strict_horizon_check
+
+        # Find out variables of the formula and time bounded formulas.
+        self.formula_variables = []
+        self.time_bounded = []
+        self.sampling_period = 1
+
+    def setup(self):
+        # TODO
+
+
+        self.horizon = self.specification.horizon
+
+        # Find out variables of the formula and time bounded formulas.
+        self.formula_variables = []
+        self.time_bounded = []
+        for node in self.specification:
+            if isinstance(node, STL.Signal) and node.name not in self.formula_variables:
+                self.formula_variables.append(node.name)
+
+            if isinstance(node, (STL.Global, STL.Until)):
+                self.time_bounded.append(node)
+            if isinstance(node, STL.Finally):
+                self.time_bounded.append(node)
+                self.time_bounded.append(node.formula_robustness.formulas[0])
+
+        """
+        One problem with STL usage is that the differences between timestamps
+        (input or output) from the used Simulink models can be very small and
+        variable. We cannot simply take the minimum difference and use this as
+        a sampling step because this can lead into very small time steps and
+        thus to very long augmented signals. Very small time steps could be
+        unnecessary too as the STL formula might only refer to relatively big
+        time steps.
+
+        Our solution to the above is to figure out the smallest timestep
+        referred to in the STL formula and divide this into K equal pieces
+        (currently K = 10). This determines a sampling period and we sample all
+        signals according to this sampling period (if the SUT specifies even
+        lower sampling period, we use this). This can mean discarding signal
+        values or augmenting a signal. Currently we augment a signal by
+        assuming a constant value.
+        """
+
+        K = 10
+        smallest = 1
+        for x in self.time_bounded:
+            if x.lower_time_bound > 0 and x.lower_time_bound < smallest:
+                smallest = x.lower_time_bound
+            if x.upper_time_bound > 0 and x.upper_time_bound < smallest:
+                smallest = x.upper_time_bound
+        smallest /= K
+        if hasattr(self.sut, "sampling_step"):
+            self.sampling_period = min(smallest, self.sut.sampling_step)
+        else:
+            self.sampling_period = smallest
+
+    def _setup_specification(self, ranges=None):
+        def get_specification_object(specification, ranges, nu):
+            if isinstance(specification, STL.STL):
+                return specification
+            else:
+                return parse(specification, ranges=ranges, nu=nu)
+
+        self.specification = get_specification_object(self.specification_to_setup, ranges,
+                                                      nu=self.nu)
+        self.horizon = self.specification.horizon
+
+        # Find out variables of the formula and time bounded formulas.
+        self.formula_variables = []
+        self.time_bounded = []
+
+
+        if self.scale and self.specification.range is None:
+            raise Exception(
+                "The specification does not include a range for robustness. This is needed for scaling.")
+        self.specification_to_setup = None
+
+        for node in self.specification:
+            if isinstance(node, STL.Signal) and node.name not in self.formula_variables:
+                self.formula_variables.append(node.name)
+
+            if isinstance(node, (STL.Global, STL.Until)):
+                self.time_bounded.append(node)
+            if isinstance(node, STL.Finally):
+                self.time_bounded.append(node)
+                self.time_bounded.append(node.formula_robustness.formulas[0])
+
+        """
+        One problem with STL usage is that the differences between timestamps
+        (input or output) from the used Simulink models can be very small and
+        variable. We cannot simply take the minimum difference and use this as
+        a sampling step because this can lead into very small time steps and
+        thus to very long augmented signals. Very small time steps could be
+        unnecessary too as the STL formula might only refer to relatively big
+        time steps.
+
+        Our solution to the above is to figure out the smallest timestep
+        referred to in the STL formula and divide this into K equal pieces
+        (currently K = 10). This determines a sampling period and we sample all
+        signals according to this sampling period (if the SUT specifies even
+        lower sampling period, we use this). This can mean discarding signal
+        values or augmenting a signal. Currently we augment a signal by
+        assuming a constant value.
+        """
+
+        K = 10
+        smallest = 1
+        for x in self.time_bounded:
+            if x.lower_time_bound > 0 and x.lower_time_bound < smallest:
+                smallest = x.lower_time_bound
+            if x.upper_time_bound > 0 and x.upper_time_bound < smallest:
+                smallest = x.upper_time_bound
+        smallest /= K
+
+        self.sampling_period = smallest
+
+    def adjust_time_bounds(self):
+        for x in self.time_bounded:
+            x.old_lower_time_bound = x.lower_time_bound
+            x.old_upper_time_bound = x.upper_time_bound
+            x.lower_time_bound = int(x.lower_time_bound / self.sampling_period)
+            x.upper_time_bound = int(x.upper_time_bound / self.sampling_period)
+
+    def reset_time_bounds(self):
+        for x in self.time_bounded:
+            x.lower_time_bound = x.old_lower_time_bound
+            x.upper_time_bound = x.old_upper_time_bound
+
+    def _evaluate_scalar(self, trajectories):
+        # We assume that the output is a single observation of a signal. It
+        # follows that not all STL formulas have a clear interpretation (like
+        # always[0,30](x1 > 0 and x2 > 0). It is up to the user to ensure a
+        # reasonable interpretation.
+
+        # self.specification.reset()
+
+        timestamps = np.arange(1)
+        traces = STL.Traces(timestamps, trajectories)
+        robustness_signal, effective_range_signal = self.specification.eval(traces)
+
+        return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
+
+    def _evaluate_signal_fv(self, fv: FeatureVector):
+
+        """
+        Here we find the robustness at time 0.
+
+        We assume that the user guarantees that time is increasing. Floating
+        point numbers and timestamp search do not go well together: we have 0.1
+        != 0.1000000001 etc. This can lead to erroneous results. The solution
+        is to use integer timestamps. Using integer timestamps then requires
+        scaling the time intervals occurring in the specification formulas.
+        This as already done in the setup method.
+        """
+
+        if self.specification is None:
+            # setup specification only during first call
+            self._setup_specification(fv._ranges_by_name())
+
+        args = {}
+        for var in self.formula_variables:
+            try:
+                if isinstance(fv._feature_by_name(var), Signal):
+                    # extract timestamp from signal
+                    self.sampling_period = min (self.sampling_period, fv._feature_by_name(var)._sampling_period)
+                    timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
+                    v = fv._value_by_name(var)
+                else:
+                    timestamps=[0]
+                    v=[fv._value_by_name(var)]
+                args[var]=timestamps
+                args[var]=(v)
+            except ValueError:
+                    raise Exception("Variable '{}' not in Feature vector.".format(var))
+
+        return self._evaluate_signal_dict(args)
+
+    def _evaluate_signal_dict(self,d):
+
+        if self.specification is None:
+            # setup specification only during first call
+            self._setup_specification()
+
+        args=[]
+        for k,v in d.items():
+            args.append(k)
+            if np.isscalar(v):
+                v=[v]
+            if len(v)==2:
+                s=v[0]
+                t=v[1]
+            else:
+                s=v
+                t=[i for i in range(len(v))]
+            args.append(t)
+            args.append(s)
+
+        trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=self.sampling_period) #, sampling_period=self.sampling_period)
+
+        # Use integer timestamps.
+        trajectories.timestamps = np.arange(len(trajectories.timestamps))
+
+        # Allow slight inaccuracy in horizon check.
+        if self.strict_horizon_check and self.horizon - 1e-2 > trajectories.timestamps[-1]:
+            raise Exception(
+                "The horizon {} of the formula is too long compared to signal length {}. The robustness cannot be computed.".format(
+                    self.horizon, trajectories.timestamps[-1]))
+
+        # Adjust time bounds.
+        self.adjust_time_bounds()
+
+        robustness_signal, effective_range_signal = self.specification.eval(trajectories)
+
+        # Reset time bounds. This allows reusing the specifications.
+        self.reset_time_bounds()
+
+        #return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
+
+        # Scale the robustness to [0,1] if required.
+        # TODO: Should epsilon be added even if no scaling is applied?
+        robustness =  robustness_signal[0]
+        erange  = effective_range_signal[0] if effective_range_signal is not None else None
+
+        if self.scale:
+            if erange is None:
+                raise Exception("Scaling of robustness values requested but no scale available.")
+
+            if robustness <= 0:
+                robustness = 0
+            else:
+                robustness *= 1 / erange[1]
+                robustness += self.epsilon
+                robustness = min(1, robustness)
+
+        return robustness
+
+    def __call__(self, vector: FeatureVector) -> float:
+        return self._evaluate_signal_fv(vector)
+
+    def _evaluate_fv(self, fv: FeatureVector) -> float:
+        if self.specification is None:
+            # setup specification only during first call
+            self._setup_specification(fv._ranges_by_name())
+
+        trajectories = {}
+        for var in self.formula_variables:
+            try:
+                trajectories[var] = [fv._value_by_name(var)]
+            except ValueError:
+                    raise Exception("Variable '{}' not in Feature vector.".format(var))
+
+        return self._evaluate_dict(trajectories)
+
+    def _evaluate_dict(self, d: dict) -> float:
+
+        if self.specification is None:
+            # setup specification only during first call
+            self._setup_specification()
+
+
+        nd={}
+        for k,v in d.items():
+            if np.isscalar(v):
+                nd[k]=[v]
+            else:
+                nd[k]=v
+
+        robustness, range = self._evaluate_scalar(nd)
+
+        # Scale the robustness to [0,1] if required.
+        # TODO: Should epsilon be added even if no scaling is applied?
+        if self.scale:
+            if range is None:
+                raise Exception("Scaling of robustness values requested but no scale available.")
+
+            if robustness <= 0:
+                robustness = 0
+            else:
+                robustness *= 1 / range[1]
+                robustness += self.epsilon
+                robustness = min(1, robustness)
+
+        return robustness
+
+
+
+
+def robustness_monitor(requirement, scale= True):
+    monitor= STLRobustness(requirement,scale=scale)
+    return monitor
+
+default = None
+
+def robustness(obj, requirement, scale=default):
+    if isinstance(obj, FeatureVector):
+        if scale is default:
+            scale = True
+        m = STLRobustness(requirement, scale=scale)
+        return m._evaluate_signal_fv(obj)
+    elif type(obj) is dict:
+        if scale is default:
+            scale = False
+        assert not scale, "Dictionary has no scale information."
+        m = STLRobustness(requirement, scale=False)
+        return m._evaluate_signal_dict(obj)
+    else:
+        raise ValueError("Unknown object type.")
+
