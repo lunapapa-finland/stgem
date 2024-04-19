@@ -90,6 +90,7 @@ def test_s4():
 from stgem.task import falsify
 
 def test_s5():
+    # TODO: WIP
     def f1( x: Signal(samples=5, min_value=0, max_value=10) ) \
             -> Signal(name="y",min_value=0, max_value=10):
         print(x)
