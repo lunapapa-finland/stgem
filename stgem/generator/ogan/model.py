@@ -1,16 +1,17 @@
-import copy, importlib
+import copy
+import importlib
 
 import numpy as np
 import torch
 
-from stgem.generator.model import Model
+from stgem import config, SearchSpace
 from stgem import filter_arguments
-from stgem.exceptions import AlgorithmException
 from stgem import logging
-from stgem import config
+from stgem.exceptions import AlgorithmException
+from stgem.generator.model import Model
+
 
 class OGAN_Model(Model):
-
     default_parameters = {
         "optimizer": "Adam",
         "discriminator_lr": 0.001,
@@ -43,7 +44,7 @@ class OGAN_Model(Model):
         }
     }
 
-    def __init__(self, parameters=None):
+    def __init__(self, parameters: dict = None):
         super().__init__(parameters)
         self.modelG = None
         self.modelD = None
@@ -102,7 +103,7 @@ class OGAN_Model(Model):
         test_tensor = torch.from_numpy(test).float().to(config.device)
         return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
 
-    def setup(self, search_space):
+    def setup(self, search_space: SearchSpace):
         super().setup(search_space)
 
         # Infer input and output dimensions for ML models.
@@ -243,7 +244,7 @@ class OGAN_Model(Model):
         m = np.mean(D_losses)
         if discriminator_epochs > 0:
             logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0],
-                                                                                    D_losses[-1], m))
+                                                                                     D_losses[-1], m))
 
         self.modelD.train(False)
 
@@ -308,4 +309,3 @@ class OGAN_Model(Model):
         self.modelG.train(training_G)
 
         return D_losses, G_losses
-

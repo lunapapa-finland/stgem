@@ -1,8 +1,9 @@
-import math, time
+import math
+import time
 
 
 class Budget:
-    def __init__(self, thresholds=None):
+    def __init__(self, thresholds: dict[str, int] = None):
         # Setup the quantities and their initial values.
         default_quantities = ["executions", "goal", "execution_time", "generation_time", "training_time", "wall_time"]
         self.quantities = {q: 0 for q in default_quantities}
@@ -25,8 +26,9 @@ class Budget:
         self.initial_wall_time = -1
 
         if thresholds is not None:
-                self.update_threshold(thresholds)
-    def update_threshold(self, quantity_threshold):
+            self.update_threshold(thresholds)
+
+    def update_threshold(self, quantity_threshold: dict[str, int]):
         # We set up the wall time counter here if it has not been started yet.
         if self.initial_wall_time < 0:
             self.initial_wall_time = time.perf_counter()
@@ -54,8 +56,8 @@ class Budget:
         """Return the minimum amount of budget left among all budget as a
         number in [0,1]."""
 
-        v=min(self.used().values())
-        assert 0 <= v and v <=1
+        v = min(self.used().values())
+        assert 0 <= v <= 1
         return v
 
     def used(self):
@@ -86,8 +88,10 @@ class Budget:
         if quantity in self.quantities:
             self.quantities[quantity] += value
 
+
 def Executions(n):
     return Budget({"executions": n})
+
 
 def Goal(n):
     return Budget({"goal": n})

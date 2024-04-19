@@ -1,5 +1,8 @@
-import numpy as np
 import copy
+
+import numpy as np
+
+
 # TODO: Save computed robustness values for efficiency and implement reset for reuse.
 
 class Window:
@@ -119,6 +122,7 @@ class Window:
 
         return self.prev_best_idx
 
+
 class Traces:
 
     def __init__(self, timestamps, signals):
@@ -153,14 +157,14 @@ class Traces:
         # Check that all timestamps begin with 0. Otherwise the code below is
         # not valid.
         for i in range(0, len(args), 3):
-            if args[i+1][0] != 0:
+            if args[i + 1][0] != 0:
                 raise Exception("The first timestamp should be 0 in all signals.")
 
         # Maximum signal length.
-        T = max(args[i+1][-1] for i in range(0, len(args), 3))
+        T = max(args[i + 1][-1] for i in range(0, len(args), 3))
 
         # New timestamps.
-        timestamps = [i*sampling_period for i in range(0, int(T/sampling_period) + 1)]
+        timestamps = [i * sampling_period for i in range(0, int(T / sampling_period) + 1)]
 
         # Check that all signals begin from time 0. Otherwise this does not work.
 
@@ -169,8 +173,8 @@ class Traces:
         eps = 1e-5
         for i in range(0, len(args), 3):
             name = args[i]
-            signal_timestamps = args[i+1]
-            signal_values = args[i+2]
+            signal_timestamps = args[i + 1]
+            signal_values = args[i + 2]
 
             signals[name] = np.empty(shape=(len(timestamps)))
             pos = 0
@@ -189,7 +193,7 @@ class Traces:
 
         lower_idx = start
         upper_idx = len(self.timestamps) - 1
-        middle = (lower_idx + upper_idx)//2
+        middle = (lower_idx + upper_idx) // 2
         while lower_idx <= upper_idx:
             if self.timestamps[middle] < t:
                 lower_idx = middle + 1
@@ -198,12 +202,13 @@ class Traces:
             else:
                 break
 
-            middle = (lower_idx + upper_idx)//2
+            middle = (lower_idx + upper_idx) // 2
 
         if self.timestamps[middle] == t:
             return middle
         else:
             return -1
+
 
 class TreeIterator:
 
@@ -219,6 +224,7 @@ class TreeIterator:
         except IndexError:
             raise StopIteration
 
+
 class STL:
     """Base class for all logical operations and atoms."""
 
@@ -227,6 +233,7 @@ class STL:
 
 class Atom(STL):
     """Base class for atoms."""
+
 
 class Signal(Atom):
 
@@ -246,6 +253,7 @@ class Signal(Atom):
         # safely reuse arrays. We also enforce floats in order to avoid errors.
         return np.array(traces.signals[self.name], copy=True, dtype="float64"), effective_range_signal
 
+
 class Constant(Atom):
 
     def __init__(self, val):
@@ -262,6 +270,7 @@ class Constant(Atom):
         # We must always produce a new array because subsequent robustness
         # computations can reuse arrays.
         return np.full(len(traces.timestamps), self.val), effective_range_signal
+
 
 class Sum(Atom):
 
@@ -431,12 +440,12 @@ class Abs(Atom):
             A = self.formulas[0].range[0]
             B = self.formulas[0].range[1]
             if A <= 0:
-              if B > 0:
-                self.range = [0, B]
-              else:
-                self.range = [-B, -A]
+                if B > 0:
+                    self.range = [0, B]
+                else:
+                    self.range = [-B, -A]
             else:
-              self.range = [A, B]
+                self.range = [A, B]
 
         self.horizon = 0
 
@@ -449,6 +458,7 @@ class Abs(Atom):
 
         formula_robustness, _ = self.formulas[0].eval(traces, return_effective_range=False)
         return np.abs(formula_robustness, out=formula_robustness), effective_range_signal
+
 
 class Equals(Atom):
 
@@ -485,6 +495,7 @@ class Equals(Atom):
         robustness, _ = self.formula_robustness.eval(traces, return_effective_range=False)
         return np.where(robustness == 0, 1, robustness), effective_range_signal
 
+
 class Next(STL):
 
     def __init__(self, formula):
@@ -502,6 +513,7 @@ class Next(STL):
 
         return robustness, effective_range_signal
 
+
 class Until(STL):
 
     def __init__(self, lower_time_bound, upper_time_bound, left_formula, right_formula):
@@ -515,7 +527,7 @@ class Until(STL):
             B = min(self.formulas[0].range[0], self.formulas[1].range[0])
             self.range = [A, B]
 
-        self.horizon = self.upper_time_bound +  max(self.formulas[0].horizon, self.formulas[1].horizon)
+        self.horizon = self.upper_time_bound + max(self.formulas[0].horizon, self.formulas[1].horizon)
 
     def eval(self, traces, return_effective_range=True):
         left_formula_robustness, left_formula_effective_range_signal = self.formulas[0].eval(traces, return_effective_range=return_effective_range)
@@ -623,6 +635,7 @@ class Until(STL):
 
         return robustness, effective_range_signal if return_effective_range else None
 
+
 class Global(STL):
 
     def __init__(self, lower_time_bound, upper_time_bound, formula):
@@ -694,6 +707,7 @@ class Global(STL):
 
         return robustness, effective_range_signal if return_effective_range and formula_effective_range_signal is not None else None
 
+
 class Finally(STL):
 
     def __init__(self, lower_time_bound, upper_time_bound, formula):
@@ -714,7 +728,7 @@ class Not(STL):
         if self.formulas[0].range is None:
             self.range = None
         else:
-            self.range = [-1*self.formulas[0].range[1], -1*self.formulas[0].range[0]]
+            self.range = [-1 * self.formulas[0].range[1], -1 * self.formulas[0].range[0]]
 
         self.horizon = self.formulas[0].horizon
 
@@ -727,6 +741,7 @@ class Not(STL):
             effective_range_signal = None
 
         return np.multiply(-1, formula_robustness, out=formula_robustness), effective_range_signal
+
 
 class Implication(STL):
 
@@ -762,7 +777,7 @@ class And(STL):
     def __init__(self, *args, nu=None):
         self.formulas = list(args)
         self.nu = nu
-        
+
         if self.nu is not None and self.nu <= 0:
             raise ValueError("The nu parameter must be positive.")
 
@@ -796,17 +811,17 @@ class And(STL):
                     bounds = np.empty(shape=(M, formula_range_signal.shape[0], 2))
                     ranges_available = True
 
-            rho[i,:] = formula_robustness
+            rho[i, :] = formula_robustness
             if ranges_available:
                 if formula_range_signal is not None:
-                    bounds[i,:] = formula_range_signal
+                    bounds[i, :] = formula_range_signal
                 else:
                     del bounds
                     ranges_available = False
 
         if ranges_available:
             min_idx = np.argmin(rho, axis=0)
-            return rho[min_idx,np.arange(len(min_idx))], bounds[min_idx,np.arange(len(min_idx))]
+            return rho[min_idx, np.arange(len(min_idx))], bounds[min_idx, np.arange(len(min_idx))]
         else:
             return np.min(rho, axis=0), None
 
@@ -825,10 +840,10 @@ class And(STL):
                     bounds = np.empty(shape=(M, formula_range_signal.shape[0], 2))
                     ranges_available = True
 
-            rho[i,:] = formula_robustness
+            rho[i, :] = formula_robustness
             if ranges_available:
                 if formula_range_signal is not None:
-                    bounds[i,:] = formula_range_signal
+                    bounds[i, :] = formula_range_signal
                 else:
                     del bounds
                     ranges_available = False
@@ -841,23 +856,23 @@ class And(STL):
         for i in range(len(rho_argmin)):
             j = rho_argmin[i]
 
-            if rho[j,i] == 0:
+            if rho[j, i] == 0:
                 robustness[i] = 0
 
                 if ranges_available:
-                    range_signal[i,0] = 0
-                    range_signal[i,1] = 0
+                    range_signal[i, 0] = 0
+                    range_signal[i, 1] = 0
             else:
                 # TODO: Would it make sense to compute rho_tilde for the complete
                 # x-axis in advance? Does it use potentially much memory for no
                 # speedup?
-                rho_tilde = rho[:,i]/rho[j,i] - 1
-                if rho[j,i] < 0:
+                rho_tilde = rho[:, i] / rho[j, i] - 1
+                if rho[j, i] < 0:
                     weights = np.exp(np.multiply(nu, rho_tilde))
-                    weighted = np.multiply(rho[j,i], np.exp(rho_tilde))
-                elif rho[j,i] > 0:
+                    weighted = np.multiply(rho[j, i], np.exp(rho_tilde))
+                elif rho[j, i] > 0:
                     weights = np.exp(np.multiply(-nu, rho_tilde))
-                    weighted = rho[:,i]
+                    weighted = rho[:, i]
 
                 robustness[i] = np.dot(weights, weighted) / np.sum(weights)
 
@@ -865,16 +880,16 @@ class And(STL):
                 # values are not robustness values (to which the ranges apply
                 # to) but exponentials of rho_tilde.
                 if ranges_available:
-                    if rho[j,i] < 0:
-                        range_signal[i,0] = bounds[j,i,0] * robustness[i] / rho[j,i]
-                        range_signal[i,1] = 0
+                    if rho[j, i] < 0:
+                        range_signal[i, 0] = bounds[j, i, 0] * robustness[i] / rho[j, i]
+                        range_signal[i, 1] = 0
                     else:
-                        range_signal[i,0] = 0
-                        range_signal[i,1] = np.dot(weights, bounds[:,i,1]) / np.sum(weights)
+                        range_signal[i, 0] = 0
+                        range_signal[i, 1] = np.dot(weights, bounds[:, i, 1]) / np.sum(weights)
 
         return robustness, range_signal if ranges_available else None
+
 
 # TODO: Implement these.
 StrictlyLessThan = LessThan
 StrictlyGreaterThan = GreaterThan
-

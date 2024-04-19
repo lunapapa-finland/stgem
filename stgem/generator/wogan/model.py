@@ -1,23 +1,22 @@
-import copy, importlib
+import importlib
 
 import numpy as np
 import torch
 
-from stgem.util import filter_arguments
-from stgem import logging
-from stgem.generator.model import Model
-
-from stgem.exceptions import AlgorithmException
 from stgem import config
+from stgem import logging
+from stgem.exceptions import AlgorithmException
+from stgem.generator.model import Model
+from stgem.util import filter_arguments
+
 
 class WOGAN_Model(Model):
 
-    def __init__(self, parameters = None):
+    def __init__(self, parameters=None):
         super().__init__(parameters)
         self.modelA = None
         self.modelG = None
         self.modelC = None
-
 
     def _generate_test(self, N=1):
         if self.modelG is None:
@@ -28,7 +27,7 @@ class WOGAN_Model(Model):
 
         training_G = self.modelG.training
         # Generate uniform noise in [-1, 1].
-        noise = (2*torch.rand(size=(N, self.modelG.input_shape)) - 1).to(config.device)
+        noise = (2 * torch.rand(size=(N, self.modelG.input_shape)) - 1).to(config.device)
         self.modelG.train(False)
         result = self.modelG(noise)
 
@@ -49,9 +48,7 @@ class WOGAN_Model(Model):
           output (np.ndarray): Array of shape (N, self.input_dimensions).
         """
 
-
         return self._generate_test(N)
-
 
     def predict_objective(self, test):
         """
@@ -68,7 +65,6 @@ class WOGAN_Model(Model):
             raise Exception("No machine learning models available. Has the model been setup correctly?")
 
         return self.modelA.predict(test)
-
 
     default_parameters = {
         "critic_optimizer": "Adam",
@@ -90,7 +86,7 @@ class WOGAN_Model(Model):
             "l2_regularization_coef": 0.01,
             "analyzer_mlm": "AnalyzerNetwork",
             "analyzer_mlm_parameters": {
-                "hidden_neurons": [32,32],
+                "hidden_neurons": [32, 32],
                 "layer_normalization": False
             }
         },
@@ -121,14 +117,14 @@ class WOGAN_Model(Model):
         }
     }
 
-
     def setup(self, search_space):
         super().setup(search_space)
 
         self.noise_dim = self.generator_mlm_parameters["noise_dim"]
 
         # Infer input and output dimensions for ML models.
-        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
+        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"][
+            "input_shape"] = self.search_space.input_dimension
         self.parameters["generator_mlm_parameters"]["output_shape"] = self.search_space.input_dimension
         self.parameters["critic_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
 
@@ -156,13 +152,13 @@ class WOGAN_Model(Model):
         # Load the specified optimizers.
         module = importlib.import_module("torch.optim")
         generator_optimizer_class = getattr(module, self.generator_optimizer)
-        generator_parameters = {k[10:]:v for k, v in self.parameters.items() if k.startswith("generator")}
-        self.optimizerG = generator_optimizer_class(self.modelG.parameters(), **filter_arguments(generator_parameters, generator_optimizer_class))
+        generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
+        self.optimizerG = generator_optimizer_class(self.modelG.parameters(),
+                                                    **filter_arguments(generator_parameters, generator_optimizer_class))
         critic_optimizer_class = getattr(module, self.critic_optimizer)
-        critic_parameters = {k[7:]:v for k, v in self.parameters.items() if k.startswith("critic")}
-        self.optimizerC = critic_optimizer_class(self.modelC.parameters(), **filter_arguments(critic_parameters, critic_optimizer_class))
-
-
+        critic_parameters = {k[7:]: v for k, v in self.parameters.items() if k.startswith("critic")}
+        self.optimizerC = critic_optimizer_class(self.modelC.parameters(),
+                                                 **filter_arguments(critic_parameters, critic_optimizer_class))
 
     def train_analyzer_with_batch(self, data_X, data_Y, train_settings):
         """Train the analyzer part of the model with a batch of training data.
@@ -190,7 +186,9 @@ class WOGAN_Model(Model):
             losses.append(loss)
 
         m = np.mean(losses)
-        logging.debug("Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0], losses[-1], m))
+        logging.debug(
+            "Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0],
+                                                                  losses[-1], m))
 
         return losses
 
@@ -249,7 +247,7 @@ class WOGAN_Model(Model):
 
             # Loss on generated data.
             # For now we use as much generated data as we have real data.
-            noise = (2*torch.rand(size=(M, self.modelG.input_shape)) - 1).to(config.device)
+            noise = (2 * torch.rand(size=(M, self.modelG.input_shape)) - 1).to(config.device)
             fake_inputs = self.modelG(noise)
             fake_outputs = self.modelC(fake_inputs)
             fake_loss = fake_outputs.mean(0)
@@ -268,24 +266,28 @@ class WOGAN_Model(Model):
                                             grad_outputs=torch.ones_like(interpolated_outputs).to(config.device),
                                             create_graph=True,
                                             retain_graph=True,
-                                           )[0]
+                                            )[0]
 
             # We add epsilon for stability.
             epsilon = self.eps if "eps" in self.parameters else 1e-7
-            gradients_norms = torch.sqrt(torch.sum(gradients**2, dim=1) + epsilon)
+            gradients_norms = torch.sqrt(torch.sum(gradients ** 2, dim=1) + epsilon)
             gradient_penalty = ((gradients_norms - 1) ** 2).mean()
             # gradient_penalty = ((torch.linalg.norm(gradients, dim=1) - 1)**2).mean()
 
-            C_loss = fake_loss - real_loss + self.gp_coefficient*gradient_penalty
+            C_loss = fake_loss - real_loss + self.gp_coefficient * gradient_penalty
             C_losses.append(C_loss.item())
-            gradient_penalties.append(self.gp_coefficient*gradient_penalty.item())
+            gradient_penalties.append(self.gp_coefficient * gradient_penalty.item())
             self.optimizerC.zero_grad()
             C_loss.backward()
             self.optimizerC.step()
 
         m1 = np.mean(C_losses)
         m2 = np.mean(gradient_penalties)
-        logging.debug("Critic steps {}, Loss: {} -> {} (mean {}), GP: {} -> {} (mean {})".format(critic_steps, C_losses[0], C_losses[-1], m1, gradient_penalties[0], gradient_penalties[-1], m2))
+        logging.debug(
+            "Critic steps {}, Loss: {} -> {} (mean {}), GP: {} -> {} (mean {})".format(critic_steps, C_losses[0],
+                                                                                       C_losses[-1], m1,
+                                                                                       gradient_penalties[0],
+                                                                                       gradient_penalties[-1], m2))
 
         self.modelC.train(False)
 
@@ -298,7 +300,7 @@ class WOGAN_Model(Model):
         G_losses = []
         noise_batch_size = self.noise_batch_size
         for m in range(generator_steps):
-            noise = (2*torch.rand(size=(noise_batch_size, self.modelG.input_shape)) - 1).to(config.device)
+            noise = (2 * torch.rand(size=(noise_batch_size, self.modelG.input_shape)) - 1).to(config.device)
             outputs = self.modelC(self.modelG(noise))
 
             G_loss = -outputs.mean(0)
@@ -308,7 +310,8 @@ class WOGAN_Model(Model):
             self.optimizerG.step()
 
         m = np.mean(G_losses)
-        logging.debug("Generator steps {}, Loss: {} -> {} (mean {})".format(generator_steps, G_losses[0], G_losses[-1], m))
+        logging.debug(
+            "Generator steps {}, Loss: {} -> {} (mean {})".format(generator_steps, G_losses[0], G_losses[-1], m))
 
         self.modelG.train(False)
 
@@ -320,7 +323,7 @@ class WOGAN_Model(Model):
             real_loss = real_outputs.mean(0)
 
             # For now we use as much generated data as we have real data.
-            noise = (2*torch.rand(size=(real_inputs.shape[0], self.modelG.input_shape)) - 1).to(config.device)
+            noise = (2 * torch.rand(size=(real_inputs.shape[0], self.modelG.input_shape)) - 1).to(config.device)
             fake_inputs = self.modelG(noise)
             fake_outputs = self.modelC(fake_inputs)
             fake_loss = fake_outputs.mean(0)
@@ -338,20 +341,6 @@ class WOGAN_Model(Model):
 
         return C_losses, G_losses, gradient_penalties
 
-    def generate_test(self, N=1):
-        """
-        Generate N random tests.
-
-        Args:
-          N (int): Number of tests to be generated.
-
-        Returns:
-          output (np.ndarray): Array of shape (N, self.input_dimensions).
-        """
-
-
-        return self._generate_test(N)
-
 
 class WOGAN_RandomModel(WOGAN_Model):
     """Implements a WOGAN model that trains a proper analyzer but uses uniform
@@ -367,7 +356,7 @@ class WOGAN_RandomModel(WOGAN_Model):
             "l2_regularization_coef": 0.01,
             "analyzer_mlm": "AnalyzerNetwork",
             "analyzer_mlm_parameters": {
-                "hidden_neurons": [32,32],
+                "hidden_neurons": [32, 32],
                 "layer_normalization": False
             }
         },
@@ -389,7 +378,8 @@ class WOGAN_RandomModel(WOGAN_Model):
         super().setup(search_space)
 
         # Infer input and output dimensions for ML models.
-        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
+        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"][
+            "input_shape"] = self.search_space.input_dimension
 
         # Load the specified analyzer unless it is already loaded.
         module = importlib.import_module("stgem.generator.wogan.analyzer")
@@ -399,14 +389,12 @@ class WOGAN_RandomModel(WOGAN_Model):
         # Setup the analyzer.
         self.modelA.setup()
 
-
     def train_with_batch(self, data_X, train_settings=None):
         return [], [], []
 
     def generate_test(self, N=1):
         result = np.empty(shape=(N, self.search_space.input_dimension))
         for i in range(N):
-            result[i,:] = self.search_space.sample_input_space()
+            result[i, :] = self.search_space.sample_input_space()
 
         return result
-

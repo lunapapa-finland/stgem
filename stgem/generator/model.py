@@ -1,4 +1,4 @@
-import copy
+from stgem import SearchSpace
 from stgem.util import merge_dictionary
 
 
@@ -6,11 +6,11 @@ class Model:
     """Base class for a model"""
 
     default_parameters = {}
+    search_space: SearchSpace
 
-    def __init__(self, parameters=None):
-
+    def __init__(self, parameters: dict = None):
         if parameters is None:
-           parameters= {}
+            parameters = {}
         self.parameters = merge_dictionary(parameters, self.default_parameters)
 
     def __getattr__(self, name):
@@ -20,7 +20,7 @@ class Model:
 
         raise AttributeError(name)
 
-    def generate_test(self, N=1):
+    def generate_test(self, N: int = 1):
         """Generate N random tests.
 
         Args:
@@ -42,7 +42,7 @@ class Model:
 
         raise NotImplementedError()
 
-    def setup(self, search_space):
+    def setup(self, search_space: SearchSpace):
         self.search_space = search_space
         self.parameters["input_dimension"] = self.search_space.input_dimension
 

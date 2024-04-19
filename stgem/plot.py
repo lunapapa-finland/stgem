@@ -13,16 +13,16 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
     fig.set_figwidth(5 * nt)
     fig.suptitle(title)
 
-    for r in range(1,len(fv._features)):
-        description = fv._features[0]._name + " - " +  fv._features[r]._name
+    for r in range(1, len(fv._features)):
+        description = fv._features[0]._name + " - " + fv._features[r]._name
         for i in range(len(tests)):
-            ax[r-1, i].set_title(test_names[i])
-            ax[r-1, i].scatter(tests[i][fv._features[0]._name],
-                             tests[i][fv._features[r]._name])
-            ax[r-1, i].set_xlabel(fv._features[0]._name)
-            ax[r-1, i].set_ylabel(fv._features[r]._name)
-            ax[r-1, i].set_xlim(fv._features[0]._ranges()[0], fv._features[0]._ranges()[1])
-            ax[r-1, i].set_ylim(fv._features[r]._ranges()[0], fv._features[r]._ranges()[1])
+            ax[r - 1, i].set_title(test_names[i])
+            ax[r - 1, i].scatter(tests[i][fv._features[0]._name],
+                                 tests[i][fv._features[r]._name])
+            ax[r - 1, i].set_xlabel(fv._features[0]._name)
+            ax[r - 1, i].set_ylabel(fv._features[r]._name)
+            ax[r - 1, i].set_xlim(fv._features[0]._ranges()[0], fv._features[0]._ranges()[1])
+            ax[r - 1, i].set_ylim(fv._features[r]._ranges()[0], fv._features[r]._ranges()[1])
 
         r = r + 1
     plt.show()

@@ -1,17 +1,19 @@
-import copy, importlib
+import copy
+import importlib
 
 import numpy as np
 import torch
 
-from stgem import filter_arguments
 from stgem import config
+from stgem import filter_arguments
+
 
 class Analyzer:
     """Base class for WOGAN analyzers."""
 
     default_parameters = {}
 
-    def __init__(self, parameters=None):
+    def __init__(self, parameters: dict = None):
         if parameters is None:
             parameters = copy.deepcopy(self.default_parameters)
         self.parameters = parameters
@@ -33,6 +35,7 @@ class Analyzer:
     def predict(self, test):
         raise NotImplementedError()
 
+
 class Analyzer_NN(Analyzer):
     """
     Analyzer based on a neural network for regression.
@@ -45,14 +48,16 @@ class Analyzer_NN(Analyzer):
         if self.modelA is None:
             module = importlib.import_module("stgem.generator.wogan.mlm")
             analyzer_class = getattr(module, self.analyzer_mlm)
-            self.modelA = analyzer_class(**filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(config.device)
+            self.modelA = analyzer_class(**filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(
+                config.device)
         else:
             self.modelA = self.modelA.to(config.device)
 
         # Load the specified optimizer.
         module = importlib.import_module("torch.optim")
         optimizer_class = getattr(module, self.optimizer)
-        self.optimizerA = optimizer_class(self.modelA.parameters(), **filter_arguments(self.parameters, optimizer_class))
+        self.optimizerA = optimizer_class(self.modelA.parameters(),
+                                          **filter_arguments(self.parameters, optimizer_class))
 
         # Loss functions.
         def get_loss(loss_s):
@@ -73,8 +78,10 @@ class Analyzer_NN(Analyzer):
                     g = torch.nn.MSELoss()
                 else:
                     g = torch.nn.L1Loss()
+
                 def f(X, Y):
-                    return g(torch.logit(0.98*X + 0.01), torch.logit(0.98*Y + 0.01))
+                    return g(torch.logit(0.98 * X + 0.01), torch.logit(0.98 * Y + 0.01))
+
                 loss = f
             else:
                 raise Exception("Unknown loss function '{}'.".format(loss_s))
@@ -102,7 +109,7 @@ class Analyzer_NN(Analyzer):
         else:
             self.parameters["l2_regularization_coef"] = 0
 
-        A_loss = model_loss + self.l2_regularization_coef*l2_regularization
+        A_loss = model_loss + self.l2_regularization_coef * l2_regularization
 
         return A_loss
 
@@ -134,7 +141,8 @@ class Analyzer_NN(Analyzer):
                 (N, self.modelA.input_shape).
             data_Y (np.ndarray): Array of test outputs of shape (N, 1).
                 train_settings (dict): A dictionary for setting up the training.
-                Currently all keys are ignored.
+                Currently, all keys are ignored.
+            train_settings (bool)
         """
 
         data_X = torch.from_numpy(data_X).float().to(config.device)
@@ -156,12 +164,13 @@ class Analyzer_NN(Analyzer):
         test_tensor = torch.from_numpy(test).float().to(config.device)
         return self.modelA(test_tensor).cpu().detach().numpy().reshape(-1)
 
+
 class Analyzer_NN_classifier(Analyzer_NN):
     """
     Analyzer using classification in place of regression.
     """
 
-    def __init__(self, parameters):
+    def __init__(self, parameters: dict):
         super().__init__(parameters)
 
     def _put_to_class(self, Y):
@@ -169,7 +178,7 @@ class Analyzer_NN_classifier(Analyzer_NN):
         Classifies the floats in Y.
         """
 
-        Z = (Y*self.classes).int()
+        Z = (Y * self.classes).int()
         return (Z - (Z == self.classes).int()).long()
 
     def train_with_batch(self, data_X, data_Y, train_settings):
@@ -204,10 +213,11 @@ class Analyzer_NN_classifier(Analyzer_NN):
 
         test_tensor = torch.from_numpy(test).float().to(config.device)
         p = self.modelA(test_tensor)
-        result = torch.argmax(p, dim=1)/self.classes + 1/(2*self.classes)
+        result = torch.argmax(p, dim=1) / self.classes + 1 / (2 * self.classes)
 
         self.modelA.train(training_A)
         return result.cpu().detach().numpy().reshape(-1, 1)
+
 
 class RandomAnalyzer(Analyzer):
     """Random analyzer that just guesses uniformly randomly."""
@@ -220,6 +230,7 @@ class RandomAnalyzer(Analyzer):
     def predict(self, test):
         result = np.random.uniform(size=(test.shape[0], 1))
         return result
+
 
 class PerfectAnalyzer(Analyzer):
     """A perfect analyzer."""
@@ -244,7 +255,6 @@ class PerfectAnalyzer(Analyzer):
             sut_input = self.SUTInput(test.reshape(-1), None, None)
             sut_output = self.sut.execute_test(sut_input)
             objectives = [objective(sut_input, sut_output) for objective in self.objective_funcs]
-            result[i,0] = objectives[0]
+            result[i, 0] = objectives[0]
 
         return result
-
