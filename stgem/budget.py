@@ -1,3 +1,5 @@
+import copy
+
 import math
 import time
 
@@ -27,6 +29,17 @@ class Budget:
 
         if thresholds is not None:
             self.update_threshold(thresholds)
+
+    def __and__(self, other):
+        "combine two budgets into a most strict budget"
+        # TODO Should we also combine the consumed, how? add?, max?
+        assert isinstance(other, Budget)
+        nr={}
+        for k,v in self.budget_ranges.items():
+            nr[k] = [ max(v[0], other.budget_ranges.get(k,v)[0]), min(v[1], other.budget_ranges.get(k,v)[1]) ]
+        nb= copy.deepcopy(self)
+        nb.budget_ranges = nr
+        return nb
 
     def update_threshold(self, quantity_threshold: dict[str, int]):
         # We set up the wall time counter here if it has not been started yet.

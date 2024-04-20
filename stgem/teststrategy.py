@@ -19,8 +19,9 @@ class TestStrategy:
     def setup(self, seed=None):
         pass
 
-    def stop_condition(self) -> bool:
-        return True
+
+    def stop_condition(self):
+        return self.budget.remaining() == 0
 
     def step(self) -> dict:
         return {}
@@ -36,9 +37,10 @@ class TestStrategy:
         new_data = pd.DataFrame(columns=step_result.keys(), index=[i])
         # convert columns containing numpy arrays to object
         for k, v in step_result.items():
-            if type(v) is np.ndarray or type(v) is dict:
-                new_data[k] = new_data[k].astype(object)
-        new_data.loc[i] = list(step_result.values())
+            if not np.isscalar(v):
+                new_data[k].astype(object)
+        for k in step_result.keys():
+                new_data.loc[i][k] = step_result[k]
         data = pd.concat([data, new_data])
         return data
 
@@ -132,16 +134,12 @@ class OfflineTestGeneration(TestStrategy):
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
         self.generator.setup(search_space=self.ss)
 
-    def stop_condition(self):
-        return self.budget.remaining() == 0
-
     def step(self):
         input_fv, _ = self.generator.generate_next(budget_remaining=self.budget.remaining())
         return input_fv._to_dict()
 
 
 class ExploreExploitOneGoal(TestStrategy):
-    ss: SearchSpace
 
     def __init__(self, sut: SystemUnderTest, explore_generator: ZeroLevelGenerator,
                  exploit_generator: ZeroLevelGenerator, goal: Monitor,
@@ -186,7 +184,7 @@ class ExploreExploitOneGoal(TestStrategy):
         input_fv, robustness_estimation = generator.generate_next(budget_remaining=self.budget.remaining())
         output_fv = self.sut.execute_test_fv(input_fv)
 
-        fitness = self.goal(input_fv | output_fv)
+        fitness = self.goal([input_fv,output_fv])
         if fitness <= self.fitness_threshold:
             self.budget.consume("goal")
         self.min_fitness = min(fitness, self.min_fitness)
@@ -207,7 +205,3 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
 
         return generator
 
-
-class FixedBudgetExploreExploitOneGoal(ExploreExploitOneGoal):
-    def stop_condition(self):
-        return self.budget.remaining() == 0

@@ -177,8 +177,7 @@ class STLRobustness(Monitor):
 
         return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
 
-    def _evaluate_signal_fv(self, fv: FeatureVector):
-
+    def _evaluate_signal_fv(self, lfv: list[FeatureVector]):
         """
         Here we find the robustness at time 0.
 
@@ -189,26 +188,34 @@ class STLRobustness(Monitor):
         scaling the time intervals occurring in the specification formulas.
         This as already done in the setup method.
         """
+        assert type(lfv)==list
 
         if self.specification is None:
             # setup specification only during first call
-            self._setup_specification(fv._ranges_by_name())
+            ranges={}
+            for fv in lfv:
+                ranges= ranges | fv._ranges_by_name()
+            self._setup_specification(ranges)
 
         args = {}
         for var in self.formula_variables:
-            try:
-                if isinstance(fv._feature_by_name(var), Signal):
-                    # extract timestamp from signal
-                    self.sampling_period = min (self.sampling_period, fv._feature_by_name(var)._sampling_period)
-                    timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
-                    v = fv._value_by_name(var)
-                else:
-                    timestamps=[0]
-                    v=[fv._value_by_name(var)]
-                args[var]=timestamps
-                args[var]=(v)
-            except ValueError:
-                    raise Exception("Variable '{}' not in Feature vector.".format(var))
+
+            found = False
+            for fv in lfv:
+                if fv._has_feature(var):
+                    if isinstance(fv._feature_by_name(var), Signal):
+                        # extract timestamp from signal
+                        timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
+                        v = fv._value_by_name(var)
+                    else:
+                        timestamps=[0]
+                        v=[fv._value_by_name(var)]
+                    args[var]=timestamps
+                    args[var]=(v)
+                    found = True
+                    break
+            if not found:
+                raise Exception("Variable '{}' not in Feature vector.".format(var))
 
         return self._evaluate_signal_dict(args)
 
@@ -331,6 +338,8 @@ default = None
 
 def robustness(obj, requirement, scale=default):
     if isinstance(obj, FeatureVector):
+        obj=[obj]
+    if type(obj) == list or type(obj) == tuple:
         if scale is default:
             scale = True
         m = STLRobustness(requirement, scale=scale)

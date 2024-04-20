@@ -67,4 +67,4 @@ def f5( x: RealVector(3, 0, 2 * math.pi)) \
 
 
 def test_python_sut5():
-    falsify(f5, " (r1 > 0.2) and (r2 < 100) and (r3.x0 < 250) ", 50)
+    falsify(f5, " (r1 > 0.3) and (r2 < 100) and (r3.x0 < 250) ", 50)

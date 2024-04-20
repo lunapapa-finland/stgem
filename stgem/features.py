@@ -63,8 +63,9 @@ class FeatureVector(Feature):
         return r
 
     def __or__(self, other):
-        nv = FeatureVector(name=self._name, values=self._values + other._values,
-                           features=self._features + other._features)
+        assert False # to be removed
+        nv = FeatureVector(name=self._name, values=np.concatenate((self._values,other._values)),
+                           features=self._features + other._features) # TODO Concat values!
         return nv
 
     def _from_normalized_value(self, nv):
@@ -140,6 +141,16 @@ class FeatureVector(Feature):
 
     def _normalized_value(self, v):
         return self._as_normalized_array()
+
+    def _has_feature(self, name):
+        ns = name.split(".")
+        if ns[0] not in self._names:
+            return False
+        idx = self._names.index(ns[0])
+        if len(ns) > 1:
+            return self._features[idx]._has_feature(".".join(ns[1:]))
+        else:
+            return True
 
     def _feature_by_name(self, name):
         ns = name.split(".")

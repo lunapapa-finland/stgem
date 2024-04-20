@@ -22,7 +22,7 @@ from stgem.generator.random import RandomGenerator
 def test_offline_test_generation():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
                                    generator=RandomGenerator(),
-                                   budget=WallTime(2))
+                                   budget=Executions(20))
     results = tester.run()
     print(results[-10:])
 

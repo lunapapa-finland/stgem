@@ -11,7 +11,7 @@ from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
 from stgem.monitor.stl import robustness_monitor
 from stgem.sut import as_SystemUnderTest
-from stgem.teststrategy import ExploreExploitOneGoal, FixedBudgetExploreExploitOneGoal
+from stgem.teststrategy import ExploreExploitOneGoal
 from stgem.teststrategy import OfflineTestGeneration
 
 
@@ -24,6 +24,7 @@ def falsify(sut, requirement: str, n: int = 0, budget: Budget = None,
     if n > 0:
         budget = Executions(n)
 
+    budget = budget & Goal(1) # Stop at first goal
     exploit_generator = as_ZeroLevelGenerator(exploit_generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
 
@@ -87,7 +88,7 @@ def generate_critical_tests(sut, requirement: str, n: int = 0, budget: Budget = 
 
     print("\nGenerating critical tests {} using {} ".format(requirement, generator))
     start = time.time()
-    tester = FixedBudgetExploreExploitOneGoal(
+    tester = ExploreExploitOneGoal(
         sut= as_SystemUnderTest(sut),
         goal=robustness_monitor(requirement),
         explore_generator=RandomGenerator(),
