@@ -176,7 +176,7 @@ class FeatureVector(Feature):
                     r[c._name + "." + k] = v
             else:
                 r[c._name] = c._ranges()
-        print(r)
+        # print(r)
         return r
 
     def _value_by_name(self, name):
