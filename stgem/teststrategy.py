@@ -40,7 +40,7 @@ class TestStrategy:
             if not np.isscalar(v):
                 new_data[k].astype(object)
         for k in step_result.keys():
-                new_data.loc[i][k] = step_result[k]
+                new_data.loc[i,k] = step_result[k]
         data = pd.concat([data, new_data])
         return data
 
@@ -164,9 +164,6 @@ class ExploreExploitOneGoal(TestStrategy):
         self.explore_generator.setup(search_space=self.ss)
         if self.exploit_generator:
             self.exploit_generator.setup(search_space=self.ss)
-
-    def stop_condition(self):
-        return self.budget.remaining() == 0 or self.min_fitness <= self.fitness_threshold
 
     def select_and_train_generator(self):
         if self.budget.remaining() > 1 - self.budget_for_exploration:
