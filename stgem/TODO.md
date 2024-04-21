@@ -24,8 +24,7 @@ The random, ogan, wogan code in stgem.algorithm use the implementation to stgem.
 - [X] Refactor device
 - [X] Check that all algorithms use validity
 - [X] Check the different rng generators
-
 - [X] Refactor Vector VectorValue into one single class
-- [ ] Refactor signals own module
+
 - [ ] Add step-by-step / RL SUT
 - [ ] Consider Gym(nasium) enviroments as SUT, search space
