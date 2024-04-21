@@ -329,10 +329,7 @@ class STLRobustness(Monitor):
 
 
 
-
-def robustness_monitor(requirement, scale= True):
-    monitor= STLRobustness(requirement,scale=scale)
-    return monitor
+robustness_monitor = STLRobustness
 
 default = None
 
