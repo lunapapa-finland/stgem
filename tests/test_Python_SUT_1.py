@@ -1,5 +1,4 @@
 import math
-
 import numpy as np
 
 from stgem.features import Real, RealVector, FeatureVector
@@ -16,7 +15,7 @@ def f1(
 
 
 def test_python_sut_1():
-    falsify(f1, requirement="return>0", n=200)
+    falsify(f1, formula="return>0", n=200)
 
 
 def f2(x: RealVector(3, 0, 2 * math.pi)) -> Real(min_value=0, max_value=300):
@@ -28,7 +27,6 @@ def test_python_sut_2():
     falsify(f2, "return>0", 50)
 
 
-
 def test_python_sut_3():
     def f3(x: RealVector(3, 0, 2 * math.pi)) -> Real(name="result", min_value=0, max_value=300):
         # named return value
@@ -36,7 +34,6 @@ def test_python_sut_3():
         return result
 
     falsify(f3, "result>0", 50)
-
 
 
 def test_python_sut4():
@@ -49,6 +46,7 @@ def test_python_sut4():
         return [result, x[2]]
 
     falsify(f4, " (r1 > 0) and (r2 > 0.5) ", 50)
+
 
 def test_python_sut5():
     def f5(x: RealVector(3, 0, 2 * math.pi)) \

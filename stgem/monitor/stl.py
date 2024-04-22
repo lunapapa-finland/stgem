@@ -1,19 +1,20 @@
 import numpy as np
 
 import stgem.monitor.pystl.robustness as STL
-from stgem.monitor.pystl.parser import parse
 from stgem.features import FeatureVector, Signal
 from stgem.monitor import Monitor
+from stgem.monitor.pystl.parser import parse
+
 
 class STLRobustness(Monitor):
-    """Provides robustness for an STL specification.
+    """Provides robustness for an STL formula.
 
     By default the robustness is not scaled, but if scale is True and variable
     ranges have been specified for the signals, then the robustness is scaled to
     [0, 1].
 
     The parameter strict_horizon_check controls if an exception is raised if
-    the signal is too short to determine the truth value of the specification.
+    the signal is too short to determine the truth value of the formula.
     If False and the signal is too short, then the best estimate for the
     robustness is returned, but this value might be incorrect if the signal is
     augmented with appropriate values.
@@ -25,12 +26,12 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    def __init__(self, specification, epsilon=0, scale=False, strict_horizon_check=True, nu=None):
+    def __init__(self, formula, epsilon=0, scale=False, strict_horizon_check=True, nu=None):
         super().__init__()
 
         self.nu = nu
-        self.specification = None
-        self.specification_to_setup = specification
+        self.formula = None
+        self.formula_to_setup = formula
 
         self.epsilon = epsilon
         self.scale = scale
@@ -44,13 +45,12 @@ class STLRobustness(Monitor):
     def setup(self):
         # TODO
 
-
-        self.horizon = self.specification.horizon
+        self.horizon = self.formula.horizon
 
         # Find out variables of the formula and time bounded formulas.
         self.formula_variables = []
         self.time_bounded = []
-        for node in self.specification:
+        for node in self.formula:
             if isinstance(node, STL.Signal) and node.name not in self.formula_variables:
                 self.formula_variables.append(node.name)
 
@@ -91,28 +91,27 @@ class STLRobustness(Monitor):
         else:
             self.sampling_period = smallest
 
-    def _setup_specification(self, ranges=None):
-        def get_specification_object(specification, ranges, nu):
-            if isinstance(specification, STL.STL):
-                return specification
+    def _setup_formula(self, ranges=None):
+        def get_formula_object(formula, ranges, nu):
+            if isinstance(formula, STL.STL):
+                return formula
             else:
-                return parse(specification, ranges=ranges, nu=nu)
+                return parse(formula, ranges=ranges, nu=nu)
 
-        self.specification = get_specification_object(self.specification_to_setup, ranges,
-                                                      nu=self.nu)
-        self.horizon = self.specification.horizon
+        self.formula = get_formula_object(self.formula_to_setup, ranges,
+                                          nu=self.nu)
+        self.horizon = self.formula.horizon
 
         # Find out variables of the formula and time bounded formulas.
         self.formula_variables = []
         self.time_bounded = []
 
-
-        if self.scale and self.specification.range is None:
+        if self.scale and self.formula.range is None:
             raise Exception(
-                "The specification does not include a range for robustness. This is needed for scaling.")
-        self.specification_to_setup = None
+                "The formula does not include a range for robustness. This is needed for scaling.")
+        self.formula_to_setup = None
 
-        for node in self.specification:
+        for node in self.formula:
             if isinstance(node, STL.Signal) and node.name not in self.formula_variables:
                 self.formula_variables.append(node.name)
 
@@ -169,11 +168,11 @@ class STLRobustness(Monitor):
         # always[0,30](x1 > 0 and x2 > 0). It is up to the user to ensure a
         # reasonable interpretation.
 
-        # self.specification.reset()
+        # self.formula.reset()
 
         timestamps = np.arange(1)
         traces = STL.Traces(timestamps, trajectories)
-        robustness_signal, effective_range_signal = self.specification.eval(traces)
+        robustness_signal, effective_range_signal = self.formula.eval(traces)
 
         return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
 
@@ -185,17 +184,17 @@ class STLRobustness(Monitor):
         point numbers and timestamp search do not go well together: we have 0.1
         != 0.1000000001 etc. This can lead to erroneous results. The solution
         is to use integer timestamps. Using integer timestamps then requires
-        scaling the time intervals occurring in the specification formulas.
+        scaling the time intervals occurring in the formula formulas.
         This as already done in the setup method.
         """
-        assert type(lfv)==list
+        assert type(lfv) == list
 
-        if self.specification is None:
-            # setup specification only during first call
-            ranges={}
+        if self.formula is None:
+            # setup formula only during first call
+            ranges = {}
             for fv in lfv:
-                ranges= ranges | fv._ranges_by_name()
-            self._setup_specification(ranges)
+                ranges = ranges | fv._ranges_by_name()
+            self._setup_formula(ranges)
 
         args = {}
         for var in self.formula_variables:
@@ -208,10 +207,10 @@ class STLRobustness(Monitor):
                         timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
                         v = fv._value_by_name(var)
                     else:
-                        timestamps=[0]
-                        v=[fv._value_by_name(var)]
-                    args[var]=timestamps
-                    args[var]=(v)
+                        timestamps = [0]
+                        v = [fv._value_by_name(var)]
+                    args[var] = timestamps
+                    args[var] = (v)
                     found = True
                     break
             if not found:
@@ -219,27 +218,28 @@ class STLRobustness(Monitor):
 
         return self._evaluate_signal_dict(args)
 
-    def _evaluate_signal_dict(self,d):
+    def _evaluate_signal_dict(self, d):
 
-        if self.specification is None:
-            # setup specification only during first call
-            self._setup_specification()
+        if self.formula is None:
+            # setup formula only during first call
+            self._setup_formula()
 
-        args=[]
-        for k,v in d.items():
+        args = []
+        for k, v in d.items():
             args.append(k)
             if np.isscalar(v):
-                v=[v]
-            if len(v)==2:
-                s=v[0]
-                t=v[1]
+                v = [v]
+            if len(v) == 2:
+                s = v[0]
+                t = v[1]
             else:
-                s=v
-                t=[i for i in range(len(v))]
+                s = v
+                t = [i for i in range(len(v))]
             args.append(t)
             args.append(s)
 
-        trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=self.sampling_period) #, sampling_period=self.sampling_period)
+        trajectories = STL.Traces.from_mixed_signals(*args,
+                                                     sampling_period=self.sampling_period)  # , sampling_period=self.sampling_period)
 
         # Use integer timestamps.
         trajectories.timestamps = np.arange(len(trajectories.timestamps))
@@ -253,17 +253,17 @@ class STLRobustness(Monitor):
         # Adjust time bounds.
         self.adjust_time_bounds()
 
-        robustness_signal, effective_range_signal = self.specification.eval(trajectories)
+        robustness_signal, effective_range_signal = self.formula.eval(trajectories)
 
-        # Reset time bounds. This allows reusing the specifications.
+        # Reset time bounds. This allows reusing the formulas.
         self.reset_time_bounds()
 
-        #return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
+        # return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
 
         # Scale the robustness to [0,1] if required.
         # TODO: Should epsilon be added even if no scaling is applied?
-        robustness =  robustness_signal[0]
-        erange  = effective_range_signal[0] if effective_range_signal is not None else None
+        robustness = robustness_signal[0]
+        erange = effective_range_signal[0] if effective_range_signal is not None else None
 
         if self.scale:
             if erange is None:
@@ -283,32 +283,31 @@ class STLRobustness(Monitor):
 
     def _evaluate_fv(self, fv: FeatureVector) -> float:
         # TODO: Remove, we always use the signals version
-        if self.specification is None:
-            # setup specification only during first call
-            self._setup_specification(fv._ranges_by_name())
+        if self.formula is None:
+            # setup formula only during first call
+            self._setup_formula(fv._ranges_by_name())
 
         trajectories = {}
         for var in self.formula_variables:
             try:
                 trajectories[var] = [fv._value_by_name(var)]
             except ValueError:
-                    raise Exception("Variable '{}' not in Feature vector.".format(var))
+                raise Exception("Variable '{}' not in Feature vector.".format(var))
 
         return self._evaluate_dict(trajectories)
 
     def _evaluate_dict(self, d: dict) -> float:
         # TODO: Remove, we always use the signals version
-        if self.specification is None:
-            # setup specification only during first call
-            self._setup_specification()
+        if self.formula is None:
+            # setup formula only during first call
+            self._setup_formula()
 
-
-        nd={}
-        for k,v in d.items():
+        nd = {}
+        for k, v in d.items():
             if np.isscalar(v):
-                nd[k]=[v]
+                nd[k] = [v]
             else:
-                nd[k]=v
+                nd[k] = v
 
         robustness, range = self._evaluate_scalar(nd)
 
@@ -328,28 +327,27 @@ class STLRobustness(Monitor):
         return robustness
 
 
-
-
-def robustness_monitor(requirement, scale= True):
-    monitor= STLRobustness(requirement,scale=scale)
+def robustness_monitor(formula, scale=True):
+    monitor = STLRobustness(formula, scale=scale)
     return monitor
+
 
 default = None
 
-def robustness(obj, requirement, scale=default):
+
+def robustness(obj, formula, scale=default):
     if isinstance(obj, FeatureVector):
-        obj=[obj]
+        obj = [obj]
     if type(obj) == list or type(obj) == tuple:
         if scale is default:
             scale = True
-        m = STLRobustness(requirement, scale=scale)
+        m = STLRobustness(formula, scale=scale)
         return m._evaluate_signal_fv(obj)
     elif type(obj) is dict:
         if scale is default:
             scale = False
         assert not scale, "Dictionary has no scale information."
-        m = STLRobustness(requirement, scale=False)
+        m = STLRobustness(formula, scale=False)
         return m._evaluate_signal_dict(obj)
     else:
         raise ValueError("Unknown object type.")
-

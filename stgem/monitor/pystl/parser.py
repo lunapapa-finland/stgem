@@ -5,13 +5,10 @@ from stgem.monitor.pystl.stlLexer import stlLexer as Lexer
 from stgem.monitor.pystl.stlParser import stlParser as Parser
 from stgem.monitor.pystl.visitor import stlParserVisitor as Visitor
 
-def parse(phi, ranges=None, nu=None):
-    """ parses a specification requirement into an equivalent STL structure
 
-    Attributes:
-        formula: The formal specification requirement
-        signals: The set of Predicate(s) used in the requirement
-        timestamps:
+def parse(phi, ranges=None, nu=None):
+    """ parses a string containing a formula into an equivalent STL structure
+
     """
     input_stream = InputStream(phi)
 
@@ -19,10 +16,9 @@ def parse(phi, ranges=None, nu=None):
     stream = CommonTokenStream(lexer)
 
     parser = Parser(stream)
-    tree = parser.stlSpecification()
+    tree = parser.stlformula()
     visitor = Visitor()
     visitor.ranges = ranges
     visitor.nu = nu
 
     return visitor.visit(tree)  # type: ignore
-

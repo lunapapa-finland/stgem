@@ -12,13 +12,12 @@ from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
 
-class TestStrategy:
+class TestHeuristic():
     def __init__(self, budget: Budget):
         self.budget = budget
 
     def setup(self, seed=None):
         pass
-
 
     def stop_condition(self):
         return self.budget.remaining() == 0
@@ -40,7 +39,7 @@ class TestStrategy:
             if not np.isscalar(v):
                 new_data[k].astype(object)
         for k in step_result.keys():
-                new_data.loc[i,k] = step_result[k]
+            new_data.loc[i, k] = step_result[k]
         data = pd.concat([data, new_data])
         return data
 
@@ -123,7 +122,7 @@ class TestStrategy:
         return results, done
 
 
-class OfflineTestGeneration(TestStrategy):
+class OfflineTestGeneration(TestHeuristic):
     def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, budget: Budget):
         super().__init__(budget)
         self.ss = None
@@ -139,7 +138,7 @@ class OfflineTestGeneration(TestStrategy):
         return input_fv._to_dict()
 
 
-class ExploreExploitOneGoal(TestStrategy):
+class ExploreExploitOneGoal(TestHeuristic):
 
     def __init__(self, sut: SystemUnderTest, explore_generator: ZeroLevelGenerator,
                  exploit_generator: ZeroLevelGenerator, goal: Monitor,
@@ -181,7 +180,7 @@ class ExploreExploitOneGoal(TestStrategy):
         input_fv, robustness_estimation = generator.generate_next(budget_remaining=self.budget.remaining())
         output_fv = self.sut.execute_test_fv(input_fv)
 
-        fitness = self.goal([input_fv,output_fv])
+        fitness = self.goal([input_fv, output_fv])
         if fitness <= self.fitness_threshold:
             self.budget.consume("goal")
         self.min_fitness = min(fitness, self.min_fitness)
@@ -201,4 +200,3 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
             generator.train_on_search_space(budget=self.budget)
 
         return generator
-

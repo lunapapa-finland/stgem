@@ -5,7 +5,7 @@ options {
     tokenVocab = stlLexer;
 }
 
-stlSpecification
+stlformula
     : phi EOF ;
 
 phi

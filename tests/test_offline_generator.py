@@ -4,7 +4,7 @@ import numpy as np
 from stgem.budget import WallTime, Executions
 from stgem.features import Real
 from stgem.sut import as_SystemUnderTest
-from stgem.teststrategy import OfflineTestGeneration
+from stgem.testheuristic import OfflineTestGeneration
 
 
 def f1(
@@ -38,13 +38,13 @@ def test_offline_test_generation2():
     print(results[-10:])
 
 
-from stgem.task import offline_test_generator, generate_critical_tests
+from stgem.task import generate_tests_offline, generate_critical_tests
 
 
 def test_offline_test_generation3():
-    offline_test_generator(f1, n=20, generator="Uniform")
-    offline_test_generator(f1, n=20, generator="LHS")
-    offline_test_generator(f1, budget=WallTime(2), generator="Halton")
+    generate_tests_offline(f1, n=20, generator="Uniform")
+    generate_tests_offline(f1, n=20, generator="LHS")
+    generate_tests_offline(f1, budget=WallTime(2), generator="Halton")
 
 
 def test_offline_test_generation4():
@@ -52,4 +52,4 @@ def test_offline_test_generation4():
     critical_tests, all_tests, tester = generate_critical_tests(f1, "result>0", budget=WallTime(3), generator="WOGAN")
     # then use trained wogan offline
     trained_wogan = tester.exploit_generator
-    offline_test_generator(f1, n=20, generator=trained_wogan)
+    generate_tests_offline(f1, n=20, generator=trained_wogan)

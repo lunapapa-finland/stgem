@@ -11,8 +11,8 @@ from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
 from stgem.monitor.stl import robustness_monitor
 from stgem.sut import as_SystemUnderTest
-from stgem.teststrategy import ExploreExploitOneGoal
-from stgem.teststrategy import OfflineTestGeneration
+from stgem.testheuristic import ExploreExploitOneGoal
+from stgem.testheuristic import OfflineTestGeneration
 
 
 def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
@@ -33,11 +33,11 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     return generator
 
 
-def falsify(sut, requirement: str,
+def falsify(sut, formula: str,
             n: int = 0, budget: Budget = None,
             exploit_generator: Union[str, ZeroLevelGenerator] = "OGAN",
             robustness_threshold: float = 0.0):
-    """Attempts to falsify requirement for the system under test sut."""
+    """Attempts to falsify formula for the system under test sut."""
 
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
@@ -46,11 +46,11 @@ def falsify(sut, requirement: str,
 
     budget = budget & Goal(1)  # Stop at first goal
 
-    return generate_critical_tests(sut, requirement, budget=budget, generator=exploit_generator,
+    return generate_critical_tests(sut, formula, budget=budget, generator=exploit_generator,
                                    robustness_threshold=robustness_threshold)
 
 
-def generate_critical_tests(sut, requirement: str, n: int = 0, budget: Budget = None,
+def generate_critical_tests(sut, formula: str, n: int = 0, budget: Budget = None,
                             generator: str = "WOGAN", robustness_threshold: float = 0):
     assert (n > 0) ^ (budget is not None), "Specify either number of tests to generate n or a budget object"
 
@@ -60,11 +60,11 @@ def generate_critical_tests(sut, requirement: str, n: int = 0, budget: Budget = 
     exploit_generator = as_ZeroLevelGenerator(generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
 
-    print("\nGenerating tests such not({}) using {} ".format(requirement, generator))
+    print("\nGenerating tests such not({}) using {} ".format(formula, generator))
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut=as_SystemUnderTest(sut),
-        goal=robustness_monitor(requirement),
+        goal=robustness_monitor(formula),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
         budget=budget,
@@ -84,13 +84,13 @@ def generate_critical_tests(sut, requirement: str, n: int = 0, budget: Budget = 
     else:
         what = "critical test"
     if len(critical_results) == 1:
-        print("Found 1 {} for requirement {}.".format(what, requirement))
+        print("Found 1 {} for formula {}.".format(what, formula))
     else:
         what = what + "s"
-        print("Found {} {} for requirement {}, {:.2f}% of all executed tests".format(len(critical_results), what,
-                                                                                     requirement,
-                                                                                     100 * len(critical_results) / len(
-                                                                                         results)))
+        print("Found {} {} for formula {}, {:.2f}% of all executed tests".format(len(critical_results), what,
+                                                                                 formula,
+                                                                                 100 * len(critical_results) / len(
+                                                                                     results)))
     pd.option_context('display.max_cols', None)
     pd.option_context('display.max_rows', None)
     pd.set_option('display.width', None)
@@ -103,7 +103,7 @@ def generate_critical_tests(sut, requirement: str, n: int = 0, budget: Budget = 
     return critical_results, results, tester
 
 
-def offline_test_generator(sut, n: int = 0, generator: str = "Uniform", budget: Budget = None):
+def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", budget: Budget = None):
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:

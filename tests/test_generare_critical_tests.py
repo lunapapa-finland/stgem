@@ -1,7 +1,6 @@
-import math
 import numpy as np
 
-from stgem.budget import WallTime
+from stgem.budget import *
 from stgem.features import Real
 from stgem.task import generate_critical_tests
 
@@ -19,4 +18,4 @@ def test_generare_critical_tests():
         generate_critical_tests(f1, "result>0",
                                 generator="WOGAN",
                                 budget=WallTime(3),
-                                robustness_threshold=0.1)
+                                robustness_threshold=0.2)
