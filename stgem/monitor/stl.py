@@ -176,7 +176,7 @@ class STLRobustness(Monitor):
 
         return robustness_signal[0], effective_range_signal[0] if effective_range_signal is not None else None
 
-    def _evaluate_signal_fv(self, lfv: list[FeatureVector]):
+    def _evaluate_signal_fv(self, fv: FeatureVector):
         """
         Here we find the robustness at time 0.
 
@@ -187,33 +187,25 @@ class STLRobustness(Monitor):
         scaling the time intervals occurring in the formula formulas.
         This as already done in the setup method.
         """
-        assert type(lfv) == list
+
+        assert isinstance(fv, FeatureVector)
 
         if self.formula is None:
             # setup formula only during first call
-            ranges = {}
-            for fv in lfv:
-                ranges = ranges | fv._ranges_by_name()
-            self._setup_formula(ranges)
+            self._setup_formula(fv._ranges_by_name())
 
         args = {}
         for var in self.formula_variables:
-
-            found = False
-            for fv in lfv:
-                if fv._has_feature(var):
-                    if isinstance(fv._feature_by_name(var), Signal):
-                        # extract timestamp from signal
-                        timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
-                        v = fv._value_by_name(var)
-                    else:
-                        timestamps = [0]
-                        v = [fv._value_by_name(var)]
-                    args[var] = timestamps
-                    args[var] = (v)
-                    found = True
-                    break
-            if not found:
+            if fv._has_feature(var):
+                if isinstance(fv._feature_by_name(var), Signal):
+                    # extract timestamp from signal
+                    timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
+                    v = fv._value_by_name(var)
+                else:
+                    timestamps = [0]
+                    v = [fv._value_by_name(var)]
+                args[var] = [v, timestamps]
+            else:
                 raise Exception("Variable '{}' not in Feature vector.".format(var))
 
         return self._evaluate_signal_dict(args)
@@ -229,7 +221,7 @@ class STLRobustness(Monitor):
             args.append(k)
             if np.isscalar(v):
                 v = [v]
-            if len(v) == 2:
+            if len(v) == 2 and not np.isscalar(v[0]):
                 s = v[0]
                 t = v[1]
             else:
@@ -281,51 +273,6 @@ class STLRobustness(Monitor):
     def __call__(self, vector: FeatureVector) -> float:
         return self._evaluate_signal_fv(vector)
 
-    def _evaluate_fv(self, fv: FeatureVector) -> float:
-        # TODO: Remove, we always use the signals version
-        if self.formula is None:
-            # setup formula only during first call
-            self._setup_formula(fv._ranges_by_name())
-
-        trajectories = {}
-        for var in self.formula_variables:
-            try:
-                trajectories[var] = [fv._value_by_name(var)]
-            except ValueError:
-                raise Exception("Variable '{}' not in Feature vector.".format(var))
-
-        return self._evaluate_dict(trajectories)
-
-    def _evaluate_dict(self, d: dict) -> float:
-        # TODO: Remove, we always use the signals version
-        if self.formula is None:
-            # setup formula only during first call
-            self._setup_formula()
-
-        nd = {}
-        for k, v in d.items():
-            if np.isscalar(v):
-                nd[k] = [v]
-            else:
-                nd[k] = v
-
-        robustness, range = self._evaluate_scalar(nd)
-
-        # Scale the robustness to [0,1] if required.
-        # TODO: Should epsilon be added even if no scaling is applied?
-        if self.scale:
-            if range is None:
-                raise Exception("Scaling of robustness values requested but no scale available.")
-
-            if robustness <= 0:
-                robustness = 0
-            else:
-                robustness *= 1 / range[1]
-                robustness += self.epsilon
-                robustness = min(1, robustness)
-
-        return robustness
-
 
 def robustness_monitor(formula, scale=True):
     monitor = STLRobustness(formula, scale=scale)
@@ -337,8 +284,6 @@ default = None
 
 def robustness(obj, formula, scale=default):
     if isinstance(obj, FeatureVector):
-        obj = [obj]
-    if type(obj) == list or type(obj) == tuple:
         if scale is default:
             scale = True
         m = STLRobustness(formula, scale=scale)
