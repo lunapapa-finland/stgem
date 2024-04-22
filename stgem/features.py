@@ -23,14 +23,11 @@ class FeatureVector(Feature):
                 assert isinstance(c, Feature)
 
         if from_normalized_values is not None:
-            self._nvalues = from_normalized_values
             self._values = self._from_normalized_value(from_normalized_values)
         elif values is None:
-            self._nvalues = None
             self._values = self._default_values()
         else:
-            self._values = values
-            self._nvalues = None
+            self._set(values)
 
         # assert self.is_consistent()
 
@@ -56,10 +53,13 @@ class FeatureVector(Feature):
         return r
 
     def _to_dict(self):
-        # TODO Make it recursive...
         r = {}
         for f, v in zip(self._features, self._values):
-            r[f._name] = v
+            if isinstance(f, FeatureVector):
+                for k, v in f._to_dict().items():
+                    r[f._name + "." + k] = v
+            else:
+                r[f._name] = v
         return r
 
     def __or__(self, other):
@@ -104,7 +104,6 @@ class FeatureVector(Feature):
         if key in ["_values", "_nvalues", "_features", "_name"]:
             self.__dict__[key] = value
         else:
-            self._nvalues = None
             idx = self._names.index(key)
             self._values[idx] = value
 
@@ -112,7 +111,6 @@ class FeatureVector(Feature):
         return self._values[key]
 
     def __setitem__(self, key, value):
-        self._nvalues = None
         self._values[key] = value
 
     @property
@@ -120,16 +118,19 @@ class FeatureVector(Feature):
         return sum([c._dimension for c in self._features])
 
     def _from_values(self, values):
-        return FeatureVector(values=values, features=self._features)
+        assert len(values) == len(self._features)
+        return FeatureVector(values=values, features=copy.deepcopy(self._features))
 
     def _to_values(self):
         return copy.deepcopy(self._values)
 
     def _set(self, value):
+        assert len(value) == len(self._features)
         r = []
         for v, f in zip(value, self._features):
             if isinstance(f, FeatureVector):
-                f._set(v)
+                if v is not None:
+                    f._set(v)
                 r.append(None)
             else:
                 r.append(v)
