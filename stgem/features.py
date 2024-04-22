@@ -63,9 +63,15 @@ class FeatureVector(Feature):
         return r
 
     def __or__(self, other):
-        assert False # to be removed
-        nv = FeatureVector(name=self._name, values=np.concatenate((self._values,other._values)),
-                           features=self._features + other._features) # TODO Concat values!
+        # TODO consider deep copy of values?
+        values = []
+        for v in self._values:
+            values.append(v)
+        for v in other._values:
+            values.append(v)
+
+        nv = FeatureVector(name=self._name, values=values,
+                           features=self._features + other._features)
         return nv
 
     def _from_normalized_value(self, nv):
