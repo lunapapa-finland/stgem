@@ -8,12 +8,12 @@ def test_features1():
         Real("e3", 0, 500),
     ])
 
-    assert vt._dimension ==3
+    assert vt._dimension == 3
 
     assert np.array_equal(vt._as_normalized_array(), np.array([-1, 0, 1]))
 
-def test_features2():
 
+def test_features2():
     v2 = FeatureVector(name="V", features=[
         Real("e1", -100, 100),
         Real("e2", 100, 200),
@@ -42,13 +42,14 @@ def test_features2():
     print(v2._as_normalized_array())
     assert np.array_equal(v2._as_normalized_array(), np.array([1, 0, -1, 0.5, 0]))
 
+
 def test_features3():
-    Obstacle= FeatureVector(features=[
-                        Real("x", -100, 100),
-                        Real("y", -100, 100),
-                        Real("length", 0, 200),
-                        Real("angle", 0, 360),
-                    ])
+    Obstacle = FeatureVector(features=[
+        Real("x", -100, 100),
+        Real("y", -100, 100),
+        Real("length", 0, 200),
+        Real("angle", 0, 360),
+    ])
 
     fvuav = FeatureVector(features=[
         Obstacle("obstacle1"),
@@ -63,15 +64,14 @@ def test_features3():
     fvuav.obstacle2.x = 0
     fvuav.obstacle2.y = 0
     print()
-    expect=np.array([1., 1., -1., -1., 0., 0., -1., -1., -1., -1., -1., -1.])
+    expect = np.array([1., 1., -1., -1., 0., 0., -1., -1., -1., -1., -1., -1.])
     print(fvuav._as_normalized_array(), "==")
     print(expect, end="")
-    assert np.array_equal(fvuav._as_normalized_array(),expect)
-    print(" OK")
+    assert np.array_equal(fvuav._as_normalized_array(), expect)
+
 
 # TODO: Test categorial and integer features
 
-# TODO: Test Feature Vector as Python Function parameter
 def test_signal1():
     # TODO Implement Signals
 
@@ -80,21 +80,23 @@ def test_signal1():
         Real("e2", 100, 200),
         Signal(name="e3", samples=2, min_value=-100, max_value=100),
         Real("e4", 0, 500),
-    ])._set( [-100,150,[[50, 50], [1, 2]], 250])
+    ])._set([-100, 150, [[50, 50], [1, 2]], 250])
 
     print(v3._values)
     assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
 
     assert v3.e1 == -100
-    v3.e1=21
+    v3.e1 = 21
     assert v3.e1 == 21
     assert v3[0] == 21
 
     print(v3.e1, v3.e2, v3.e3, v3.e3[0], v3.e4)
 
-def todo_test_signal2():
-    fvt = FeatureVector(name="car", components=[
-        Signal("GAS", 5, 0, 200),
-        Signal("BREAK", 5, 0, 200),
+
+def test_signal2():
+    fvt = FeatureVector(name="car", features=[
+        Signal(name="GAS", min_value=0, max_value=5, samples=10),
+        Signal(name="BREAK", min_value=0, max_value=5, samples=10),
     ])
 
+    print(fvt._as_normalized_array())
