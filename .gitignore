@@ -11,3 +11,6 @@ __pycache__
 
 # Matlab models for testing
 models
+# Matlab artifacts
+slprj
+*.slxc

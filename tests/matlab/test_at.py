@@ -1,16 +1,15 @@
+from discriminator_score_step import ScoreStep
 from stgem.algorithm.hyperheuristic.algorithm import HyperHeuristic
 from stgem.algorithm.ogan.algorithm import OGAN
 from stgem.algorithm.ogan.model import OGAN_Model
 from stgem.algorithm.random.algorithm import Random
 from stgem.algorithm.random.model import Uniform, LHS
-from stgem.algorithm.wogan.algorithm import WOGAN
-from stgem.algorithm.wogan.model import WOGAN_Model
-from stgem.generator import Search
 from stgem.selector import WeightSelector
 from stgem.selector.mab import MABSelector
-from stgem.sut.matlab.sut import Matlab_Simulink
+from stgem.systems import Matlab_Simulink
 
-from discriminator_score_step import ScoreStep
+from stgem.generator import Search
+from stgem.task import generate_critical_tests
 
 mode = "stop_at_first_objective"
 
@@ -246,3 +245,6 @@ def step_factory(N_objectives=1, setup="default"):
 def get_step_factory():
     return step_factory
 
+
+def test_at():
+    critical_tests, all_tests, tester = generate_critical_tests(get)

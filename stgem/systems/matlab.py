@@ -1,6 +1,11 @@
-import os, math
+import math
+import os
+from typing import Union
 
 import numpy as np
+
+from stgem.features import FeatureVector, Real, RealVector, Signal
+from stgem.sut import SystemUnderTest
 
 try:
     import matlab
@@ -8,17 +13,17 @@ try:
 except ImportError:
     raise Exception("Error importing Python Matlab engine.")
 
-from stgem.sut import SystemUnderTest
 
 class Matlab_Simulink_Signal(SystemUnderTest):
     """Generic class for using Matlab Simulink models using signal inputs."""
 
     def __init__(self, parameters):
-        super().__init__(parameters)
+        super().__init__()
 
+        self.parameters = parameters
         mandatory_parameters = ["simulation_time", "sampling_step", "model_file"]
         for p in mandatory_parameters:
-            if not p in self.parameters:
+            if p not in self.parameters:
                 raise Exception("Parameter '{}' not specified.".format(p))
 
         # How often input signals are sampled for execution (in time units).
@@ -188,8 +193,9 @@ class Matlab(SystemUnderTest):
     """
 
     def __init__(self, parameters):
-        super().__init__(parameters)
+        super().__init__()
 
+        self.parameters = parameters
         mandatory_parameters = ["model_file", "input_type", "output_type"]
         for p in mandatory_parameters:
             if not p in self.parameters:
@@ -218,7 +224,24 @@ class Matlab(SystemUnderTest):
 
         self.has_been_setup = False
 
+    # TODO: Update this to use annotations after getting it to work
+    def new_ifv(self):
+        features = []
+        for idx in range(len(self.inputs)):
+            minimum = self.input_range[idx][0]
+            maximum = self.input_range[idx][1]
+            feature = Signal(name=self.inputs[idx], min_value=minimum, max_value=maximum,
+                             samples=math.ceil(self.simulation_time / self.sampling_step),
+                             sampling_period=self.sampling_step)
+            features.append(feature)
+
+        return FeatureVector(features=features)
+
+    def from_ifv_to_testinput(self, input_fv: FeatureVector):
+        return [input_fv.__getattr__(name) for name in self.inputs]
+
     def setup_matlab(self):
+        print('CALL setup_matlab')
         # As setting Matlab takes some time, we only spend this time if really
         # needed.
         self.MODEL_NAME = os.path.basename(self.model_file)
@@ -239,7 +262,8 @@ class Matlab(SystemUnderTest):
             init(nargout=0)
 
     def setup(self):
-        super().setup()
+        print('CALL setup')
+        # super().setup()
 
         if self.has_been_setup: return
 
@@ -256,13 +280,16 @@ class Matlab(SystemUnderTest):
                 for _ in range(self.pieces[i]):
                     self.descaling_intervals.append(self.input_range[i])
 
+        self.setup_matlab()
         self.has_been_setup = True
+
 
     def __del__(self):
         if hasattr(self, "engine"):
             self.engine.quit()
 
     def _execute_vector_vector(self, test):
+        print('CALL _execute_vector_vector')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -273,6 +300,7 @@ class Matlab(SystemUnderTest):
         return SUTOutput(matlab_result, None, None, None)
 
     def _execute_vector_signal(self, test):
+        print('CALL _execute_vector_signal')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -288,6 +316,7 @@ class Matlab(SystemUnderTest):
         return SUTOutput(output_signals, output_timestamps, None, None)
 
     def _execute_signal_vector(self, timestamps, signals):
+        print('CALL _execute_signal_vector')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -300,6 +329,7 @@ class Matlab(SystemUnderTest):
         return SUTOutput(matlab_result, None, None, None)
 
     def _execute_signal_signal(self, timestamps, signals):
+        print('CALL _execute_signal_signal')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -318,43 +348,57 @@ class Matlab(SystemUnderTest):
 
         return SUTOutput(output_signals, output_timestamps, None, None)
 
-    def _execute_test(self, test):
+    # NOTE: (WIP) Just trying to make this work for now
+    def execute_test(self, inputs: list[float]):
         # TODO: Add error handling in case of wrong input or Matlab errors.
 
+        print('CALL execute_test')
         if self.input_type == "vector":
-            test.input_denormalized = self.descale(test.inputs.reshape(1, -1), self.input_range).reshape(-1)
+            # test.input_denormalized = self.descale(test.inputs.reshape(1, -1), self.input_range).reshape(-1)
 
             if self.output_type == "vector":
-                return self._execute_vector_vector(test.input_denormalized)
+                return self._execute_vector_vector(inputs)
             else:
-                return self._execute_vector_signal(test.input_denormalized)
+                return self._execute_vector_signal(inputs)
         else:
             # If we have a piecewise constant signal, convert the input vector
             # to a constant signal.
             if self.input_type == "piecewise constant signal":
-                denormalized = self.descale(test.inputs.reshape(1, -1), self.descaling_intervals).reshape(-1)
+                # denormalized = self.descale(test.inputs.reshape(1, -1), self.descaling_intervals).reshape(-1)
+                denormalized = np.asarray(inputs).reshape(-1)
 
                 # Common timestamps to all input signals.
-                timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
+                timestamps = np.array([i * self.sampling_step for i in range(self.steps)]) # steps + 1
+                print('timestamps',timestamps, timestamps.shape)
+                print('inputs', len(inputs[0]))
+                print('N_signals', self.N_signals)
+                print('pieces', self.pieces)
                 # Signals.
                 signals = np.zeros(shape=(self.N_signals, len(timestamps)))
                 offset = 0
                 for i in range(self.N_signals):
+                    print('i', i)
                     idx = lambda t: int(t // self.time_slices[i]) if t < self.simulation_time else self.pieces[i] - 1
                     signal_f = lambda t: denormalized[offset + idx(t)]
                     signals[i] = np.asarray([signal_f(t) for t in timestamps])
                     offset += self.pieces[i]
 
-                test.input_timestamps = timestamps
-                test.input_denormalized = signals
-            else:
-                timestamps = test.input_timestamps
-                signals = test.inputs
+            # else:
+            #     timestamps = test.input_timestamps
+            #     signals = inputs
 
-                test.input_denormalized = signals
+            #     test.input_denormalized = signals
 
             if self.output_type == "vector":
                 return self._execute_signal_vector(timestamps, signals)
             else:
                 return self._execute_signal_signal(timestamps, signals)
 
+    # For compatibility while rewriting
+    # TODO: Remove
+    def __getattr__(self, name):
+        if "parameters" in self.__dict__:
+            if name in self.parameters:
+                return self.parameters.get(name)
+
+        raise AttributeError(name)

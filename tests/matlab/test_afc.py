@@ -1,7 +1,8 @@
-from stgem.systems.matlab import Matlab
-from stgem.task import falsify
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.monitor.stl import robustness_monitor
+from stgem.systems.matlab import Matlab
+from stgem.task import falsify
+
 ogan_parameters = {"fitness_coef": 0.95,
                    "train_delay": 1,
                    "N_candidate_tests": 1,
@@ -21,13 +22,13 @@ ogan_model_parameters = {
         "generator_mlm": "GeneratorNetwork",
         "generator_mlm_parameters": {
             "noise_dim": 20,
-            "hidden_neurons": [128,128,128],
+            "hidden_neurons": [128, 128, 128],
             "hidden_activation": "leaky_relu"
         },
         "discriminator_mlm": "DiscriminatorNetwork1dConv",
         "discriminator_mlm_parameters": {
             "feature_maps": [16, 16],
-            "kernel_sizes": [[2,2], [2,2]],
+            "kernel_sizes": [[2, 2], [2, 2]],
             "convolution_activation": "leaky_relu",
             "dense_neurons": 128
         },
@@ -35,6 +36,7 @@ ogan_model_parameters = {
         "train_settings": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32}
     }
 }
+
 
 def get_sut_AFC(mode="normal"):
     if mode == "normal":
@@ -45,8 +47,8 @@ def get_sut_AFC(mode="normal"):
         raise ValueError("Unknown mode '{}'.".format(mode))
 
     # Notice that the output MODE is never used in the requirements.
-    sut_parameters = {"model_file": "afc/run_powertrain",
-                      "init_model_file": "afc/init_powertrain",
+    sut_parameters = {"model_file": "models/afc/run_powertrain",
+                      "init_model_file": "models/afc/init_powertrain",
                       "input_type": "piecewise constant signal",
                       "output_type": "signal",
                       "inputs": ["THROTTLE", "ENGINE"],
@@ -55,28 +57,32 @@ def get_sut_AFC(mode="normal"):
                       "output_range": [[-1, 1], [0, 1]],
                       "simulation_time": 50,
                       "time_slices": [5, 50],
-                      "sampling_step": 0.01
-                     }
+                      "sampling_step": 0.01,
+                      "idim": 2,
+                      "odim": 2
+                      }
 
-    return Matlab(sut_parameters)
+    sut = Matlab(sut_parameters)
+    sut.setup()
+    return sut
+
 
 def get_requirement_AFC27():
-        E = 0.1 # Used in Ernst et al.
-        rise = "(THROTTLE < 8.8) and (eventually[0,{}](THROTTLE > 40.0))".format(E)
-        fall = "(THROTTLE > 40.0) and (eventually[0,{}](THROTTLE < 8.8))".format(E)
-        specification = "always[11,50](({} or {}) -> always[1,5](|MU| < 0.008))".format(rise, fall)
-        return robustness_monitor(specification, strict_horizon_check=False)
+    E = 0.1  # Used in Ernst et al.
+    rise = "(THROTTLE < 8.8) and (eventually[0,{}](THROTTLE > 40.0))".format(E)
+    fall = "(THROTTLE > 40.0) and (eventually[0,{}](THROTTLE < 8.8))".format(E)
+    specification = "always[11,50](({} or {}) -> always[1,5](|MU| < 0.008))".format(rise, fall)
+    return robustness_monitor(specification, strict_horizon_check=False)
+
 
 def get_requirement_AFC29():
-        specification = "always[11,50](|MU| < 0.007)"
-        return robustness_monitor(specification, strict_horizon_check=True)
+    specification = "always[11,50](|MU| < 0.007)"
+    return robustness_monitor(specification, strict_horizon_check=True)
+
 
 def test_afc():
-
-    falsify(sut=get_sut_AFC(),requirement= get_requirement_AFC27(),
+    falsify(sut=get_sut_AFC(),
+            formula=get_requirement_AFC27(),
             n=300,
             exploit_generator=OGAN(parameters=ogan_parameters, model=OGAN_Model(ogan_model_parameters))
             )
-
-
-
