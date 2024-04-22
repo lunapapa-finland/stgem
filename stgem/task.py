@@ -9,7 +9,7 @@ from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator
 from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
-from stgem.monitor.stl import robustness_monitor
+from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
@@ -33,7 +33,7 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     return generator
 
 
-def falsify(sut, formula: str,
+def falsify(sut, formula: Union[str, STLRobustness],
             n: int = 0, budget: Budget = None,
             exploit_generator: Union[str, ZeroLevelGenerator] = "OGAN",
             robustness_threshold: float = 0.0):
@@ -50,8 +50,8 @@ def falsify(sut, formula: str,
                                    robustness_threshold=robustness_threshold)
 
 
-def generate_critical_tests(sut, formula: str, n: int = 0, budget: Budget = None,
-                            generator: str = "WOGAN", robustness_threshold: float = 0):
+def generate_critical_tests(sut, formula: Union[str, STLRobustness], n: int = 0, budget: Budget = None,
+                            generator: Union[str, ZeroLevelGenerator] = "WOGAN", robustness_threshold: float = 0):
     assert (n > 0) ^ (budget is not None), "Specify either number of tests to generate n or a budget object"
 
     if n > 0:
@@ -64,7 +64,7 @@ def generate_critical_tests(sut, formula: str, n: int = 0, budget: Budget = None
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut=as_SystemUnderTest(sut),
-        goal=robustness_monitor(formula),
+        goal=as_robustness_monitor(formula),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
         budget=budget,
