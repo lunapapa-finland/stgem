@@ -58,6 +58,7 @@ class TestHeuristic():
                     break
             bar(1)
         self.finalize_run(data)
+        data = data.infer_objects()
         return data
 
     @classmethod
