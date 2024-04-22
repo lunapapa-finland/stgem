@@ -1,3 +1,5 @@
+from typing import Union
+
 import numpy as np
 
 import stgem.monitor.pystl.robustness as STL
@@ -109,7 +111,7 @@ class STLRobustness(Monitor):
         if self.scale and self.formula.range is None:
             raise Exception(
                 "The formula does not include a range for robustness. This is needed for scaling.")
-        self.formula_to_setup = None
+        # self.formula_to_setup = None
 
         for node in self.formula:
             if isinstance(node, STL.Signal) and node.name not in self.formula_variables:
@@ -281,6 +283,9 @@ class STLRobustness(Monitor):
     def __call__(self, vector: FeatureVector) -> float:
         return self._evaluate_signal_fv(vector)
 
+    def __str__(self):
+        return self.formula_to_setup
+
     def _evaluate_fv(self, fv: FeatureVector) -> float:
         # TODO: Remove, we always use the signals version
         if self.formula is None:
@@ -327,9 +332,18 @@ class STLRobustness(Monitor):
         return robustness
 
 
-def robustness_monitor(formula, scale=True):
-    monitor = STLRobustness(formula, scale=scale)
+def robustness_monitor(formula, scale=True, strict_horizon_check=True):
+    monitor = STLRobustness(formula, scale=scale, strict_horizon_check=strict_horizon_check)
     return monitor
+
+
+def as_robustness_monitor(formula: Union[str, STLRobustness], scale=True, strict_horizon_check=True) -> STLRobustness:
+    if isinstance(formula, STLRobustness):
+        return formula
+    elif type(formula) is str:
+        return robustness_monitor(formula, scale, strict_horizon_check)
+    else:
+        raise Exception('Unknown type')
 
 
 default = None
