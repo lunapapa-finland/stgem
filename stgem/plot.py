@@ -3,8 +3,9 @@ import seaborn as sns
 
 from stgem.features import FeatureVector
 
+
 def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
-    nv = len(fv._features)-1
+    nv = len(fv._features) - 1
     nt = len(tests)
 
     sns.set_style("darkgrid")

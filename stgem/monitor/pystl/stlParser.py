@@ -66,12 +66,12 @@ class stlParser ( Parser ):
                       "INF", "NAME", "NUMBER", "INT_NUMBER", "FLOAT_NUMBER", 
                       "SCIENTIFIC_NUMBER" ]
 
-    RULE_stlSpecification = 0
+    RULE_stlformula = 0
     RULE_phi = 1
     RULE_signal = 2
     RULE_interval = 3
 
-    ruleNames =  [ "stlSpecification", "phi", "signal", "interval" ]
+    ruleNames =  [ "stlformula", "phi", "signal", "interval" ]
 
     EOF = Token.EOF
     WS=1
@@ -112,7 +112,7 @@ class stlParser ( Parser ):
 
 
 
-    class StlSpecificationContext(ParserRuleContext):
+    class StlformulaContext(ParserRuleContext):
         __slots__ = 'parser'
 
         def __init__(self, parser, parent:ParserRuleContext=None, invokingState:int=-1):
@@ -127,21 +127,21 @@ class stlParser ( Parser ):
             return self.getToken(stlParser.EOF, 0)
 
         def getRuleIndex(self):
-            return stlParser.RULE_stlSpecification
+            return stlParser.RULE_stlformula
 
         def accept(self, visitor:ParseTreeVisitor):
-            if hasattr( visitor, "visitStlSpecification" ):
-                return visitor.visitStlSpecification(self)
+            if hasattr( visitor, "visitStlformula" ):
+                return visitor.visitStlformula(self)
             else:
                 return visitor.visitChildren(self)
 
 
 
 
-    def stlSpecification(self):
+    def stlformula(self):
 
-        localctx = stlParser.StlSpecificationContext(self, self._ctx, self.state)
-        self.enterRule(localctx, 0, self.RULE_stlSpecification)
+        localctx = stlParser.StlformulaContext(self, self._ctx, self.state)
+        self.enterRule(localctx, 0, self.RULE_stlformula)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 8

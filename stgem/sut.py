@@ -21,7 +21,7 @@ class SystemUnderTest:
         raise NotImplementedError
 
     def execute_test_fv(self, input_fv) -> FeatureVector:
-        test_input = self.from_ipv_to_testinput(input_fv)
+        test_input = self.from_ifv_to_testinput(input_fv)
         test_output = self.execute_test(test_input)
         output_fv = self.from_testouput_to_ofv(test_output)
         return output_fv
@@ -51,8 +51,8 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
             if k != "return":
                 add_to = self.input_features
             else:
-                if  isinstance(v, FeatureVector):
-                    self.output_features=v._features
+                if isinstance(v, FeatureVector):
+                    self.output_features = v._features
                     continue
                 else:
                     add_to = self.output_features

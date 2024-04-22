@@ -48,7 +48,7 @@ class FeatureVector(Feature):
                 c._values = c._default_values()
                 n = None
             elif isinstance(c, RealVector):
-                n = RealVector(c._dimension, c._min_value, c._max_value)
+                n = c._default_values()
             else:
                 # Real
                 n = c._min_value

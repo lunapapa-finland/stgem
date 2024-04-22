@@ -21,12 +21,11 @@ def test_ogan():
         actual_output = function(*next_input)
         ss.record_normalized(next_input, actual_output)
 
-    for n in range(21,100):
+    for n in range(21, 100):
         ogan.train_on_search_space()
         next_input, next_estimation = ogan.generate_next_normalized()
         actual_output = function(*next_input)
         ss.record_normalized(next_input, actual_output)
-
 
     fig, ax = plt.subplots()
     ax.scatter(range(len(ss.known_outputs())),
@@ -44,7 +43,7 @@ def test_wogan():
 
     ss = SearchSpace(input_dimension=3)
     random = RandomGenerator(model=Uniform(), input_dimension=3)
-    wogan = WOGAN( input_dimension=3)
+    wogan = WOGAN(input_dimension=3)
 
     for n in range(100):
         if n < 25:
@@ -53,10 +52,8 @@ def test_wogan():
             wogan.train(ss.known_inputs(), ss.known_outputs())
             next_input, next_estimation = wogan.generate_next_normalized()
 
-
         actual_output = function(*next_input)
         ss.record_normalized(next_input, actual_output)
-
 
     fig, ax = plt.subplots()
     ax.scatter(range(len(ss.known_outputs())),
@@ -65,6 +62,3 @@ def test_wogan():
     ax.vlines(x=25, ymin=0, ymax=1, colors='r')
     plt.title("WOGAN")
     plt.show()
-
-
-
