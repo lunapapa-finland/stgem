@@ -1,10 +1,10 @@
-import numpy as np
 import math
+import numpy as np
 
-from stgem.sut import as_SystemUnderTest
-from stgem.features import Real
-from stgem.teststrategy import OfflineTestGeneration
 from stgem.budget import WallTime, Executions
+from stgem.features import Real
+from stgem.sut import as_SystemUnderTest
+from stgem.teststrategy import OfflineTestGeneration
 
 
 def f1(
@@ -49,7 +49,7 @@ def test_offline_test_generation3():
 
 def test_offline_test_generation4():
     # first train a wogan generator online
-    critical_tests,all_tests,tester=generate_critical_tests(f1, "result>0", budget=WallTime(3), generator="WOGAN")
+    critical_tests, all_tests, tester = generate_critical_tests(f1, "result>0", budget=WallTime(3), generator="WOGAN")
     # then use trained wogan offline
     trained_wogan = tester.exploit_generator
     offline_test_generator(f1, n=20, generator=trained_wogan)
