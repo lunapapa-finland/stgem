@@ -7,3 +7,7 @@ __pycache__
 
 # IDE configs
 .idea
+.vscode
+
+# Matlab models for testing
+models
