@@ -237,16 +237,16 @@ class Signal(RealVector):
 
     def _timestamps(self, values):
         r = []
-        if len(values) == 2 and not np.isscalar(values[1]):
-            # values are two lists: sampes and timestamps
-            return values[1]
+        if len(values) == 2 and not np.isscalar(values[0]):
+            # Values are two lists: timestamps and samples.
+            return values[0]
         else:
             return [self._sampling_period * i for i in range(len(values))]
 
     def _normalized_value(self, values):
         r = []
         if len(values) == 2 and not np.isscalar(values[0]):
-            # values are two lists: sampes and timestamps
+            # Values are two lists: timestamps and samples.
             values = values[0]
         for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))

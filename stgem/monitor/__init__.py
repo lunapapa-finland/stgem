@@ -1,7 +1,7 @@
 from stgem.features import FeatureVector
 
-
 class Monitor(object):
-    def __call__(self, lfv: list[FeatureVector]) -> float:
-        """Provide a fitness in the interval [0,1] """
+
+    def __call__(self, obj: FeatureVector | dict, strict_horizon_check=True, scale=False) -> float:
         raise NotImplementedError
+
