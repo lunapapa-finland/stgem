@@ -237,8 +237,32 @@ class Matlab(SystemUnderTest):
 
         return FeatureVector(features=features)
 
+    def new_ofv(self, signal: bool) -> FeatureVector:
+        features = []
+        for idx in range(len(self.outputs)):
+            minimum = self.output_range[idx][0]
+            maximum = self.output_range[idx][1]
+            if signal:
+                feature = Signal(name=self.outputs[idx], min_value=minimum, max_value=maximum)
+            else:
+                feature = RealVector(name=self.outputs[idx], min_value=minimum, max_value=maximum)
+            features.append(feature)
+        return FeatureVector(name='output', features=features)
+
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         return [input_fv.__getattr__(name) for name in self.inputs]
+
+    def from_testouput_to_ofv(self, output) -> FeatureVector:
+        values, timestamps = output
+        fv = self.new_ofv(timestamps is not None)
+        assert len(values) == len(self.outputs), "Output dimension mismatch"
+
+        toSet = []
+        for idx in range(len(values)):
+            toSet.append([values[idx], timestamps] if timestamps is not None else values[idx])
+
+        fv._set(toSet)
+        return fv
 
     def setup_matlab(self):
         print('CALL setup_matlab')
@@ -289,7 +313,6 @@ class Matlab(SystemUnderTest):
             self.engine.quit()
 
     def _execute_vector_vector(self, test):
-        print('CALL _execute_vector_vector')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -297,10 +320,9 @@ class Matlab(SystemUnderTest):
         matlab_result = self.matlab_func(*(float(x) for x in test), nargout=self.odim)
         matlab_result = np.asarray(matlab_result)
 
-        return SUTOutput(matlab_result, None, None, None)
+        return (matlab_result, None)
 
     def _execute_vector_signal(self, test):
-        print('CALL _execute_vector_signal')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -313,10 +335,9 @@ class Matlab(SystemUnderTest):
         for i in range(self.odim):
             output_signals[i] = data[:, i]
 
-        return SUTOutput(output_signals, output_timestamps, None, None)
+        return (output_signals, output_timestamps)
 
     def _execute_signal_vector(self, timestamps, signals):
-        print('CALL _execute_signal_vector')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -326,10 +347,9 @@ class Matlab(SystemUnderTest):
 
         matlab_result = self.matlab_func(model_input, nargout=self.odim)
 
-        return SUTOutput(matlab_result, None, None, None)
+        return (matlab_result, None)
 
     def _execute_signal_signal(self, timestamps, signals):
-        print('CALL _execute_signal_signal')
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
@@ -346,13 +366,12 @@ class Matlab(SystemUnderTest):
         for i in range(self.odim):
             output_signals[i] = data[:, i]
 
-        return SUTOutput(output_signals, output_timestamps, None, None)
+        return (output_signals, output_timestamps)
 
     # NOTE: (WIP) Just trying to make this work for now
     def execute_test(self, inputs: list[float]):
         # TODO: Add error handling in case of wrong input or Matlab errors.
 
-        print('CALL execute_test')
         if self.input_type == "vector":
             # test.input_denormalized = self.descale(test.inputs.reshape(1, -1), self.input_range).reshape(-1)
 
@@ -368,11 +387,7 @@ class Matlab(SystemUnderTest):
                 denormalized = np.asarray(inputs).reshape(-1)
 
                 # Common timestamps to all input signals.
-                timestamps = np.array([i * self.sampling_step for i in range(self.steps)]) # steps + 1
-                print('timestamps',timestamps, timestamps.shape)
-                print('inputs', len(inputs[0]))
-                print('N_signals', self.N_signals)
-                print('pieces', self.pieces)
+                timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
                 # Signals.
                 signals = np.zeros(shape=(self.N_signals, len(timestamps)))
                 offset = 0
@@ -383,11 +398,9 @@ class Matlab(SystemUnderTest):
                     signals[i] = np.asarray([signal_f(t) for t in timestamps])
                     offset += self.pieces[i]
 
-            # else:
-            #     timestamps = test.input_timestamps
-            #     signals = inputs
-
-            #     test.input_denormalized = signals
+            else:
+                timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
+                signals = inputs
 
             if self.output_type == "vector":
                 return self._execute_signal_vector(timestamps, signals)
@@ -395,7 +408,7 @@ class Matlab(SystemUnderTest):
                 return self._execute_signal_signal(timestamps, signals)
 
     # For compatibility while rewriting
-    # TODO: Remove
+    # TODO: Remove?
     def __getattr__(self, name):
         if "parameters" in self.__dict__:
             if name in self.parameters:

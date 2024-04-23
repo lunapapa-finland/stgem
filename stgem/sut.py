@@ -14,7 +14,7 @@ class SystemUnderTest:
     def new_ofv(self) -> FeatureVector:
         raise NotImplementedError
 
-    def from_ifv_to_testinput(self, input_fv: FeatureVector) -> list[float]:
+    def from_ifv_to_testinput(self, input_fv: FeatureVector):
         raise NotImplementedError
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
