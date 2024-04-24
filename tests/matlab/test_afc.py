@@ -1,5 +1,4 @@
 from stgem.generator.ogan import OGAN, OGAN_Model
-from stgem.monitor.stl import robustness_monitor
 from stgem.systems.matlab import Matlab
 from stgem.task import falsify
 
@@ -72,12 +71,14 @@ def get_requirement_AFC27():
     rise = "(THROTTLE < 8.8) and (eventually[0,{}](THROTTLE > 40.0))".format(E)
     fall = "(THROTTLE > 40.0) and (eventually[0,{}](THROTTLE < 8.8))".format(E)
     specification = "always[11,50](({} or {}) -> always[1,5](|MU| < 0.008))".format(rise, fall)
-    return robustness_monitor(specification, strict_horizon_check=False)
+    strict_horizon_check=False
+    return specification
 
 
 def get_requirement_AFC29():
     specification = "always[11,50](|MU| < 0.007)"
-    return robustness_monitor(specification, strict_horizon_check=True)
+    strict_horizon_check=True
+    return specification
 
 
 def test_afc():
