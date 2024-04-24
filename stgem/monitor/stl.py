@@ -33,10 +33,13 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None, scale_by_default=False):
+    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None,
+                 default_strict_horizon_check=True,
+                 default_scale=False):
         super().__init__()
 
-        self.scale_by_default = scale_by_default
+        self.default_scale = default_scale
+        self.default_strict_horizon_check = default_strict_horizon_check
 
         if isinstance(formula, STL.STL):
             self.formula = formula
@@ -203,9 +206,11 @@ class STLRobustness(Monitor):
 
         return robustness
 
-    def __call__(self, obj: FeatureVector | dict, strict_horizon_check=True, scale=None) -> float:
+    def __call__(self, obj: FeatureVector | dict, strict_horizon_check=None, scale=None) -> float:
+        if strict_horizon_check is None:
+            strict_horizon_check = self.default_strict_horizon_check
         if scale is None:
-            scale = self.scale_by_default
+            scale = self.default_scale
         if isinstance(obj, FeatureVector):
             return self._evaluate_signal_fv(obj, strict_horizon_check=strict_horizon_check, scale=scale)
         else:
@@ -236,6 +241,6 @@ robustness_monitor = STLRobustness
 
 def as_robustness_monitor(formula: Union[str, STLRobustness], scale=True, strict_horizon_check=True) -> STLRobustness:
     if type(formula) is str:
-        return STLRobustness(formula, scale_by_default=scale)
+        return STLRobustness(formula, default_scale=scale, default_strict_horizon_check=strict_horizon_check)
     else:
         return formula
