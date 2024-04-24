@@ -247,7 +247,7 @@ class Signal(RealVector):
         r = []
         if len(values) == 2 and not np.isscalar(values[0]):
             # Values are two lists: timestamps and samples.
-            values = values[0]
+            values = values[1]
         for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
         return r
