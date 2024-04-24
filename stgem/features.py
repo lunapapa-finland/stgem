@@ -1,4 +1,5 @@
 import copy
+from typing import Union
 
 import math
 import numpy as np
@@ -108,10 +109,30 @@ class FeatureVector(Feature):
             self._values[idx] = value
 
     def __getitem__(self, key):
-        return self._values[key]
+        if isinstance(key, int):
+            return self._values[key]
+        elif isinstance(key, str):
+            ns = key.split(".")
+            idx = self._names.index(ns[0])
+            if len(ns) > 1:
+                return self._feature_by_name(ns[0]).__getitem__(".".join(ns[1:]))
+            else:
+                return self._values[idx]
+        else:
+            raise KeyError(key)
 
     def __setitem__(self, key, value):
-        self._values[key] = value
+        if isinstance(key, int):
+            self._values[key] = value
+        elif isinstance(key, str):
+            ns = key.split(".")
+            idx = self._names.index(ns[0])
+            if len(ns) > 1:
+                return self._feature_by_name(ns[0]).__setitem__(".".join(ns[1:]), value)
+            else:
+                self._values[idx] = value
+        else:
+            raise KeyError(key)
 
     @property
     def _dimension(self):
@@ -258,6 +279,32 @@ class Signal(RealVector):
         for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
         return r
+
+
+# TODO add timestamps and samples as toplevel functions
+# This will simplify the code for matlab, waiting for changes from Jarkko
+# if name is the name of a feature containing a signal and fv is a FeatureVector
+# then this should work
+#  timestamps(fv[name])
+#  samples(fv[name])
+
+SignalValueType = Union[list[float], list[list[float], list[float]]]
+
+
+def timestamps(signal_value: SignalValueType):
+    r = []
+    if len(signal_value) == 2 and not np.isscalar(signal_value[0]):
+        return signal_value[0]  # Change this to 1 later
+    else:
+        return [i for i in range(len(signal_value))]
+
+
+def samples(signal_value: SignalValueType):
+    r = []
+    if len(signal_value) == 2 and not np.isscalar(signal_value[1]):
+        return signal_value[1]  # Change this to 0 later
+    else:
+        return signal_value
 
 
 class Real(Feature):
