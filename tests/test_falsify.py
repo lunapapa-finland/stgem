@@ -1,7 +1,7 @@
 import math
 
 from stgem.budget import WallTime, Executions
-from stgem.features import Real
+from stgem.features import *
 from stgem.task import falsify
 
 

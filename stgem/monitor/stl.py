@@ -207,29 +207,14 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
     if isinstance(obj, FeatureVector):
         if scale is default:
             scale = True
-        m = STLRobustness(formula, scale=scale)
-        return m._evaluate_signal_fv(obj)
+        m = STLRobustness(formula)
+        return m(obj, scale=scale)
     elif type(obj) is dict:
         if scale is default:
             scale = False
         assert not scale, "Dictionary has no scale information."
         m = STLRobustness(formula)
-        return m._evaluate_signal_dict(obj, strict_horizon_check=strict_horizon_check, scale=scale)
-    else:
-        raise ValueError("Unknown object type.")
-
-def robustness(obj, formula, strict_horizon_check=True, scale=default):
-    if isinstance(obj, FeatureVector):
-        if scale is default:
-            scale = True
-        m = STLRobustness(formula)
-        return m._evaluate_signal_fv(obj, scale=scale)
-    elif type(obj) is dict:
-        if scale is default:
-            scale = False
-        assert not scale, "Dictionary has no scale information."
-        m = STLRobustness(formula)
-        return m._evaluate_signal_dict(obj, scale=scale)
+        return m(obj, scale=scale)
     else:
         raise ValueError("Unknown object type.")
 

@@ -59,12 +59,13 @@ def generate_critical_tests(sut, formula: str, n: int = 0, budget: Budget = None
 
     exploit_generator = as_ZeroLevelGenerator(generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
+    monitor = STLRobustness(formula)
 
     print("\nGenerating tests such not({}) using {} ".format(formula, generator))
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut=as_SystemUnderTest(sut),
-        goal=STLRobustness(formula),
+        goal=lambda obj: monitor(obj, scale=True),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
         budget=budget,
