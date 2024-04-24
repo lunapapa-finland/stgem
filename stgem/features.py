@@ -291,12 +291,8 @@ class Real(Feature):
         """" returns x scaled from range [-1, 1] to [A, B]"""
         return (self._max_value - self._min_value) * (x + 1) / 2 + self._min_value
 
-    def _sample(self, rng):
-        return rng.uniform(self._min_value, self._max_value)
-
 
 class Integer(Real):
-    # TODO test his
     """An integer in [0, max_value]"""
 
     def __init__(self, max_value):
@@ -325,9 +321,6 @@ class Integer(Real):
         """" returns x scaled from range [-1, 1] to [A, B]"""
         return int((self._max_value - self._min_value) * (x + 1) / 2 + self._min_value)
 
-    def _sample(self, rng):
-        return int(rng.uniform(0, self._max_value + 1))
-
 
 class Categorical(Integer):
     # TODO test his
@@ -347,6 +340,3 @@ class Categorical(Integer):
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""
         return self._value_list[int(self._max_index * (x + 1) / 2)]
-
-    def _sample(self, rng):
-        return self._value_list[int(rng.uniform(self._value_list))]
