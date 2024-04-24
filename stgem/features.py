@@ -1,7 +1,7 @@
 import copy
+import math
 from typing import Union
 
-import math
 import numpy as np
 
 
@@ -314,7 +314,7 @@ SignalValueType = Union[list[float], list[list[float], list[float]]]
 def timestamps(signal_value: SignalValueType):
     r = []
     if len(signal_value) == 2 and not np.isscalar(signal_value[0]):
-        return signal_value[0]  # Change this to 1 later
+        return signal_value[1]
     else:
         return [i for i in range(len(signal_value))]
 
@@ -322,7 +322,7 @@ def timestamps(signal_value: SignalValueType):
 def samples(signal_value: SignalValueType):
     r = []
     if len(signal_value) == 2 and not np.isscalar(signal_value[1]):
-        return signal_value[1]  # Change this to 0 later
+        return signal_value[0]
     else:
         return signal_value
 
