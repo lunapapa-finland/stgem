@@ -1,4 +1,3 @@
-# Generated from stlParser.g4 by ANTLR 4.10.1
 from antlr4 import *
 
 if __name__ is not None and "." in __name__:
@@ -103,12 +102,7 @@ class stlParserVisitor(ParseTreeVisitor):
         else:
             formulas.append(phi2)
 
-        if hasattr(self, "nu"):
-            nu = self.nu
-        else:
-            nu = None
-
-        return And(*formulas, nu=nu)
+        return And(*formulas)
 
     # Visit a parse tree produced by stlParser#opNextExpr.
     def visitOpNextExpr(self, ctx: stlParser.OpNextExprContext):
@@ -120,12 +114,7 @@ class stlParserVisitor(ParseTreeVisitor):
         operator = ctx.getRuleContext().getChild(1).getText()
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator in ["implies", "->"]:
-            if hasattr(self, "nu"):
-                nu = self.nu
-            else:
-                nu = None
-
-            return Implication(phi1, phi2, nu=nu)
+            return Implication(phi1, phi2)
         elif operator in ["iff", "<->"]:
             raise NotImplementedError("Equivalence not implemented.")
 
@@ -144,12 +133,7 @@ class stlParserVisitor(ParseTreeVisitor):
         else:
             formulas.append(phi2)
 
-        if hasattr(self, "nu"):
-            nu = self.nu
-        else:
-            nu = None
-
-        return Or(*formulas, nu=nu)
+        return Or(*formulas)
 
     # Visit a parse tree produced by stlParser#opNegExpr.
     def visitOpNegExpr(self, ctx: stlParser.OpNegExprContext):
@@ -163,14 +147,7 @@ class stlParserVisitor(ParseTreeVisitor):
     # Visit a parse tree produced by stlParser#signalName.
     def visitSignalName(self, ctx: stlParser.SignalNameContext):
         name = ctx.getText()
-        if hasattr(self, "ranges") and self.ranges is not None:
-            try:
-                range = self.ranges[name]
-            except KeyError:
-                range = None
-        else:
-            range = None
-        return Signal(name, range=range)
+        return Signal(name)
 
     # Visit a parse tree produced by stlParser#signalAbsExpr.
     def visitSignalAbsExpr(self, ctx: stlParser.SignalAbsExprContext):

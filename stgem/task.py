@@ -9,7 +9,7 @@ from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator
 from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
-from stgem.monitor.stl import STLRobustness, as_robustness_monitor
+from stgem.monitor.stl import STLRobustness
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
@@ -59,12 +59,14 @@ def generate_critical_tests(sut, formula: Union[str, STLRobustness], n: int = 0,
 
     exploit_generator = as_ZeroLevelGenerator(generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
+    monitor = STLRobustness(formula)
 
     print("\nGenerating tests such not({}) using {} ".format(formula, generator))
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut=as_SystemUnderTest(sut),
-        goal=as_robustness_monitor(formula),
+        # goal=as_robustness_monitor(formula),
+        goal=lambda obj: monitor(obj, scale=True),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
         budget=budget,

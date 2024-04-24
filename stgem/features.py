@@ -1,11 +1,14 @@
 import copy
+import math
 from typing import Union
 
-import math
 import numpy as np
 
 
 class Feature:
+
+    def _default_values(self):
+        raise NotImplemented
 
     def _from_normalized_value(self, v):
         raise NotImplemented
@@ -45,11 +48,8 @@ class FeatureVector(Feature):
             if isinstance(c, FeatureVector):
                 c._values = c._default_values()
                 n = None
-            elif isinstance(c, RealVector):
-                n = c._default_values()
             else:
-                # Real
-                n = c._min_value
+                n = c._default_values()
             r.append(n)
         return r
 
@@ -88,6 +88,20 @@ class FeatureVector(Feature):
 
             r.append(n)
         return r
+
+    def __contains__(self, key):
+        if not isinstance(key, str):
+            raise ValueError("Feature names should be strings.")
+
+        ns = key.split(".")
+        try:
+            idx = self._names.index(ns[0])
+            if len(ns) > 1:
+                return self._features[idx][".".join(ns[1:])]
+            else:
+                return True
+        except ValueError:
+            return False
 
     def __getattr__(self, item):
         try:
@@ -180,6 +194,9 @@ class FeatureVector(Feature):
         else:
             return True
 
+    def feature(self, name):
+        return self._feature_by_name(name)
+
     def _feature_by_name(self, name):
         ns = name.split(".")
         idx = self._names.index(ns[0])
@@ -263,11 +280,14 @@ class Signal(RealVector):
         self._sampling_period = sampling_period
         RealVector.__init__(self, samples, min_value, max_value, name)
 
+    def timestamps(self, values):
+        return self._timestamps(values)
+
     def _timestamps(self, values):
         r = []
-        if len(values) == 2 and not np.isscalar(values[1]):
-            # values are two lists: sampes and timestamps
-            return values[1]
+        if len(values) == 2 and not np.isscalar(values[0]):
+            # Values are two lists: timestamps and samples.
+            return values[0]
         else:
             return [self._sampling_period * i for i in range(len(values))]
 
@@ -282,8 +302,8 @@ class Signal(RealVector):
     def _normalized_value(self, values):
         r = []
         if len(values) == 2 and not np.isscalar(values[0]):
-            # values are two lists: sampes and timestamps
-            values = values[0]
+            # Values are two lists: timestamps and samples.
+            values = values[1]
         for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
         return r
@@ -302,7 +322,7 @@ SignalValueType = Union[list[float], list[list[float], list[float]]]
 def timestamps(signal_value: SignalValueType):
     r = []
     if len(signal_value) == 2 and not np.isscalar(signal_value[0]):
-        return signal_value[0]  # Change this to 1 later
+        return signal_value[1]
     else:
         return [i for i in range(len(signal_value))]
 
@@ -310,7 +330,7 @@ def timestamps(signal_value: SignalValueType):
 def samples(signal_value: SignalValueType):
     r = []
     if len(signal_value) == 2 and not np.isscalar(signal_value[1]):
-        return signal_value[1]  # Change this to 0 later
+        return signal_value[0]
     else:
         return signal_value
 
@@ -323,6 +343,9 @@ class Real(Feature):
         assert min_value < max_value
         self._min_value = min_value
         self._max_value = max_value
+
+    def _default_values(self):
+        return self._min_value
 
     def __getitem__(self, item):
         if item == 0:

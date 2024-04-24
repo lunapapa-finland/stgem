@@ -1,7 +1,7 @@
 import math
 
 from stgem.budget import WallTime, Executions
-from stgem.features import Real
+from stgem.features import *
 from stgem.task import falsify
 
 
@@ -29,3 +29,49 @@ def test_falsifyUsingOGAN():
 
 def test_falsifyUsingWOGAN():
     falsify(f1, "result>0", 100, exploit_generator="WOGAN")
+
+def test_s5():
+    def f1(x: Signal(samples=6, min_value=0, max_value=10)) \
+            -> Signal(name="y", min_value=0, max_value=20):
+        return np.array(x) * 2
+
+    f = falsify(f1, "always[0,4] y<19", n=50)
+
+
+def test_s6():
+    def f1(x: Signal(samples=6, min_value=0, max_value=10)) \
+            -> FeatureVector(features=[
+                Signal(name="y", min_value=0, max_value=20),
+                Signal(name="z", min_value=0, max_value=30)
+            ]):
+        return [np.array(x) * 2, np.array(x * 3)]
+
+    f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
+
+
+def test_s7():
+    def f1(x: Signal(samples=6, min_value=0, max_value=10)) \
+            -> Signal(name="y", min_value=0, max_value=20):
+        r = []
+        for e in x:
+            r.append(e * 2)
+        return r
+
+    f = falsify(f1, "always[0,4] y<19", n=50)
+
+
+def test_s8():
+    def f1(x: Signal(samples=6, min_value=0, max_value=10)) \
+            -> FeatureVector(features=[
+                Signal(name="y", min_value=0, max_value=20),
+                Signal(name="z", min_value=0, max_value=30)
+            ]):
+        r1 = []
+        r2 = []
+        for e in x:
+            r1.append(e * 2)
+            r2.append(e * 3)
+        return [r1, r2]
+
+    f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
+
