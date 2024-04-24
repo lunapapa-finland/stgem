@@ -1,4 +1,5 @@
 import copy
+from typing import Union
 
 import math
 import numpy as np
@@ -288,8 +289,31 @@ class Signal(RealVector):
         return r
 
 
-# TODO add timestamps and samples as toplevel funcitons
+# TODO add timestamps and samples as toplevel functions
 # This will simplify the code for matlab, waiting for changes from Jarkko
+# if name is the name of a feature containing a signal and fv is a FeatureVector
+# then this should work
+#  timestamps(fv[name])
+#  samples(fv[name])
+
+SignalValueType = Union[list[float], list[list[float], list[float]]]
+
+
+def timestamps(signal_value: SignalValueType):
+    r = []
+    if len(signal_value) == 2 and not np.isscalar(signal_value[0]):
+        return signal_value[0]  # Change this to 1 later
+    else:
+        return [i for i in range(len(signal_value))]
+
+
+def samples(signal_value: SignalValueType):
+    r = []
+    if len(signal_value) == 2 and not np.isscalar(signal_value[1]):
+        return signal_value[1]  # Change this to 0 later
+    else:
+        return signal_value
+
 
 class Real(Feature):
     """A variable over a continuous range [min_value, max_value]."""
