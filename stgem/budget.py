@@ -1,7 +1,7 @@
 import copy
+import time
 
 import math
-import time
 
 
 class Budget:
@@ -34,10 +34,10 @@ class Budget:
         "combine two budgets into a most strict budget"
         # TODO Should we also combine the consumed, how? add?, max?
         assert isinstance(other, Budget)
-        nr={}
-        for k,v in self.budget_ranges.items():
-            nr[k] = [ max(v[0], other.budget_ranges.get(k,v)[0]), min(v[1], other.budget_ranges.get(k,v)[1]) ]
-        nb= copy.deepcopy(self)
+        nr = {}
+        for k, v in self.budget_ranges.items():
+            nr[k] = [max(v[0], other.budget_ranges.get(k, v)[0]), min(v[1], other.budget_ranges.get(k, v)[1])]
+        nb = copy.deepcopy(self)
         nb.budget_ranges = nr
         return nb
 
@@ -97,18 +97,21 @@ class Budget:
 
         return result
 
-    def consume(self, quantity, value=1):
+    def consume(self, quantity: str, value=1):
         if quantity in self.quantities:
             self.quantities[quantity] += value
 
 
-def Executions(n):
+def Executions(n: int) -> Budget:
+    assert n > 0
     return Budget({"executions": n})
 
 
-def Goal(n):
+def Goal(n: int) -> Budget:
+    assert n > 0
     return Budget({"goal": n})
 
 
-def WallTime(seconds):
+def WallTime(seconds: float) -> Budget:
+    assert seconds > 0
     return Budget({"wall_time": seconds})
