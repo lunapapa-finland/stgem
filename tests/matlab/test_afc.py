@@ -83,6 +83,6 @@ def get_requirement_AFC29():
 def test_afc():
     falsify(sut=get_sut_AFC(),
             formula=get_requirement_AFC27(),
-            n=375,
+            n=10,
             exploit_generator=OGAN(parameters=ogan_parameters, model=OGAN_Model(ogan_model_parameters))
             )

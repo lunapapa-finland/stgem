@@ -1,15 +1,7 @@
-from discriminator_score_step import ScoreStep
-from stgem.algorithm.hyperheuristic.algorithm import HyperHeuristic
-from stgem.algorithm.ogan.algorithm import OGAN
-from stgem.algorithm.ogan.model import OGAN_Model
-from stgem.algorithm.random.algorithm import Random
-from stgem.algorithm.random.model import Uniform, LHS
-from stgem.selector import WeightSelector
-from stgem.selector.mab import MABSelector
-from stgem.systems import Matlab_Simulink
-
-from stgem.generator import Search
-from stgem.task import generate_critical_tests
+from stgem.generator.ogan import OGAN, OGAN_Model
+from stgem.monitor.stl import robustness_monitor
+from stgem.systems.matlab import Matlab
+from stgem.task import falsify
 
 mode = "stop_at_first_objective"
 
@@ -50,7 +42,7 @@ ogan_model_parameters = {
 
 def get_sut(mode=None):
     sut_parameters = {"type": "simulink",
-                      "model_file": "at/Autotrans_shift",
+                      "model_file": "models/at/Autotrans_shift",
                       "input_type": "piecewise constant signal",
                       "output_type": "signal",
                       "inputs": ["THROTTLE", "BRAKE"],
@@ -59,10 +51,14 @@ def get_sut(mode=None):
                       "output_range": [[0, 125], [0, 4800], [0, 4]],
                       "simulation_time": 30,
                       "time_slices": [5, 5],
-                      "sampling_step": 0.01
+                      "sampling_step": 0.01,
+                      "idim": 2,
+                      "odim": 3
                       }
 
-    return Matlab_Simulink(sut_parameters)
+    sut = Matlab(sut_parameters)
+    sut.setup()
+    return sut
 
 
 def build_specification(selected_specification):
@@ -149,7 +145,7 @@ def build_specification(selected_specification):
     else:
         raise Exception("Unknown specification '{}'.".format(selected_specification))
 
-    return specifications, strict_horizon_check
+    return robustness_monitor(specifications[0], strict_horizon_check)
 
 
 def step_factory(N_objectives=1, setup="default"):
@@ -247,4 +243,12 @@ def get_step_factory():
 
 
 def test_at():
-    critical_tests, all_tests, tester = generate_critical_tests(get)
+    falsify(
+        sut=get_sut(),
+        formula=build_specification('AT1'),
+        n=10,
+        exploit_generator=OGAN(
+            parameters=ogan_parameters,
+            model=OGAN_Model(ogan_model_parameters)
+            )
+        )

@@ -1,10 +1,9 @@
 import math
 import os
-from typing import Union
 
 import numpy as np
 
-from stgem.features import FeatureVector, Real, RealVector, Signal
+from stgem.features import FeatureVector, RealVector, Signal
 from stgem.sut import SystemUnderTest
 
 try:
@@ -14,6 +13,7 @@ except ImportError:
     raise Exception("Error importing Python Matlab engine.")
 
 
+# NOTE: Unused, to be removed
 class Matlab_Simulink_Signal(SystemUnderTest):
     """Generic class for using Matlab Simulink models using signal inputs."""
 
@@ -104,6 +104,7 @@ class Matlab_Simulink_Signal(SystemUnderTest):
         return SUTOutput(result, output_timestamps, None, None)
 
 
+# NOTE: Unused, to be removed
 class Matlab_Simulink(Matlab_Simulink_Signal):
     """Generic class for using Matlab Simulink models using piecewise constant
     inputs. We assume that the input is a vector of numbers in [-1, 1] and that
@@ -201,8 +202,14 @@ class Matlab(SystemUnderTest):
             if not p in self.parameters:
                 raise Exception("Parameter '{}' not specified.".format(p))
 
-        if not os.path.exists(self.model_file + ".m"):
-            raise Exception("The file '{}.m' does not exist.".format(self.model_file))
+        # Model file can be an actual model or a script that runs the model
+        if not os.path.exists(self.model_file + ".m") and not os.path.exists(self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
+            raise Exception("The file '{}.(m | mdl | slx)' does not exist.".format(self.model_file))
+
+        self.script = False
+        if os.path.exists(self.model_file + '.m'):
+            # Indicate that the model file is a script
+            self.script = True
         if "init_model_file" in self.parameters and not os.path.exists(self.init_model_file + ".m"):
             raise Exception("The file '{}.m' does not exist.".format(self.init_model_file))
 
@@ -230,6 +237,7 @@ class Matlab(SystemUnderTest):
         for idx in range(len(self.inputs)):
             minimum = self.input_range[idx][0]
             maximum = self.input_range[idx][1]
+            # TODO: Check if input type is actually signal
             feature = Signal(name=self.inputs[idx], min_value=minimum, max_value=maximum,
                              samples=math.ceil(self.simulation_time / self.sampling_step),
                              sampling_period=self.sampling_step)
@@ -277,8 +285,14 @@ class Matlab(SystemUnderTest):
         self.engine.addpath(os.path.dirname(self.model_file))
         if self.INIT_MODEL_NAME is not None:
             self.engine.addpath(os.path.dirname(self.init_model_file))
-        # Save the function into an object.
-        self.matlab_func = getattr(self.engine, self.MODEL_NAME)
+
+        # If the model is a script, save the function
+        if self.script:
+            self.matlab_func = getattr(self.engine, self.MODEL_NAME)
+        else: # Else store the info about the simulation
+            model_opts = self.engine.simget(self.MODEL_NAME)
+            self.model_opts = self.engine.simset(model_opts, 'SaveFormat', 'Array')
+            self.variable_step = self.model_opts['Solver'].lower().startswith('variablestep')
 
         # Run the initializer program.
         if self.INIT_MODEL_NAME is not None:
@@ -305,7 +319,6 @@ class Matlab(SystemUnderTest):
 
         self.setup_matlab()
         self.has_been_setup = True
-
 
     def __del__(self):
         if hasattr(self, "engine"):
@@ -356,15 +369,34 @@ class Matlab(SystemUnderTest):
         # above.
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
 
-        matlab_result = self.matlab_func(model_input, nargout=2)
-        output_timestamps = np.asarray(matlab_result[0]).flatten()
-        data = np.asarray(matlab_result[1])
+        if self.script:
+            matlab_result = self.matlab_func(model_input, nargout=2)
+            output_timestamps = np.asarray(matlab_result[0]).flatten()
+            data = np.asarray(matlab_result[1])
 
-        # Reshape the data.
-        output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
-        for i in range(self.odim):
-            output_signals[i] = data[:, i]
+            # Reshape the data.
+            output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
+            for i in range(self.odim):
+                output_signals[i] = data[:, i]
+        else: # Simulink
+            simulation_time = matlab.double([timestamps[0], timestamps[-1]])
+            if self.variable_step:
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts,
+                                                model_input, nargout=self.odim + 2)
+                output_timestamps = matlab_result[0]
+                output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
+                for idx in range(self.odim):
+                    output_signals[idx] = np.asarray(matlab_result[2 + idx]).flatten()
+            else:
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts,
+                                                model_input, nargout=self.odim)
+                output_timestamps = matlab_result[0]
+                data = np.asarray(matlab_result[2])
+                output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
+                for idx in range(self.odim):
+                    output_signals[idx] = data[:, idx]
 
+        output_timestamps = np.array(output_timestamps).flatten()
         return (output_signals, output_timestamps)
 
     # NOTE: (WIP) Just trying to make this work for now
