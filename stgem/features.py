@@ -108,10 +108,30 @@ class FeatureVector(Feature):
             self._values[idx] = value
 
     def __getitem__(self, key):
-        return self._values[key]
+        if isinstance(key, int):
+            return self._values[key]
+        elif isinstance(key, str):
+            ns = key.split(".")
+            idx = self._names.index(ns[0])
+            if len(ns) > 1:
+                return self._feature_by_name(ns[0]).__getitem__(".".join(ns[1:]))
+            else:
+                return self._values[idx]
+        else:
+            raise KeyError(key)
 
     def __setitem__(self, key, value):
-        self._values[key] = value
+        if isinstance(key, int):
+            self._values[key] = value
+        elif isinstance(key, str):
+            ns = key.split(".")
+            idx = self._names.index(ns[0])
+            if len(ns) > 1:
+                return self._feature_by_name(ns[0]).__setitem__(".".join(ns[1:]), value)
+            else:
+                self._values[idx] = value
+        else:
+            raise KeyError(key)
 
     @property
     def _dimension(self):
@@ -268,6 +288,9 @@ class Signal(RealVector):
         return r
 
 
+# TODO add timestamps and samples as toplevel funcitons
+# This will simplify the code for matlab, waiting for changes from Jarkko
+
 class Real(Feature):
     """A variable over a continuous range [min_value, max_value]."""
 
@@ -299,12 +322,8 @@ class Real(Feature):
         """" returns x scaled from range [-1, 1] to [A, B]"""
         return (self._max_value - self._min_value) * (x + 1) / 2 + self._min_value
 
-    def _sample(self, rng):
-        return rng.uniform(self._min_value, self._max_value)
-
 
 class Integer(Real):
-    # TODO test his
     """An integer in [0, max_value]"""
 
     def __init__(self, max_value):
@@ -333,9 +352,6 @@ class Integer(Real):
         """" returns x scaled from range [-1, 1] to [A, B]"""
         return int((self._max_value - self._min_value) * (x + 1) / 2 + self._min_value)
 
-    def _sample(self, rng):
-        return int(rng.uniform(0, self._max_value + 1))
-
 
 class Categorical(Integer):
     # TODO test his
@@ -355,6 +371,3 @@ class Categorical(Integer):
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""
         return self._value_list[int(self._max_index * (x + 1) / 2)]
-
-    def _sample(self, rng):
-        return self._value_list[int(rng.uniform(self._value_list))]
