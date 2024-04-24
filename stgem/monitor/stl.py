@@ -1,9 +1,12 @@
+from typing import Union
+
 import numpy as np
 
 import stgem.monitor.pystl.robustness as STL
 from stgem.features import FeatureVector, Signal
 from stgem.monitor import Monitor
 from stgem.monitor.pystl.parser import parse
+
 
 class STLRobustness(Monitor):
     """Provides scaled and unscaled STL robustness for an STL formula.
@@ -30,8 +33,10 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None):
+    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None, scale_by_default=False):
         super().__init__()
+
+        self.scale_by_default = scale_by_default
 
         if isinstance(formula, STL.STL):
             self.formula = formula
@@ -172,9 +177,12 @@ class STLRobustness(Monitor):
         if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
             adjusted_max_time = int(trajectories.timestamps[-1] * self.sampling_period)
             self._reset_time_bounds()
-            raise Exception("The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(self.horizon, adjusted_max_time))
+            raise Exception(
+                "The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(
+                    self.horizon, adjusted_max_time))
 
-        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories, signal_ranges=signal_ranges)
+        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories,
+                                                                                        signal_ranges=signal_ranges)
 
         # Reset time bounds. This allows reusing the formulas.
         self._reset_time_bounds()
@@ -195,13 +203,17 @@ class STLRobustness(Monitor):
 
         return robustness
 
-    def __call__(self, obj: FeatureVector | dict, strict_horizon_check=True, scale=False) -> float:
+    def __call__(self, obj: FeatureVector | dict, strict_horizon_check=True, scale=None) -> float:
+        if scale is None:
+            scale = self.scale_by_default
         if isinstance(obj, FeatureVector):
             return self._evaluate_signal_fv(obj, strict_horizon_check=strict_horizon_check, scale=scale)
         else:
             return self._evaluate_signal_dict(obj, strict_horizon_check=strict_horizon_check, scale=scale)
 
+
 default = None
+
 
 def robustness(obj, formula, strict_horizon_check=True, scale=default):
     if isinstance(obj, FeatureVector):
@@ -218,3 +230,12 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
     else:
         raise ValueError("Unknown object type.")
 
+
+robustness_monitor = STLRobustness
+
+
+def as_robustness_monitor(formula: Union[str, STLRobustness], scale=True, strict_horizon_check=True) -> STLRobustness:
+    if type(formula) is str:
+        return STLRobustness(formula, scale_by_default=scale)
+    else:
+        return formula
