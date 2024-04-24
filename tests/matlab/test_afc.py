@@ -1,3 +1,5 @@
+import pandas as pd
+
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.monitor.stl import STLRobustness
 from stgem.systems.matlab import Matlab
@@ -88,4 +90,5 @@ def test_afc():
                                                      model=OGAN_Model(ogan_model_parameters))
                               )
 
+    pd.set_option('display.max_rows', None)
     print(all)

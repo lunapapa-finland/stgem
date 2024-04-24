@@ -205,7 +205,8 @@ class Matlab(SystemUnderTest):
                 raise Exception("Parameter '{}' not specified.".format(p))
 
         # Model file can be an actual model or a script that runs the model
-        if not os.path.exists(self.model_file + ".m") and not os.path.exists(self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
+        if not os.path.exists(self.model_file + ".m") and not os.path.exists(
+                self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
             raise Exception("The file '{}.(m | mdl | slx)' does not exist.".format(self.model_file))
 
         self.script = False
@@ -238,14 +239,15 @@ class Matlab(SystemUnderTest):
     # TODO: Update this to use annotations after getting it to work
     def new_ifv(self):
         features = []
+
         for idx in range(len(self.inputs)):
             minimum = self.input_range[idx][0]
             maximum = self.input_range[idx][1]
             name = self.inputs[idx]
             if 'signal' in self.input_type.lower():
                 feature = Signal(name=name, min_value=minimum, max_value=maximum,
-                                samples=math.ceil(self.simulation_time / self.sampling_step),
-                                sampling_period=self.sampling_step)
+                                 samples=self.pieces[idx],
+                                 sampling_period=self.sampling_step)
             else:
                 feature = RealVector(name=name, min_value=minimum, max_value=maximum,
                                      samples=math.ceil(self.simulation_time / self.sampling_step))
@@ -297,7 +299,7 @@ class Matlab(SystemUnderTest):
         # If the model is a script, save the function
         if self.script:
             self.matlab_func = getattr(self.engine, self.MODEL_NAME)
-        else: # Else store the info about the simulation
+        else:  # Else store the info about the simulation
             model_opts = self.engine.simget(self.MODEL_NAME)
             self.model_opts = self.engine.simset(model_opts, 'SaveFormat', 'Array')
             self.variable_step = self.model_opts['Solver'].lower().startswith('variablestep')
@@ -386,7 +388,7 @@ class Matlab(SystemUnderTest):
             output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
             for i in range(self.odim):
                 output_signals[i] = data[:, i]
-        else: # Simulink
+        else:  # Simulink
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
                 matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts,
@@ -423,7 +425,7 @@ class Matlab(SystemUnderTest):
             # to a constant signal.
             if self.input_type == "piecewise constant signal":
                 # denormalized = self.descale(test.inputs.reshape(1, -1), self.descaling_intervals).reshape(-1)
-                denormalized = np.asarray(inputs).reshape(-1)
+                # denormalized = np.asarray(inputs).reshape(-1)
 
                 # Common timestamps to all input signals.
                 timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
@@ -432,7 +434,7 @@ class Matlab(SystemUnderTest):
                 offset = 0
                 for i in range(self.N_signals):
                     idx = lambda t: int(t // self.time_slices[i]) if t < self.simulation_time else self.pieces[i] - 1
-                    signal_f = lambda t: denormalized[offset + idx(t)]
+                    signal_f = lambda t: inputs[i][idx(t)]
                     signals[i] = np.asarray([signal_f(t) for t in timestamps])
                     offset += self.pieces[i]
 
