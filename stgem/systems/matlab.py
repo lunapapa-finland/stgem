@@ -259,13 +259,13 @@ class Matlab(SystemUnderTest):
 
         toSet = []
         for idx in range(len(values)):
+            assert len(values[idx]) == len(timestamps), 'Length of values and timestamps do not match'
             toSet.append([values[idx], timestamps] if timestamps is not None else values[idx])
 
         fv._set(toSet)
         return fv
 
     def setup_matlab(self):
-        print('CALL setup_matlab')
         # As setting Matlab takes some time, we only spend this time if really
         # needed.
         self.MODEL_NAME = os.path.basename(self.model_file)
@@ -286,7 +286,6 @@ class Matlab(SystemUnderTest):
             init(nargout=0)
 
     def setup(self):
-        print('CALL setup')
         # super().setup()
 
         if self.has_been_setup: return
@@ -392,7 +391,6 @@ class Matlab(SystemUnderTest):
                 signals = np.zeros(shape=(self.N_signals, len(timestamps)))
                 offset = 0
                 for i in range(self.N_signals):
-                    print('i', i)
                     idx = lambda t: int(t // self.time_slices[i]) if t < self.simulation_time else self.pieces[i] - 1
                     signal_f = lambda t: denormalized[offset + idx(t)]
                     signals[i] = np.asarray([signal_f(t) for t in timestamps])

@@ -202,7 +202,7 @@ class STLRobustness(Monitor):
                 if isinstance(fv._feature_by_name(var), Signal):
                     # extract timestamp from signal
                     timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
-                    v = fv._value_by_name(var)
+                    v = fv._feature_by_name(var)._samples(fv._value_by_name(var))
                 else:
                     timestamps = [0]
                     v = [fv._value_by_name(var)]
