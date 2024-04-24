@@ -45,11 +45,8 @@ class FeatureVector(Feature):
             if isinstance(c, FeatureVector):
                 c._values = c._default_values()
                 n = None
-            elif isinstance(c, RealVector):
-                n = c._default_values()
             else:
-                # Real
-                n = c._min_value
+                n = c._default_values()
             r.append(n)
         return r
 
@@ -315,6 +312,9 @@ class Real(Feature):
         assert min_value < max_value
         self._min_value = min_value
         self._max_value = max_value
+
+    def _default_values(self):
+        return self._min_value
 
     def __getitem__(self, item):
         if item == 0:
