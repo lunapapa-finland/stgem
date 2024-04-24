@@ -3,6 +3,7 @@ from typing import Union
 import numpy as np
 import torch
 
+from stgem import config
 from stgem.features import FeatureVector
 
 
@@ -61,6 +62,16 @@ class SearchSpace:
         raise Exception("sample_input_space: max_trials exceeded")
 
     def record_normalized(self, input: np.array, output: Union[np.array, float]):
+
+        if config.assertions:
+            def _min(x):
+                return min(x) if not np.isscalar(x) else x
+
+            def _max(x):
+                return max(x) if not np.isscalar(x) else x
+
+            assert _min(input) >= -1 and _max(input) <= 1 and \
+                   _min(output) >= 0 and _max(output <= 1)
         self.I = np.append(self.I, [input], axis=0)
         if np.isscalar(output):
             self.O = np.append(self.O, [[output]], axis=0)
