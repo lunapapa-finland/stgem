@@ -115,7 +115,7 @@ class STLRobustness(Monitor):
             if isinstance(fv.feature(var), Signal):
                 # Extract timestamps from the signal.
                 timestamps = fv.feature(var).timestamps(fv[var])
-                values = fv[var]
+                values = fv.feature(var).samples(fv[var])
             else:
                 # For a scalar, fake a signal with single timestamp 0.
                 timestamps = [0]

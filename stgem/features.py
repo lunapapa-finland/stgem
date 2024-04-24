@@ -291,11 +291,13 @@ class Signal(RealVector):
         else:
             return [self._sampling_period * i for i in range(len(values))]
 
+    def samples(self, values):
+        return self._samples(values)
+
     def _samples(self, values):
-        r = []
         if len(values) == 2 and not np.isscalar(values[0]):
             # values are two lists: sampes and timestamps
-            return values[0]
+            return values[1]
         else:
             return values
 

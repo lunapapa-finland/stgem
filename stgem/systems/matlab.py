@@ -276,7 +276,7 @@ class Matlab(SystemUnderTest):
         toSet = []
         for idx in range(len(values)):
             assert len(values[idx]) == len(timestamps), 'Length of values and timestamps do not match'
-            toSet.append([values[idx], timestamps] if timestamps is not None else values[idx])
+            toSet.append([timestamps, values[idx]] if timestamps is not None else values[idx])
 
         fv._set(toSet)
         return fv

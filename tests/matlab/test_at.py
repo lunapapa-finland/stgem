@@ -1,5 +1,4 @@
 from stgem.generator.ogan import OGAN, OGAN_Model
-from stgem.monitor.stl import robustness_monitor
 from stgem.systems.matlab import Matlab
 from stgem.task import falsify
 
@@ -145,7 +144,7 @@ def build_specification(selected_specification):
     else:
         raise Exception("Unknown specification '{}'.".format(selected_specification))
 
-    return robustness_monitor(specifications[0], strict_horizon_check)
+    return specifications[0]
 
 
 def test_at():

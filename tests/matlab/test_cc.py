@@ -1,6 +1,5 @@
 from stgem.generator.ogan.generator import OGAN
 from stgem.generator.ogan.model import OGAN_Model
-from stgem.monitor.stl import as_robustness_monitor
 from stgem.systems.matlab import Matlab
 from stgem.task import falsify
 
@@ -184,7 +183,7 @@ def build_specification(selected_specification):
     else:
         raise Exception("Unknown specification '{}'.".format(selected_specification))
 
-    return as_robustness_monitor(specifications[0], strict_horizon_check=strict_horizon_check)
+    return specifications[0]
 
 
 def test_cc():
