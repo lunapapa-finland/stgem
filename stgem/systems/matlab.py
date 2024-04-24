@@ -172,20 +172,22 @@ class Matlab_Simulink(Matlab_Simulink_Signal):
 
 
 class Matlab(SystemUnderTest):
-    """Generic class for using Matlab m files."""
+    """Generic class for using Matlab m files or simulink models."""
 
     """
-    Currently we assume the following. The model_file parameter defines a
-    Matlab function with the same name (function statement on the first line).
-    It takes as its input a sequence of floats or signals. This is specified by
-    setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
-    output of the Matlab function is specified by setting the parameter
-    'output_type' to have value 'vector' or 'signal'.
+    Currently we assume the following. The model_file parameter is either a
+    Matlab function with the same name (function statement on the first line) or
+    the name of a simulink model.
+    In the case of a function:
+        It takes as its input a sequence of floats or signals. This is specified by
+        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
+        output of the Matlab function is specified by setting the parameter
+        'output_type' to have value 'vector' or 'signal'.
 
-    Currently we assume that if the Matlab function expects signals as inputs,
-    then the Matlab function's argument is U, a data matrix such that its first
-    column corresponds to the timestamps, second column to the first signal
-    etc.
+        Currently we assume that if the Matlab function expects signals as inputs,
+        then the Matlab function's argument is U, a data matrix such that its first
+        column corresponds to the timestamps, second column to the first signal
+        etc.
 
     If an initializer Matlab program needs to be run before calling the actual
     function, this is accomplished by giving the program file (without the
@@ -229,6 +231,8 @@ class Matlab(SystemUnderTest):
             # How many inputs we have for each input signal.
             self.pieces = [math.ceil(self.simulation_time / time_slice) for time_slice in self.time_slices]
 
+        self.idim = len(self.inputs)
+        self.odim = len(self.outputs)
         self.has_been_setup = False
 
     # TODO: Update this to use annotations after getting it to work
@@ -237,10 +241,14 @@ class Matlab(SystemUnderTest):
         for idx in range(len(self.inputs)):
             minimum = self.input_range[idx][0]
             maximum = self.input_range[idx][1]
-            # TODO: Check if input type is actually signal
-            feature = Signal(name=self.inputs[idx], min_value=minimum, max_value=maximum,
-                             samples=math.ceil(self.simulation_time / self.sampling_step),
-                             sampling_period=self.sampling_step)
+            name = self.inputs[idx]
+            if 'signal' in self.input_type.lower():
+                feature = Signal(name=name, min_value=minimum, max_value=maximum,
+                                samples=math.ceil(self.simulation_time / self.sampling_step),
+                                sampling_period=self.sampling_step)
+            else:
+                feature = RealVector(name=name, min_value=minimum, max_value=maximum,
+                                     samples=math.ceil(self.simulation_time / self.sampling_step))
             features.append(feature)
 
         return FeatureVector(features=features)
