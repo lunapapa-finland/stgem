@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from stgem.features import FeatureVector, Real, Signal
+from stgem.monitor.pystl.parser import parse
 from stgem.monitor.stl import STLRobustness, robustness
 import stgem.monitor.pystl.robustness as STL
 
@@ -121,10 +122,12 @@ class TestSTL(unittest.TestCase):
         time = data["time"].tolist()
         speed = data["SPEED"].tolist()
         rpm = data["RPM"].tolist()
+        s3 = 10000*np.ones_like(speed)
 
         d = {
             "SPEED": [time, speed],
-            "RPM": [time, rpm]
+            "RPM": [time, rpm],
+            "VERUM": [time, s3]
         }
 
         # Error tolerance.
@@ -150,18 +153,109 @@ class TestSTL(unittest.TestCase):
         monitor = STLRobustness(formula)
         assert abs(monitor(d) - correct_robustness) < eps
 
-        s3 = 10000*np.ones_like(speed)
-
-        d = {
-            "SPEED": [time, speed],
-            "RPM": [time, rpm],
-            "VERUM": [time, s3]
-        }
-
         formula = "(not (VERUM until[0,30] RPM > 3000)) -> (not (VERUM until[0,4] SPEED > 35))"
         correct_robustness = -4.55048
         monitor = STLRobustness(formula)
         assert abs(monitor(d) - correct_robustness) < eps
+
+        # ---------------------------------------------------------------------
+        # Test until operator.
+        formula = "SPEED < 2.10 until[0.1,0.2] RPM > 2000"
+        correct_robustness = 0.0033535970602489584
+        monitor = STLRobustness(formula)
+
+        assert abs(monitor(d) - correct_robustness) < eps
+
+        formula = "(not (VERUM until[0,30] RPM > 3000)) -> (not (VERUM until[0,4] SPEED > 35))"
+        correct_robustness = -4.55048
+        monitor = STLRobustness(formula)
+
+        assert abs(monitor(d) - correct_robustness) < eps
+
+        # ---------------------------------------------------------------------
+        # Test time horizon.
+        t = [0.5*i for i in range(21)]
+        #     0  0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10
+        s1 = [0, 0,  0,  6,  0,  0,  6,  0,  0,  6,  0,  0,  5,  0,  0,  0,  0,  0,  6,  0,  0]
+        s2 = [0, 0,  0,  0,  0,  0,  4,  0,  0,  0,  4,  0,  4,  4,  4,  0,  0,  0,  4,  0,  0]
+        d = {
+            "s1": [t, s1],
+            "s2": [t, s2]
+        }
+
+        formula = "always[0,10] ( (s1 >= 5) -> (eventually[0,1] s2 <= 3) )"
+        correct_robustness = 0
+        monitor = STLRobustness(formula)
+
+        # Check with strict horizon check.
+        try:
+            monitor(d)
+        except Exception as E:
+            if not E.args[0].startswith("The horizon"):
+                traceback.print_exc()
+                raise
+        # Check without strict horizon check.
+        assert monitor.horizon == 11
+        assert abs(monitor(d, strict_horizon_check=False) - correct_robustness) < eps
+
+        # ---------------------------------------------------------------------
+        # Test timestamp adjustment.
+        t1 = [0, 1, 2, 3]
+        s1 = [1, 3, 4, 1]
+        t2 = [0, 0.5, 1, 2, 2.5, 3]
+        s2 = [2, 2, 2, 2, 2, 2]
+        d = {
+            "s1": [t1, s1],
+            "s2": [t2, s2]
+        }
+
+        formula = "always[0,3] s1 >= s2"
+        correct_robustness = -1.0
+        monitor = STLRobustness(formula)
+
+        assert monitor.horizon == 3
+        assert abs(monitor(d) - correct_robustness) < eps
+
+        # ---------------------------------------------------------------------
+        # Test signal ranges.
+        t = [0, 1, 2, 3, 4, 5]
+        d = {
+            "s1": [100, 150, 70, 30, 190, 110],
+            "s2": [4500, 100, 0, 2300, -100, -5]
+        }
+        signal_ranges = {
+            "s1": [0, 200],
+            "s2": [-200, 4500]
+        }
+
+        formula = parse("3*s1 <= s2")
+        trajectories = STL.Traces(timestamps=t, signals=d)
+        _, _range, _ = formula.eval(trajectories, signal_ranges)
+        assert _range == [-800, 4500]
+
+        # ---------------------------------------------------------------------
+        # Test effective ranges.
+        formula = parse("s1 and s2")
+        _, _, effective_range = formula.eval(trajectories, signal_ranges)
+        assert (effective_range[0] == [0, 200]).all()
+        assert (effective_range[1] == [-200, 4500]).all()
+
+        formula = parse("3*s1 or (3*s1 <= s2)")
+        _, _, effective_range = formula.eval(trajectories, signal_ranges)
+        assert (effective_range[0] == [-800, 4500]).all()
+        assert (effective_range[1] == [0, 600]).all()
+
+        formula = parse("always[3,4] (s1 and s2)")
+        _, _, effective_range = formula.eval(trajectories, signal_ranges)
+        assert (effective_range[0] == [-200, 4500]).all()
+
+        formula = parse("s1 until[0,4] (not s2)")
+        _, _, effective_range = formula.eval(trajectories, signal_ranges)
+        assert (effective_range[0] == [0, 200]).all()
+
+        formula = parse("s1 until[0,2] (not s2)")
+        _, _, effective_range = formula.eval(trajectories, signal_ranges)
+        assert (effective_range[0] == [-4500, 200]).all()
 
 if __name__ == "__main__":
     unittest.main()

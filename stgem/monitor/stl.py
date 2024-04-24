@@ -87,12 +87,13 @@ class STLRobustness(Monitor):
         else:
             self.sampling_period = smallest
 
-    def _adjust_time_bounds(self):
+    def _adjust_time_bounds(self, horizon):
         for x in self.time_bounded:
             x.old_lower_time_bound = x.lower_time_bound
             x.old_upper_time_bound = x.upper_time_bound
             x.lower_time_bound = int(x.lower_time_bound / self.sampling_period)
             x.upper_time_bound = int(x.upper_time_bound / self.sampling_period)
+        return int(horizon / self.sampling_period)
 
     def _reset_time_bounds(self):
         for x in self.time_bounded:
@@ -164,12 +165,14 @@ class STLRobustness(Monitor):
         # Use integer timestamps.
         trajectories.timestamps = np.arange(len(trajectories.timestamps))
 
-        # Allow slight inaccuracy in horizon check.
-        if strict_horizon_check and self.horizon - 1e-2 > trajectories.timestamps[-1]:
-            raise Exception("The horizon {} of the formula is too long compared to signal length {}. The robustness cannot be computed.".format(self.horizon, trajectories.timestamps[-1]))
+        # Adjust time bounds and the horizon.
+        horizon = self._adjust_time_bounds(self.horizon)
 
-        # Adjust time bounds.
-        self._adjust_time_bounds()
+        # Allow slight inaccuracy in horizon check.
+        if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
+            adjusted_max_time = int(trajectories.timestamps[-1] * self.sampling_period)
+            self._reset_time_bounds()
+            raise Exception("The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(self.horizon, adjusted_max_time))
 
         robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories, signal_ranges=signal_ranges)
 
