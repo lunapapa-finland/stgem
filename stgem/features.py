@@ -280,6 +280,9 @@ class Signal(RealVector):
         return r
 
 
+# TODO add timestamps and samples as toplevel funcitons
+# This will simplify the code for matlab, waiting for changes from Jarkko
+
 class Real(Feature):
     """A variable over a continuous range [min_value, max_value]."""
 
