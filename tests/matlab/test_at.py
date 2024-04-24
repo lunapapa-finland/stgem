@@ -1,5 +1,7 @@
+import pandas as pd
+
 from stgem.generator.ogan import OGAN, OGAN_Model
-from stgem.systems.matlab import Matlab
+from stgem.systems.matlab import Matlab_Simulink
 from stgem.task import falsify
 
 mode = "stop_at_first_objective"
@@ -55,7 +57,7 @@ def get_sut(mode=None):
                       "odim": 3
                       }
 
-    sut = Matlab(sut_parameters)
+    sut = Matlab_Simulink(sut_parameters)
     sut.setup()
     return sut
 
@@ -148,12 +150,14 @@ def build_specification(selected_specification):
 
 
 def test_at():
-    falsify(
+    ce, all, tester = falsify(
         sut=get_sut(),
         formula=build_specification('AT1'),
-        n=10,
+        n=300,
         exploit_generator=OGAN(
             parameters=ogan_parameters,
             model=OGAN_Model(ogan_model_parameters)
-            )
         )
+    )
+    pd.set_option('display.max_rows', None)
+    print(all)
