@@ -250,7 +250,7 @@ class Matlab(SystemUnderTest):
         return FeatureVector(name='output', features=features)
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
-        return [input_fv.__getattr__(name) for name in self.inputs]
+        return [input_fv[name] for name in self.inputs]
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         values, timestamps = output
