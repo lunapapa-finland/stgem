@@ -1,5 +1,44 @@
+import unittest, traceback
+
 from stgem.features import *
 
+class TestSTL(unittest.TestCase):
+
+    def test_fv(self):
+        fv = FeatureVector(name="FV",
+                           features=[
+                               Real("e1", -100, 100),
+                               Real("e2", 100, 200),
+                               FeatureVector(name="e3",
+                                             features=[
+                                                 Real("d1", -100, 100),
+                                                 Real("d2", 100, 200),
+                                             ]),
+                               Real("e4", 0, 500),
+                           ])
+
+        # TODO: Test what happens when no values have been set.
+        # TODO: Test for setting values outside of the designated ranges.
+
+        fv._set([-100, 150, [50, 175], 250])
+
+        # Check for feature existence.
+        assert "e1" in fv
+        assert "foo" not in fv
+
+        # Check for feature values.
+        assert fv.e1 == -100
+        assert fv["e1"] == -100
+        assert fv.e3.d1 == 50
+        assert fv["e3.d1"] == 50
+        try:
+            fv[0]
+        except Exception as E:
+            if not E.args[0] == "Feature names should be strings.":
+                traceback.print_exc()
+                raise
+
+        # Check setting feature values.
 
 def test_features1():
     vt = FeatureVector(values=[-100, 150, 500], features=[
@@ -86,7 +125,7 @@ def test_signal1():
         Real("e2", 100, 200),
         Signal(name="e3", samples=2, min_value=-100, max_value=100),
         Real("e4", 0, 500),
-    ])._set([-100, 150, [[50, 50], [1, 2]], 250])
+    ])._set([-100, 150, [[1, 2], [50, 50]], 250])
 
     print(v3._values)
     assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
@@ -106,3 +145,7 @@ def test_signal2():
     ])
 
     print(fvt._as_normalized_array())
+
+if __name__ == "__main__":
+    unittest.main()
+
