@@ -218,6 +218,20 @@ class TestSTL(unittest.TestCase):
 
         # ---------------------------------------------------------------------
         # Test signal ranges.
+        t = [0, 1, 2]
+        d = {
+            "s1": [0.1, 0.1, 0.3],
+            "s2": [0.2, 0.1, 0.0]
+        }
+        signal_ranges = {
+            "s1": [0.0, 0.2],
+            "s2": [-0.05, 0.3]
+        }
+        formula = parse("s1 == s2")
+        trajectories = STL.Traces(timestamps=t, signals=d)
+        _, _range, _ = formula.eval(trajectories, signal_ranges)
+        assert _range == [-0.25, 1]
+
         t = [0, 1, 2, 3, 4, 5]
         d = {
             "s1": [100, 150, 70, 30, 190, 110],
@@ -234,7 +248,8 @@ class TestSTL(unittest.TestCase):
         assert _range == [-800, 4500]
 
         # ---------------------------------------------------------------------
-        # Test effective ranges.
+        # Test signal effective ranges.
+
         formula = parse("s1 and s2")
         _, _, effective_range = formula.eval(trajectories, signal_ranges)
         assert (effective_range[0] == [0, 200]).all()

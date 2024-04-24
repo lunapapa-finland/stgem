@@ -478,26 +478,6 @@ class Equals(Atom):
         self.formula_robustness = Not(Abs(Subtract(self.formulas[0], self.formulas[1])))
         self.horizon = 0
 
-    # TODO: Check that the new thing computes this...
-    def _compute_range2(self, left_range, right_range):
-        if left_range is None or right_range is None:
-            return None
-        else:
-            A = left_range[0] - right_range[1]
-            B = left_range[1] - right_range[0]
-            if A >= 0:
-                range = [-B, -A]
-            elif A < 0 and B >= 0:
-                range = [-max(-A, B), 0]
-            else:
-                range = [A, B]
-            # Make sure that 1 is included in the interval.
-            if range[0] > 1:
-                range[0] = 1
-            elif range[1] < 1:
-                range[1] = 1
-            return range
-
     def _compute_range(self, _range):
         # Make sure that 1 is included in the interval.
         _range = _range.copy()
