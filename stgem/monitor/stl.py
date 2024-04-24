@@ -109,17 +109,17 @@ class STLRobustness(Monitor):
         # Create a suitable dictionary to be passed to _evaluate_signal_dict.
         args = {}
         for var in self.formula_variables:
-            if not fv._has_feature(var):
+            if not var in fv:
                 raise ValueError("Variable '{}' not found in the given feature vector.".format(var))
 
-            if isinstance(fv._feature_by_name(var), Signal):
+            if isinstance(fv.feature(var), Signal):
                 # Extract timestamps from the signal.
-                timestamps = fv._feature_by_name(var)._timestamps(fv._value_by_name(var))
-                values = fv._value_by_name(var)
+                timestamps = fv.feature(var).timestamps(fv[var])
+                values = fv[var]
             else:
                 # For a scalar, fake a signal with single timestamp 0.
                 timestamps = [0]
-                values = [fv._value_by_name(var)]
+                values = [fv[var]]
             args[var] = [timestamps, values, ranges[var]]
 
         return self._evaluate_signal_dict(args, strict_horizon_check=strict_horizon_check, scale=scale)

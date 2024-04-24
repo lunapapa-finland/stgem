@@ -7,6 +7,9 @@ import numpy as np
 
 class Feature:
 
+    def _default_values(self):
+        raise NotImplemented
+
     def _from_normalized_value(self, v):
         raise NotImplemented
 
@@ -85,6 +88,20 @@ class FeatureVector(Feature):
 
             r.append(n)
         return r
+
+    def __contains__(self, key):
+        if not isinstance(key, str):
+            raise ValueError("Feature names should be strings.")
+
+        ns = key.split(".")
+        try:
+            idx = self._names.index(ns[0])
+            if len(ns) > 1:
+                return self._features[idx][".".join(ns[1:])]
+            else:
+                return True
+        except ValueError:
+            return False
 
     def __getattr__(self, item):
         try:
@@ -177,6 +194,9 @@ class FeatureVector(Feature):
         else:
             return True
 
+    def feature(self, name):
+        return self._feature_by_name(name)
+
     def _feature_by_name(self, name):
         ns = name.split(".")
         idx = self._names.index(ns[0])
@@ -259,6 +279,9 @@ class Signal(RealVector):
     def __init__(self, min_value, max_value, name="", samples=0, sampling_period=1):
         self._sampling_period = sampling_period
         RealVector.__init__(self, samples, min_value, max_value, name)
+
+    def timestamps(self, values):
+        return self._timestamps(values)
 
     def _timestamps(self, values):
         r = []
