@@ -258,6 +258,8 @@ class RealVector(Feature):
         return self.__dimension
 
     def _from_normalized_value(self, nv):
+        if np.isscalar(nv):
+            nv = [nv]
         r = []
         # TODO change this code to np
         for i in range(self._dimension):

@@ -1,6 +1,8 @@
-import unittest, traceback
+import traceback
+import unittest
 
 from stgem.features import *
+
 
 class TestSTL(unittest.TestCase):
 
@@ -39,6 +41,7 @@ class TestSTL(unittest.TestCase):
                 raise
 
         # Check setting feature values.
+
 
 def test_features1():
     vt = FeatureVector(values=[-100, 150, 500], features=[
@@ -130,6 +133,9 @@ def test_signal1():
     print(v3._values)
     assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
 
+    v3._set(v3._from_normalized_value([-1, 0, 1, 1, 0]))
+    assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 1, 1, 0]))
+
     assert v3.e1 == -100
     v3.e1 = 21
     assert v3.e1 == 21
@@ -146,6 +152,6 @@ def test_signal2():
 
     print(fvt._as_normalized_array())
 
+
 if __name__ == "__main__":
     unittest.main()
-
