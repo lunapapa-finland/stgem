@@ -202,8 +202,6 @@ default = None
 
 def robustness(obj, formula, strict_horizon_check=True, scale=default):
     if isinstance(obj, FeatureVector):
-        obj = [obj]
-    if type(obj) == list or type(obj) == tuple:
         if scale is default:
             scale = True
         m = STLRobustness(formula, scale=scale)
