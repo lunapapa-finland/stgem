@@ -1,13 +1,13 @@
+import matplotlib.pyplot as plt
 import numpy as np
 
-from stgem.search import SearchSpace
-from stgem.generator.random import RandomGenerator, Uniform
 from stgem.generator.ogan import OGANGenerator
+from stgem.generator.random import RandomGenerator, Uniform
 from stgem.generator.wogan import WOGAN
-import matplotlib.pyplot as plt
+from stgem.search import SearchSpace
 
 
-def test_ogan():
+def test_ogan(plot=False):
     def function(x1: float, x2: float, x3: float) -> float:
         h1 = 300 - 110 * (np.sin(x1 * 2) + np.cos(x2 * 5) + np.sin(x3 * 7))
         return max(0, min(h1 / 300, 1))
@@ -27,16 +27,17 @@ def test_ogan():
         actual_output = function(*next_input)
         ss.record_normalized(next_input, actual_output)
 
-    fig, ax = plt.subplots()
-    ax.scatter(range(len(ss.known_outputs())),
-               ss.known_outputs(),
-               linewidth=2.0)
-    ax.vlines(x=20, ymin=0, ymax=1, colors='r')
-    plt.title("OGAN")
-    plt.show()
+    if plot:
+        fig, ax = plt.subplots()
+        ax.scatter(range(len(ss.known_outputs())),
+                   ss.known_outputs(),
+                   linewidth=2.0)
+        ax.vlines(x=20, ymin=0, ymax=1, colors='r')
+        plt.title("OGAN")
+        plt.show()
 
 
-def test_wogan():
+def test_wogan(plot=False):
     def function(x1: float, x2: float, x3: float) -> float:
         h1 = 300 - 110 * (np.sin(x1 * 2) + np.cos(x2 * 5) + np.sin(x3 * 7))
         return max(0, min(h1 / 300, 1))
@@ -55,10 +56,11 @@ def test_wogan():
         actual_output = function(*next_input)
         ss.record_normalized(next_input, actual_output)
 
-    fig, ax = plt.subplots()
-    ax.scatter(range(len(ss.known_outputs())),
-               ss.known_outputs(),
-               linewidth=2.0)
-    ax.vlines(x=25, ymin=0, ymax=1, colors='r')
-    plt.title("WOGAN")
-    plt.show()
+    if plot:
+        fig, ax = plt.subplots()
+        ax.scatter(range(len(ss.known_outputs())),
+                   ss.known_outputs(),
+                   linewidth=2.0)
+        ax.vlines(x=25, ymin=0, ymax=1, colors='r')
+        plt.title("WOGAN")
+        plt.show()
