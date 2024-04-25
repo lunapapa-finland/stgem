@@ -104,7 +104,7 @@ class SBST_Sampler(Sampler):
         # exceeds M go to the highest bin.
         if x <= M:
             if x < M:
-                return int(((self.bins) / (M - m) * (x - m))[0])
+                return int( (self.bins)/(M - m) * (x - m) )
             else:
                 return self.bins - 1
         else:
