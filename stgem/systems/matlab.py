@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 
-from stgem.features import FeatureVector, RealVector, Signal
+from stgem.features import FeatureVector, Real, RealVector, Signal
 from stgem.sut import SystemUnderTest
 
 try:
@@ -246,24 +246,24 @@ class Matlab(SystemUnderTest):
             name = self.inputs[idx]
             if 'signal' in self.input_type.lower():
                 feature = Signal(name=name, min_value=minimum, max_value=maximum,
-                                 samples=self.pieces[idx],
+                                 N_control_points=self.pieces[idx],
                                  sampling_period=self.sampling_step)
             else:
-                feature = RealVector(name=name, min_value=minimum, max_value=maximum,
-                                     samples=math.ceil(self.simulation_time / self.sampling_step))
+                feature = Real(name=name, min_value=minimum, max_value=maximum)
             features.append(feature)
 
-        return FeatureVector(features=features)
+        return FeatureVector(name='input', features=features)
 
     def new_ofv(self, signal: bool) -> FeatureVector:
         features = []
         for idx in range(len(self.outputs)):
             minimum = self.output_range[idx][0]
             maximum = self.output_range[idx][1]
+            name = self.outputs[idx]
             if signal:
-                feature = Signal(name=self.outputs[idx], min_value=minimum, max_value=maximum)
+                feature = Signal(name=name, min_value=minimum, max_value=maximum)
             else:
-                feature = RealVector(name=self.outputs[idx], min_value=minimum, max_value=maximum)
+                feature = Real(name=name, min_value=minimum, max_value=maximum)
             features.append(feature)
         return FeatureVector(name='output', features=features)
 
@@ -344,11 +344,11 @@ class Matlab(SystemUnderTest):
 
         return (matlab_result, None)
 
-    def _execute_vector_signal(self, test):
+    def _execute_vector_signal(self, inputs):
         if not hasattr(self, "engine"):
             self.setup_matlab()
 
-        matlab_result = self.matlab_func(*(float(x) for x in test), nargout=2)
+        matlab_result = self.matlab_func(*(float(x) for x in inputs), nargout=self.odim + 1)
         output_timestamps = np.asarray(matlab_result[0]).flatten()
         data = np.asarray(matlab_result[1])
 
@@ -389,6 +389,23 @@ class Matlab(SystemUnderTest):
             for i in range(self.odim):
                 output_signals[i] = data[:, i]
         else:  # Simulink
+            """
+            Output formats depends on the solver.
+
+            Fixed-step solver:
+            -----------------------------------------------------------------------
+            Since the simulation steps are known in advance, Matlab can put the
+            outputs in a matrix with columns time, output1, output2, ... This means
+            that three values are returned timestamps, internal state, and the
+            output matrix.
+
+            Variable-step solver:
+            -----------------------------------------------------------------------
+            Since the simulation timesteps are not known in advance, the size of
+            the matrix described is not known. Here Matlab returns 2 + outputs
+            arrays. The first has the timesteps, the second is the internal state,
+            and the remaining are the outputs.
+            """
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
                 matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts,

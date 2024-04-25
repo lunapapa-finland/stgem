@@ -1,5 +1,5 @@
 import pandas as pd
-
+from stgem.monitor.stl import STLRobustness
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.systems.matlab import Matlab
 from stgem.task import falsify
@@ -147,9 +147,6 @@ def build_specification(selected_specification):
         raise Exception("Unknown specification '{}'.".format(selected_specification))
 
     return specifications[0], strict_horizon_check
-
-
-from stgem.monitor.stl import STLRobustness
 
 
 def test_at():
