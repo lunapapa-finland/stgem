@@ -479,13 +479,16 @@ class Equals(Atom):
         self.horizon = 0
 
     def _compute_range(self, _range):
-        # Make sure that 1 is included in the interval.
-        _range = _range.copy()
-        if _range[0] > 1:
-            _range[0] = 1
-        elif _range[1] < 1:
-            _range[1] = 1
-        return _range
+        if _range is None:
+            return None
+        else:
+            # Make sure that 1 is included in the interval.
+            _range = _range.copy()
+            if _range[0] > 1:
+                _range[0] = 1
+            elif _range[1] < 1:
+                _range[1] = 1
+            return _range
 
     def eval(self, traces, signal_ranges=None):
         robustness, _range, _ = self.formula_robustness.eval(traces, signal_ranges)
@@ -764,7 +767,8 @@ class Implication(STL):
 class Or(STL):
 
     def __init__(self, *args):
-        self.formula_robustness = Not(And(*[Not(f) for f in list(args)]))
+        self.formulas = list(args)
+        self.formula_robustness = Not(And(*[Not(f) for f in self.formulas]))
         self.horizon = self.formula_robustness.horizon
 
     def eval(self, traces, signal_ranges=None):
