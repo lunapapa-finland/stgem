@@ -85,7 +85,11 @@ def test_features2():
     assert np.array_equal(v2._as_normalized_array(), np.array([1, 0, -1, 0.5, 0]))
 
     v2["e1"] = 110
-    assert v2["e1"] == 110
+    # clipping!
+    assert v2["e1"] == 100
+    v2.e1 = -500
+    # clipping!
+    assert v2.e1 == -100
 
     v2["e3.e3e1"] = -90
     assert v2["e3.e3e1"] == -90
