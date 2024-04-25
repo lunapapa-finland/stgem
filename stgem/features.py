@@ -125,7 +125,7 @@ class FeatureVector(Feature):
             self.__dict__[key] = value
         else:
             idx = self._names.index(key)
-            self._values[idx] = value
+            self._values[idx] = self._features[idx].make_canonical(value)
 
     def __getitem__(self, key):
         if isinstance(key, int):
@@ -142,14 +142,14 @@ class FeatureVector(Feature):
 
     def __setitem__(self, key, value):
         if isinstance(key, int):
-            self._values[key] = value
+            self._values[key] = self._features[key].make_canonical(value)
         elif isinstance(key, str):
             ns = key.split(".")
             idx = self._names.index(ns[0])
             if len(ns) > 1:
                 return self._feature_by_name(ns[0]).__setitem__(".".join(ns[1:]), value)
             else:
-                self._values[idx] = value
+                self._values[idx] = self._features[idx].make_canonical(value)
         else:
             raise KeyError(key)
 
