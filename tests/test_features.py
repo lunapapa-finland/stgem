@@ -123,7 +123,7 @@ def test_signal1():
     v3 = FeatureVector(name="V", features=[
         Real("e1", -100, 100),
         Real("e2", 100, 200),
-        Signal(name="e3", samples=2, min_value=-100, max_value=100),
+        Signal(name="e3", N_control_points=2, min_value=-100, max_value=100),
         Real("e4", 0, 500),
     ])._set([-100, 150, [[1, 2], [50, 50]], 250])
 
@@ -140,8 +140,8 @@ def test_signal1():
 
 def test_signal2():
     fvt = FeatureVector(name="car", features=[
-        Signal(name="GAS", min_value=0, max_value=5, samples=10),
-        Signal(name="BREAK", min_value=0, max_value=5, samples=10),
+        Signal(name="GAS", min_value=0, max_value=5, N_control_points=10),
+        Signal(name="BREAK", min_value=0, max_value=5, N_control_points=10),
     ])
 
     print(fvt._as_normalized_array())
