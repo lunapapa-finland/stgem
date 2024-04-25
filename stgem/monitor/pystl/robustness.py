@@ -764,7 +764,8 @@ class Implication(STL):
 class Or(STL):
 
     def __init__(self, *args):
-        self.formula_robustness = Not(And(*[Not(f) for f in list(args)]))
+        self.formulas = list(args)
+        self.formula_robustness = Not(And(*[Not(f) for f in self.formulas]))
         self.horizon = self.formula_robustness.horizon
 
     def eval(self, traces, signal_ranges=None):
