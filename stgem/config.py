@@ -1,8 +1,13 @@
-
 # Device to be used by torch
-device="cpu"
+device = "cpu"
+
+# Enforce maximum budget
+# Only used if __debug__ is True and force_maximum_budget>0
+force_maximum_budget = 0
+
 import numpy as np
 import torch
+
 
 def set_seed(n):
     np.random.seed(n)

@@ -1,7 +1,8 @@
 import copy
+import math
 import time
 
-import math
+from stgem import config
 
 
 class Budget:
@@ -42,6 +43,13 @@ class Budget:
         return nb
 
     def update_threshold(self, quantity_threshold: dict[str, int]):
+
+        if __debug__ and config.force_maximum_budget > 0:
+            for k, v in quantity_threshold.items():
+                # set an arbritary limit of 10 executions, 10 seconds, etc..
+                if v > config.force_maximum_budget:
+                    quantity_threshold[k] = config.force_maximum_budget
+
         # We set up the wall time counter here if it has not been started yet.
         if self.initial_wall_time < 0:
             self.initial_wall_time = time.perf_counter()

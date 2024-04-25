@@ -1,7 +1,7 @@
 import copy
+import math
 from typing import Union
 
-import math
 import numpy as np
 
 
