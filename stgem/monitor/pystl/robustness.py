@@ -479,13 +479,16 @@ class Equals(Atom):
         self.horizon = 0
 
     def _compute_range(self, _range):
-        # Make sure that 1 is included in the interval.
-        _range = _range.copy()
-        if _range[0] > 1:
-            _range[0] = 1
-        elif _range[1] < 1:
-            _range[1] = 1
-        return _range
+        if _range is None:
+            return None
+        else:
+            # Make sure that 1 is included in the interval.
+            _range = _range.copy()
+            if _range[0] > 1:
+                _range[0] = 1
+            elif _range[1] < 1:
+                _range[1] = 1
+            return _range
 
     def eval(self, traces, signal_ranges=None):
         robustness, _range, _ = self.formula_robustness.eval(traces, signal_ranges)
