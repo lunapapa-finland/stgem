@@ -10,14 +10,21 @@ class Feature:
     def _default_values(self):
         raise NotImplemented
 
-    def _from_normalized_value(self, v):
+    def _from_normalized_value(self, value):
         raise NotImplemented
 
-    def _normalized_value(self, v):
+    def _normalized_value(self, value):
         raise NotImplemented
+
+    def make_canonical(self, values):
+        """This is to ensure that when data for a feature is set, it is
+        transformed to an appropriate canonical form."""
+
+        return values
 
 
 class FeatureVector(Feature):
+
     def __init__(self, name="", values=None, from_normalized_values=None, features=None):
         self._name = name
         self._features = features
@@ -71,8 +78,7 @@ class FeatureVector(Feature):
         for v in other._values:
             values.append(v)
 
-        nv = FeatureVector(name=self._name, values=values,
-                           features=self._features + other._features)
+        nv = FeatureVector(name=self._name, values=values, features=self._features + other._features)
         return nv
 
     def _from_normalized_value(self, nv):
@@ -168,7 +174,7 @@ class FeatureVector(Feature):
                     f._set(v)
                 r.append(None)
             else:
-                r.append(v)
+                r.append(f.make_canonical(v))
         self._values = r
         return self
 
@@ -241,6 +247,7 @@ class FeatureVector(Feature):
 
 
 class RealVector(Feature):
+
     def __init__(self, dimension, min_value, max_value, name=""):
         self._name = name
         self.__dimension = dimension
@@ -278,20 +285,10 @@ class RealVector(Feature):
 
 
 class Signal(RealVector):
-    def __init__(self, min_value, max_value, name="", samples=0, sampling_period=1):
+
+    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, N_control_points=0, sampling_period=1):
+        RealVector.__init__(self, N_control_points, min_value, max_value, name)
         self._sampling_period = sampling_period
-        RealVector.__init__(self, samples, min_value, max_value, name)
-
-    def timestamps(self, values):
-        return self._timestamps(values)
-
-    def _timestamps(self, values):
-        r = []
-        if len(values) == 2 and not np.isscalar(values[0]):
-            # Values are two lists: timestamps and samples.
-            return values[0]
-        else:
-            return [self._sampling_period * i for i in range(len(values))]
 
     def samples(self, values):
         return self._samples(values)
@@ -312,41 +309,34 @@ class Signal(RealVector):
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
         return r
 
+    def make_canonical(self, values):
+        if np.isscalar(values[0]):
+            # A single list of numbers. We interpret it as the samples and
+            # create timestamps automatically according to the sampling period.
+            return [[i*self._sampling_period for i in range(len(values))], values]
+        else:
+            # We take the first element as timestamp and the second as samples.
+            # We truncate the samples to timestamp length.
+            return [values[0], values[1][:len(values[0])]]
 
-# TODO add timestamps and samples as toplevel functions
-# This will simplify the code for matlab, waiting for changes from Jarkko
-# if name is the name of a feature containing a signal and fv is a FeatureVector
-# then this should work
-#  timestamps(fv[name])
-#  samples(fv[name])
+    def synthesize(self, control_points, synthesization_method="piecewise constant"):
+        """Synthesize actual samples from the signal given control points using
+        the specified synthesization method."""
 
-SignalValueType = Union[list[float], list[list[float], list[float]]]
-
-
-def timestamps(signal_value: SignalValueType):
-    r = []
-    if len(signal_value) == 2 and not np.isscalar(signal_value[0]):
-        return signal_value[1]
-    else:
-        return [i for i in range(len(signal_value))]
-
-
-def samples(signal_value: SignalValueType):
-    r = []
-    if len(signal_value) == 2 and not np.isscalar(signal_value[1]):
-        return signal_value[0]
-    else:
-        return signal_value
-
+        if synthesization_method == "piecewise constant":
+            pass
+        else:
+            raise ValueError("Unsupported synthesization method '{}'.".format(synthesization_method))
 
 class Real(Feature):
-    """A variable over a continuous range [min_value, max_value]."""
+    """A variable (float) over a continuous range [min_value, max_value]."""
 
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf):
+    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, clip=True):
         self._name = name
-        assert min_value < max_value
+        assert min_value <= max_value
         self._min_value = min_value
         self._max_value = max_value
+        self._clip = clip
 
     def _default_values(self):
         return self._min_value
@@ -373,13 +363,25 @@ class Real(Feature):
         """" returns x scaled from range [-1, 1] to [A, B]"""
         return (self._max_value - self._min_value) * (x + 1) / 2 + self._min_value
 
+    def make_canonical(self, value):
+        value = float(value)
+        if self._clip:
+            value = min(self._max_value, max(self._min_value, value))
+        if value < self._min_value:
+            raise ValueError("Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+
+        return value
+
 
 class Integer(Real):
-    """An integer in [0, max_value]"""
+    """A nonnegative integer in [0, max_value]."""
 
-    def __init__(self, max_value):
+    def __init__(self, name="", max_value=+math.inf, clip=True):
+        self._name = name
+        assert max_value >= 0
         self._min_value = 0
         self._max_value = max_value
+        self._clip = clip
 
     def __getitem__(self, item):
         if item == 0:
@@ -403,6 +405,15 @@ class Integer(Real):
         """" returns x scaled from range [-1, 1] to [A, B]"""
         return int((self._max_value - self._min_value) * (x + 1) / 2 + self._min_value)
 
+    def make_canonical(self, value):
+        value = int(value)
+        if self._clip:
+            value = min(self._max_value, max(self._min_value, value))
+        if value < self._min_value:
+            raise ValueError("Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+
+        return value
+
 
 class Categorical(Integer):
     # TODO test his
@@ -422,3 +433,4 @@ class Categorical(Integer):
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""
         return self._value_list[int(self._max_index * (x + 1) / 2)]
+

@@ -121,9 +121,8 @@ class STLRobustness(Monitor):
                 raise ValueError("Variable '{}' not found in the given feature vector.".format(var))
 
             if isinstance(fv.feature(var), Signal):
-                # Extract timestamps from the signal.
-                timestamps = fv.feature(var).timestamps(fv[var])
-                values = fv.feature(var).samples(fv[var])
+                timestamps = fv[var][0]
+                values = fv[var][1]
             else:
                 # For a scalar, fake a signal with single timestamp 0.
                 timestamps = [0]
