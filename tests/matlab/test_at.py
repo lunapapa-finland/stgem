@@ -1,7 +1,7 @@
 import pandas as pd
 
 from stgem.generator.ogan import OGAN, OGAN_Model
-from stgem.systems.matlab import Matlab_Simulink
+from stgem.systems.matlab import Matlab
 from stgem.task import falsify
 
 mode = "stop_at_first_objective"
@@ -57,7 +57,7 @@ def get_sut(mode=None):
                       "odim": 3
                       }
 
-    sut = Matlab_Simulink(sut_parameters)
+    sut = Matlab(sut_parameters)
     sut.setup()
     return sut
 
@@ -146,13 +146,17 @@ def build_specification(selected_specification):
     else:
         raise Exception("Unknown specification '{}'.".format(selected_specification))
 
-    return specifications[0]
+    return specifications[0], strict_horizon_check
+
+
+from stgem.monitor.stl import STLRobustness
 
 
 def test_at():
+    spec = build_specification('AT51')
     ce, all, tester = falsify(
         sut=get_sut(),
-        formula=build_specification('AT1'),
+        formula=STLRobustness(formula=spec[0], default_strict_horizon_check=spec[1]),
         n=300,
         exploit_generator=OGAN(
             parameters=ogan_parameters,
