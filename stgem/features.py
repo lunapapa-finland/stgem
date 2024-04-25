@@ -1,6 +1,5 @@
 import copy
 import math
-from typing import Union
 
 import numpy as np
 
@@ -122,7 +121,7 @@ class FeatureVector(Feature):
         return v
 
     def __setattr__(self, key, value):
-        if key in ["_values", "_nvalues", "_features", "_name"]:
+        if key in ["_values", "_features", "_name"]:
             self.__dict__[key] = value
         else:
             idx = self._names.index(key)
@@ -301,7 +300,7 @@ class Signal(RealVector):
         if np.isscalar(values[0]):
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
-            return [[i*self._sampling_period for i in range(len(values))], values]
+            return [[i * self._sampling_period for i in range(len(values))], values]
         else:
             # We take the first element as timestamp and the second as samples.
             # We truncate the samples to timestamp length.
@@ -315,6 +314,7 @@ class Signal(RealVector):
             pass
         else:
             raise ValueError("Unsupported synthesization method '{}'.".format(synthesization_method))
+
 
 class Real(Feature):
     """A variable (float) over a continuous range [min_value, max_value]."""
@@ -356,7 +356,8 @@ class Real(Feature):
         if self._clip:
             value = min(self._max_value, max(self._min_value, value))
         if value < self._min_value:
-            raise ValueError("Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+            raise ValueError(
+                "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
         return value
 
@@ -398,7 +399,8 @@ class Integer(Real):
         if self._clip:
             value = min(self._max_value, max(self._min_value, value))
         if value < self._min_value:
-            raise ValueError("Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+            raise ValueError(
+                "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
         return value
 
@@ -421,4 +423,3 @@ class Categorical(Integer):
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""
         return self._value_list[int(self._max_index * (x + 1) / 2)]
-
