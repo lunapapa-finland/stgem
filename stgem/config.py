@@ -3,7 +3,7 @@ device = "cpu"
 
 # Enforce maximum budget
 # Only used if __debug__ is True and force_maximum_budget>0
-force_maximum_budget = 10
+force_maximum_budget = 0
 
 import numpy as np
 import torch
