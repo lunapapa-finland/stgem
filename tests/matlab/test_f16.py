@@ -39,25 +39,20 @@ ogan_model_parameters = {
     }
 }
 
-def get_sut():
+def get_sut(mode: str):
 
-    # TODO: Use the mode argument to select the ranges.
-    # ARCH-COMP
-    roll_range = [0.2*pi, 0.2833*pi]
-    pitch_range = [-0.4*pi, -0.35*pi]
-    yaw_range = [-0.375*pi, -0.125*pi]
-    # PART-X
-    """
-    roll_range = [0.2*pi, 0.2833*pi]
-    pitch_range = [-0.5*pi, -0.54*pi]
-    yaw_range = [0.25*pi, 0.375*pi]
-    """
-    # FULL
-    """
-    roll_range = [-pi, pi]
-    pitch_range = [-pi, pi]
-    yaw_range = [-pi, pi]
-    """
+    if mode == 'ARCH-COMP':
+        roll_range = [0.2*pi, 0.2833*pi]
+        pitch_range = [-0.4*pi, -0.35*pi]
+        yaw_range = [-0.375*pi, -0.125*pi]
+    elif mode == 'PART-X':
+        roll_range = [0.2*pi, 0.2833*pi]
+        pitch_range = [-0.5*pi, -0.54*pi]
+        yaw_range = [0.25*pi, 0.375*pi]
+    elif mode == 'FULL':
+        roll_range = [-pi, pi]
+        pitch_range = [-pi, pi]
+        yaw_range = [-pi, pi]
 
     sut_parameters = {"model_file": "models/f16/run_f16",
                       "init_model_file": "models/f16/init_f16",
@@ -70,22 +65,6 @@ def get_sut():
                       "initial_altitude": 4040, # Used by the Python SUTs.
                       "simulation_time": 15
                      }
-
-    # NOTE: Is this something we should also support? Currently not supported
-    # Uncomment to use the Python SUTs.
-    """
-    # Python 2
-    sys.path.append(os.path.split(os.path.dirname(__file__))[-1])
-    from f16_python_sut import F16GCAS_PYTHON2, F16GCAS_PYTHON3
-    return F16GCAS_PYTHON2(sut_parameters)
-    """
-
-    """
-    # Python 3
-    sys.path.append(os.path.split(os.path.dirname(__file__))[-1])
-    from f16_python_sut import F16GCAS_PYTHON2, F16GCAS_PYTHON3
-    return F16GCAS_PYTHON3(sut_parameters)
-    """
 
     return Matlab(sut_parameters)
 
@@ -101,7 +80,7 @@ def build_specification(selected_specification: str):
 def test_f16():
     spec, strict_horizon = build_specification('F16')
     ce, all, tester = falsify(
-        sut=get_sut(),
+        sut=get_sut('ARCH-COMP'),
         formula=STLRobustness(formula=spec, default_scale=True, default_strict_horizon_check=strict_horizon),
         n=300,
         exploit_generator=OGAN(
