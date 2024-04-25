@@ -3,7 +3,6 @@ from typing import Union
 import numpy as np
 import torch
 
-from stgem import config
 from stgem.features import FeatureVector
 
 
@@ -63,7 +62,7 @@ class SearchSpace:
 
     def record_normalized(self, input: np.array, output: Union[np.array, float]):
 
-        if config.assertions:
+        if __debug__:
             def _min(x):
                 return min(x) if not np.isscalar(x) else x
 
