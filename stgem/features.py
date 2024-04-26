@@ -6,6 +6,9 @@ import numpy as np
 
 class Feature:
 
+    def __init__(self, name=''):
+        self._name = name
+
     def _default_values(self):
         raise NotImplemented
 
@@ -21,11 +24,15 @@ class Feature:
 
         return values
 
+    @property
+    def name(self):
+        return self._name
+
 
 class FeatureVector(Feature):
 
     def __init__(self, name="", values=None, from_normalized_values=None, features=None):
-        self._name = name
+        super().__init__(name)
         self._features = features
 
         if features is not None:
@@ -153,6 +160,12 @@ class FeatureVector(Feature):
         else:
             raise KeyError(key)
 
+    def __len__(self):
+        return len(self._features)
+
+    def __iter__(self):
+        return iter(self._features)
+
     @property
     def _dimension(self):
         return sum([c._dimension for c in self._features])
@@ -248,7 +261,8 @@ class FeatureVector(Feature):
 class RealVector(Feature):
 
     def __init__(self, dimension, min_value, max_value, name=""):
-        self._name = name
+        assert type(dimension) == int, 'Dimension must be an integer'
+        super().__init__(name)
         self.__dimension = dimension
         self._min_value = min_value
         self._max_value = max_value
@@ -363,7 +377,8 @@ class Signal(RealVector):
 
     def _synth_piecewise_constant(self, values):
         timestamps = np.array([i * self._sampling_period for i in range(self._synth_samples + 1)])
-        idx = lambda t: int(t // round(timestamps[-1] / self._dimension)) if t < timestamps[-1] else int(timestamps[-1] / self._dimension)
+        print(timestamps[-1], self._dimension, int(timestamps[-1] / self._dimension))
+        idx = lambda t: int(t // round(timestamps[-1] / self._dimension)) if t < timestamps[-1] else self._dimension - 1
         signal_f = lambda t: values[idx(t)]
         samples = np.asarray([signal_f(t) for t in timestamps])
 
@@ -373,7 +388,7 @@ class Real(Feature):
     """A variable (float) over a continuous range [min_value, max_value]."""
 
     def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, clip=True):
-        self._name = name
+        super().__init__(name)
         assert min_value <= max_value
         self._min_value = min_value
         self._max_value = max_value
@@ -419,7 +434,7 @@ class Integer(Real):
     """A nonnegative integer in [0, max_value]."""
 
     def __init__(self, name="", max_value=+math.inf, clip=True):
-        self._name = name
+        super().__init__(name)
         assert max_value >= 0
         self._min_value = 0
         self._max_value = max_value
