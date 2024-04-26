@@ -1,4 +1,5 @@
 import pandas as pd
+from stgem.features import FeatureVector, Signal
 from stgem.monitor.stl import STLRobustness
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.systems.matlab import Matlab
@@ -57,7 +58,43 @@ def get_sut(mode=None):
                       "odim": 3
                       }
 
-    sut = Matlab(sut_parameters)
+    # sut = Matlab(sut_parameters)
+    sut = Matlab(
+        model_file='models/at/Autotrans_shift',
+        simulation_time=30,
+        inputs=FeatureVector(
+            name='inputs',
+            features=[
+                Signal(
+                    name='THROTTLE',
+                    min_value=0, max_value=100,
+                    # Sim time / time slices
+                    N_control_points=int(30 / 5),
+                    sampling_period=0.01,
+                    synthesization_method='piecewise constant',
+                    duration=30
+                    ),
+                Signal(
+                    name='BRAKE',
+                    min_value=0, max_value=325,
+                    # Sim time / time slices
+                    N_control_points=int(30 / 5),
+                    sampling_period=0.01,
+                    synthesization_method='piecewise constant',
+                    duration=30
+                    )
+            ]
+        ),
+        outputs=FeatureVector(
+            name='outputs',
+            features=[
+                Signal(name='SPEED', min_value=0, max_value=125),
+                Signal(name='RPM', min_value=0, max_value=4800),
+                Signal(name='GEAR', min_value=0, max_value=4)
+            ]
+        )
+    )
+    # TODO: Calling this should probably be handled elsewhere, probably in Testheuristic.setup()
     sut.setup()
     return sut
 
@@ -153,7 +190,7 @@ def test_at():
     spec = build_specification('AT51')
     ce, all, tester = falsify(
         sut=get_sut(),
-        formula=STLRobustness(formula=spec[0], default_strict_horizon_check=spec[1]),
+        formula=STLRobustness(formula=spec[0], default_strict_horizon_check=spec[1], default_scale=True),
         n=300,
         exploit_generator=OGAN(
             parameters=ogan_parameters,

@@ -1,3 +1,4 @@
+from stgem.features import FeatureVector, Real, Signal
 from stgem.generator.ogan.generator import OGAN
 from stgem.generator.ogan.model import OGAN_Model
 from stgem.monitor.stl import STLRobustness
@@ -66,7 +67,28 @@ def get_sut(mode: str):
                       "simulation_time": 15
                      }
 
-    return Matlab(sut_parameters)
+    sut = Matlab(
+        model_file='models/f16/run_f16',
+        init_model_file='models/f16/init_f16',
+        simulation_time=15,
+        inputs=FeatureVector(
+            'inputs',
+            features=[
+                Real('ROLL', roll_range[0], roll_range[1]),
+                Real('PITCH', pitch_range[0], pitch_range[1]),
+                Real('YAW', yaw_range[0], yaw_range[1])
+            ]
+        ),
+        outputs=FeatureVector(
+            'outputs',
+            features=[
+                Signal('ALTITUDE', 0, 4040)
+            ]
+        )
+    )
+    # TODO: Calling this should probably be handled elsewhere, probably in Testheuristic.setup()
+    sut.setup()
+    return sut
 
 def build_specification(selected_specification: str):
     # Notice that here the input is a vector.

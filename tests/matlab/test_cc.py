@@ -1,3 +1,4 @@
+from stgem.features import FeatureVector, Signal
 from stgem.generator.ogan.generator import OGAN
 from stgem.generator.ogan.model import OGAN_Model
 from stgem.systems.matlab import Matlab
@@ -134,7 +135,44 @@ def get_sut(mode=None):
                       "sampling_step": 0.01,
                      }
 
-    sut = Matlab(sut_parameters)
+    sim_time = 100
+    time_slices = [5, 5]
+
+    output_names = ["Y1", "Y2", "Y3", "Y4", "Y5"]
+    output_features = []
+    for idx in range(len(output_names)):
+        name = output_names[idx]
+        ranges = ref_input_range[idx]
+        output_features.append(
+            Signal(name, min_value=ranges[0], max_value=ranges[1])
+        )
+
+    sut = Matlab(
+        'models/cc/cars',
+        sim_time,
+        FeatureVector(
+            'inputs',
+            features=[
+                Signal(
+                    'THROTTLE',
+                    min_value=0, max_value=1,
+                    N_control_points=int(sim_time / time_slices[0]),
+                    sampling_period=0.01,
+                    synthesization_method='piecewise constant',
+                    duration=sim_time
+                ),
+                Signal(
+                    'BRAKE',
+                    min_value=0, max_value=1,
+                    N_control_points=int(sim_time / time_slices[1]),
+                    sampling_period=0.01,
+                    synthesization_method='piecewise constant',
+                    duration=sim_time
+                )
+            ]
+        ),
+        FeatureVector('outputs', features=output_features)
+    )
     sut.setup()
     return sut
 

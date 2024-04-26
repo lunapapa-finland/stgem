@@ -172,38 +172,46 @@ class Matlab_Simulink(Matlab_Simulink_Signal):
 
 
 class Matlab(SystemUnderTest):
-    """Generic class for using Matlab m files or simulink models."""
+    """Generic class for using Matlab m files or simulink models.
 
-    """
-    Currently we assume the following. The model_file parameter is either a
-    Matlab function with the same name (function statement on the first line) or
-    the name of a simulink model.
-    In the case of a function:
-        It takes as its input a sequence of floats or signals. This is specified by
-        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
-        output of the Matlab function is specified by setting the parameter
-        'output_type' to have value 'vector' or 'signal'.
+        Args:
+            model_file (str): The path to the model file to be tested.
+            Can be a simulink model or a matlab script that runs the model.
 
-        Currently we assume that if the Matlab function expects signals as inputs,
-        then the Matlab function's argument is U, a data matrix such that its first
-        column corresponds to the timestamps, second column to the first signal
-        etc.
+            simulation_time (int): Duration of the simulation
 
-    If an initializer Matlab program needs to be run before calling the actual
-    function, this is accomplished by giving the program file (without the
-    extension .m) as the parameter 'init_model_file'. This program is called
-    with nargout=0 and we assume that it needs to be run only once.
-    """
+            inputs (FeatureVector): A FeatureVector describing the inputs to the model.
+            Must match the inputs defined in the simulink model or the matlab function in
+            the script.
 
-    def __init__(self, parameters):
+            outputs (FeatureVector): A FeatureVector describing the outputs of the model.
+            Must match the inputs defined in the simulink model or the matlab function in
+            the script.
+
+            init_model_file (str, optional): Optional script that initialises the model.
+            Defaults to None.
+
+        Raises:
+            Exception: If any of the inputs fail their type checks or if the files at the
+            given paths are missing
+        """
+
+    def __init__(self, model_file: str, simulation_time: int,
+                 inputs: FeatureVector, outputs: FeatureVector,
+                 init_model_file: str = None):
         super().__init__()
 
-        self.parameters = parameters
-        mandatory_parameters = ["model_file", "input_type", "output_type"]
-        for p in mandatory_parameters:
-            if not p in self.parameters:
-                raise Exception("Parameter '{}' not specified.".format(p))
+        if type(model_file) != str:
+            raise Exception('Model file must be a string')
+        if type(simulation_time) != int:
+            raise Exception('Simulation time must be a number')
+        if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
+            raise Exception('Inputs and outputs must be of type FeatureVector')
 
+        self.inputs = inputs
+        self.outputs = outputs
+
+        self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
         if not os.path.exists(self.model_file + ".m") and not os.path.exists(
                 self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
@@ -213,62 +221,34 @@ class Matlab(SystemUnderTest):
         if os.path.exists(self.model_file + '.m'):
             # Indicate that the model file is a script
             self.script = True
-        if "init_model_file" in self.parameters and not os.path.exists(self.init_model_file + ".m"):
+
+        self.init_model_file = init_model_file
+        if self.init_model_file and not os.path.exists(self.init_model_file + ".m"):
             raise Exception("The file '{}.m' does not exist.".format(self.init_model_file))
-
-        if not self.input_type.lower() in ["vector", "piecewise constant signal", "signal"]:
-            raise Exception("Unknown Matlab call input type '{}'.".format(self.input_type))
-        if not self.output_type.lower() in ["vector", "signal"]:
-            raise Exception("Unknown Matlab call output type '{}'.".format(self.output_type))
-
-        if self.input_type == "piecewise constant signal":
-            mandatory_parameters = ["time_slices", "simulation_time", "sampling_step"]
-            for p in mandatory_parameters:
-                if not p in self.parameters:
-                    raise Exception("Parameter '{}' must be defined for piecewise constant signal inputs.".format(p))
-
-            # How often input signals are sampled for execution (in time units).
-            self.steps = int(self.simulation_time / self.sampling_step)
-            # How many inputs we have for each input signal.
-            self.pieces = [math.ceil(self.simulation_time / time_slice) for time_slice in self.time_slices]
 
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)
         self.has_been_setup = False
 
-    # TODO: Update this to use annotations after getting it to work
     def new_ifv(self):
-        features = []
-
-        for idx in range(len(self.inputs)):
-            minimum = self.input_range[idx][0]
-            maximum = self.input_range[idx][1]
-            name = self.inputs[idx]
-            if 'signal' in self.input_type.lower():
-                feature = Signal(name=name, min_value=minimum, max_value=maximum,
-                                 N_control_points=self.pieces[idx],
-                                 sampling_period=self.sampling_step)
-            else:
-                feature = Real(name=name, min_value=minimum, max_value=maximum)
-            features.append(feature)
-
-        return FeatureVector(name='input', features=features)
+        # Return a clone of the input FV
+        return self.inputs()
 
     def new_ofv(self, signal: bool) -> FeatureVector:
-        features = []
-        for idx in range(len(self.outputs)):
-            minimum = self.output_range[idx][0]
-            maximum = self.output_range[idx][1]
-            name = self.outputs[idx]
-            if signal:
-                feature = Signal(name=name, min_value=minimum, max_value=maximum)
-            else:
-                feature = Real(name=name, min_value=minimum, max_value=maximum)
-            features.append(feature)
-        return FeatureVector(name='output', features=features)
+        # Return a clone of the output FV
+        return self.outputs()
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
-        return [input_fv[name] for name in self.inputs]
+        inputs = []
+        for feature in self.inputs:
+            if isinstance(feature, Signal):
+                #              Timestamps         Samples
+                # inputs.append((input_fv[name][0], input_fv[name][1]))
+                inputs.append(feature.synthesize(input_fv[feature.name]))
+            else:
+                #             Value
+                inputs.append(input_fv[feature.name])
+        return inputs
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         values, timestamps = output
@@ -287,7 +267,7 @@ class Matlab(SystemUnderTest):
         # As setting Matlab takes some time, we only spend this time if really
         # needed.
         self.MODEL_NAME = os.path.basename(self.model_file)
-        self.INIT_MODEL_NAME = os.path.basename(self.init_model_file) if "init_model_file" in self.parameters else None
+        self.INIT_MODEL_NAME = os.path.basename(self.init_model_file) if self.init_model_file else None
 
         # Initialize the Matlab engine (takes a lot of time).
         self.engine = matlab.engine.start_matlab()
@@ -313,19 +293,6 @@ class Matlab(SystemUnderTest):
         # super().setup()
 
         if self.has_been_setup: return
-
-        # Adjust the SUT parameters if the input is a piecewise constant signal.
-        if self.input_type == "piecewise constant signal":
-            if not len(self.time_slices) == self.idim:
-                raise Exception("Expected {} time slices, found {}.".format(self.idim, len(self.time_slices)))
-
-            self.N_signals = self.idim
-            self.idim = sum(self.pieces)
-
-            self.descaling_intervals = []
-            for i in range(len(self.input_range)):
-                for _ in range(self.pieces[i]):
-                    self.descaling_intervals.append(self.input_range[i])
 
         self.setup_matlab()
         self.has_been_setup = True
@@ -426,49 +393,21 @@ class Matlab(SystemUnderTest):
         output_timestamps = np.array(output_timestamps).flatten()
         return (output_signals, output_timestamps)
 
-    # NOTE: (WIP) Just trying to make this work for now
-    def execute_test(self, inputs: list[float]):
+    def execute_test(self, inputs: list[list]):
         # TODO: Add error handling in case of wrong input or Matlab errors.
 
-        if self.input_type == "vector":
-            # test.input_denormalized = self.descale(test.inputs.reshape(1, -1), self.input_range).reshape(-1)
-
-            if self.output_type == "vector":
+        if isinstance(self.inputs._features[0], Real):
+            if isinstance(self.outputs._features[0], Real):
                 return self._execute_vector_vector(inputs)
             else:
                 return self._execute_vector_signal(inputs)
         else:
-            # If we have a piecewise constant signal, convert the input vector
-            # to a constant signal.
-            if self.input_type == "piecewise constant signal":
-                # denormalized = self.descale(test.inputs.reshape(1, -1), self.descaling_intervals).reshape(-1)
-                # denormalized = np.asarray(inputs).reshape(-1)
+            # Assuming all inputs will contain timestamps and that they're always the same
+            # for each input (at the time of writing this, this is true)
+            timestamps = inputs[0][0]
+            signals = [input[1] for input in inputs]
 
-                # Common timestamps to all input signals.
-                timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
-                # Signals.
-                signals = np.zeros(shape=(self.N_signals, len(timestamps)))
-                offset = 0
-                for i in range(self.N_signals):
-                    idx = lambda t: int(t // self.time_slices[i]) if t < self.simulation_time else self.pieces[i] - 1
-                    signal_f = lambda t: inputs[i][idx(t)]
-                    signals[i] = np.asarray([signal_f(t) for t in timestamps])
-                    offset += self.pieces[i]
-
-            else:
-                timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
-                signals = inputs
-
-            if self.output_type == "vector":
+            if isinstance(self.outputs._features[0], Real):
                 return self._execute_signal_vector(timestamps, signals)
             else:
                 return self._execute_signal_signal(timestamps, signals)
-
-    # For compatibility while rewriting
-    # TODO: Remove?
-    def __getattr__(self, name):
-        if "parameters" in self.__dict__:
-            if name in self.parameters:
-                return self.parameters.get(name)
-
-        raise AttributeError(name)

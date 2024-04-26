@@ -160,6 +160,7 @@ def test_signal2():
 def test_synthesize():
     # Based on AT parameters
     sampling_step = 0.01
+    # simulation_time = 50
     simulation_time = 30
     steps = int(simulation_time / sampling_step)
     time_slice = 5
@@ -168,9 +169,10 @@ def test_synthesize():
     fv = FeatureVector(name='inputs', features=[
         Signal(name='THROTTLE', min_value=0, max_value=100, N_control_points=pieces, sampling_period=sampling_step),
         Signal(name='BRAKE', min_value=0, max_value=325, N_control_points=pieces, sampling_period=sampling_step,
-               synthesization_method='piecewise constant', duration=30)
+               synthesization_method='piecewise constant', duration=simulation_time)
     ])
     fv._set([[1,2,3,4,5,6], [1,2,3,4,5,6]])
+    # fv._set([[1,2,3,4,5,6,7,8,9,10], [1,2,3,4,5,6,7,8,9,10]])
     print(fv[1])
     synthesized = fv.feature('BRAKE').synthesize(fv[1])
 
@@ -184,6 +186,14 @@ def test_synthesize():
     print(samples, synthesized[1])
     print(len(samples), len(synthesized[1]))
     assert np.array_equal(samples, synthesized[1]) and len(samples) == len(synthesized[1])
+
+def test_iteration():
+    fv = FeatureVector(features=[
+        Real('v1'),
+        Real('v2')
+    ])
+    for feature in fv:
+        assert isinstance(feature, Real)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 import pandas as pd
 
+from stgem.features import FeatureVector, Signal
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.monitor.stl import STLRobustness
 from stgem.systems.matlab import Matlab
@@ -64,7 +65,42 @@ def get_sut_AFC(mode="normal"):
                       "odim": 2
                       }
 
-    sut = Matlab(sut_parameters)
+    sim_time = 50
+    time_slices = [5, 50]
+    sut = Matlab(
+        'models/afc/run_powertrain',
+        init_model_file='models/afc/init_powertrain',
+        simulation_time=sim_time,
+        inputs=FeatureVector(
+            'inputs',
+            features=[
+                Signal(
+                    'THROTTLE',
+                    min_value=throttle_range[0], max_value=throttle_range[1],
+                    N_control_points=int(sim_time/time_slices[0]),
+                    sampling_period=0.01,
+                    synthesization_method='piecewise constant',
+                    duration=sim_time
+                ),
+                Signal(
+                    'ENGINE',
+                    min_value=900, max_value=1100,
+                    N_control_points=int(sim_time/time_slices[1]),
+                    sampling_period=0.01,
+                    synthesization_method='piecewise constant',
+                    duration=sim_time
+                )
+            ]
+        ),
+        outputs=FeatureVector(
+            'outputs',
+            features=[
+                Signal('MU', min_value=-1, max_value=1),
+                Signal('MODE', min_value=0, max_value=1)
+            ]
+        )
+    )
+    # TODO: Calling this should probably be handled elsewhere, probably in Testheuristic.setup()
     sut.setup()
     return sut
 
