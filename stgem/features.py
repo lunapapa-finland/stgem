@@ -199,7 +199,7 @@ class FeatureVector(Feature):
         else:
             return True
 
-    def feature(self, name):
+    def feature(self, name: str) -> Feature:
         return self._feature_by_name(name)
 
     def _feature_by_name(self, name):
@@ -285,9 +285,40 @@ class RealVector(Feature):
 
 class Signal(RealVector):
 
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, N_control_points=0, sampling_period=1):
+    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf,
+                 N_control_points=0, sampling_period=1, synthesization_method: str = None,
+                 duration:int = None):
+
+        """
+        Represents a signal input/output.
+
+        Args:
+            name (str, optional): Name of the signal. Defaults to empty.
+
+            min_value (Union[int,float], optional): Minimum value of signal. Defaults to -math.inf.
+
+            max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf.
+
+            N_control_points (int, optional): Denotes the amount of samples in the signal.
+            In the case of a piecewise constant signal, these samples are used to synthesize
+            the longer signal. Defaults to 0.
+
+            sampling_period (float, optional): How frequently the signal is sampled.
+            Defaults to 1.
+
+            synthesization_method (str, optional): Should be used in conjunction with
+            control points. Defines which method is used to synthesize the longer signal,
+            currently only "piecewise constant" is supported. Defaults to None.
+
+            duration (int, optional): The total amount time the signal goes on for.
+            Used for signals that need to be synthesized.
+        """
         RealVector.__init__(self, N_control_points, min_value, max_value, name)
         self._sampling_period = sampling_period
+
+        self._synth_method = synthesization_method
+        if synthesization_method is not None:
+            self._synth_samples = int(duration / sampling_period)
 
     def samples(self, values):
         return self._samples(values)
@@ -318,15 +349,25 @@ class Signal(RealVector):
             # We truncate the samples to timestamp length.
             return [values[0], values[1][:len(values[0])]]
 
-    def synthesize(self, control_points, synthesization_method="piecewise constant"):
+    def synthesize(self, values):
         """Synthesize actual samples from the signal given control points using
         the specified synthesization method."""
 
-        if synthesization_method == "piecewise constant":
-            pass
-        else:
-            raise ValueError("Unsupported synthesization method '{}'.".format(synthesization_method))
+        if self._synth_method is None:
+            return self.make_canonical(values)
 
+        if self._synth_method == "piecewise constant":
+            return self._synth_piecewise_constant(values if np.isscalar(values[0]) else values[1])
+        else:
+            raise ValueError("Unsupported synthesization method '{}'.".format(self._synth_method))
+
+    def _synth_piecewise_constant(self, values):
+        timestamps = np.array([i * self._sampling_period for i in range(self._synth_samples + 1)])
+        idx = lambda t: int(t // round(timestamps[-1] / self._dimension)) if t < timestamps[-1] else int(timestamps[-1] / self._dimension)
+        signal_f = lambda t: values[idx(t)]
+        samples = np.asarray([signal_f(t) for t in timestamps])
+
+        return [timestamps, samples]
 
 class Real(Feature):
     """A variable (float) over a continuous range [min_value, max_value]."""

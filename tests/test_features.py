@@ -157,5 +157,33 @@ def test_signal2():
     print(fvt._as_normalized_array())
 
 
+def test_synthesize():
+    # Based on AT parameters
+    sampling_step = 0.01
+    simulation_time = 30
+    steps = int(simulation_time / sampling_step)
+    time_slice = 5
+    pieces = math.ceil(simulation_time / time_slice)
+
+    fv = FeatureVector(name='inputs', features=[
+        Signal(name='THROTTLE', min_value=0, max_value=100, N_control_points=pieces, sampling_period=sampling_step),
+        Signal(name='BRAKE', min_value=0, max_value=325, N_control_points=pieces, sampling_period=sampling_step,
+               synthesization_method='piecewise constant', duration=30)
+    ])
+    fv._set([[1,2,3,4,5,6], [1,2,3,4,5,6]])
+    print(fv[1])
+    synthesized = fv.feature('BRAKE').synthesize(fv[1])
+
+    # Adapted from the old Matlab class to test against the synthetisation method
+    inputs = fv[1][1]
+    timestamps = np.array([i * sampling_step for i in range(steps + 1)])
+    idx = lambda t: int(t // time_slice) if t < simulation_time else pieces - 1
+    signal_f = lambda t: inputs[idx(t)]
+    samples = np.asarray([signal_f(t) for t in timestamps])
+
+    print(samples, synthesized[1])
+    print(len(samples), len(synthesized[1]))
+    assert np.array_equal(samples, synthesized[1]) and len(samples) == len(synthesized[1])
+
 if __name__ == "__main__":
     unittest.main()
