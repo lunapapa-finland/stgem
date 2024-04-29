@@ -6,7 +6,7 @@ import numpy as np
 
 class Feature:
 
-    def __init__(self, name=''):
+    def __init__(self, name=""):
         self._name = name
 
     def _default_values(self):
@@ -351,37 +351,52 @@ class Signal(RealVector):
             # We truncate the samples to timestamp length.
             return [values[0], values[1][:len(values[0])]]
 
-    def synthesize(self, values, synthetization_method: str = None, duration: int = None):
-        """
-        Synthesize actual samples from the signal given control points using
-        the specified synthesization method.
+class SignalRepresentation(RealVector):
 
-        Args:
-            synthesization_method (str, optional): Defines which method is used to
-            synthesize the longer signal, currently only "piecewise constant" is supported.
+    def __init__(self, N_control_points, min_value=None, max_value=None, name=""):
+        super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name)
+        self._N_control_points = N_control_points
 
-            duration (int): The total amount time the signal goes on for.
-        """
+    def synthesize_raw_signal(self, control_points):
+        raise NotImplementedError()
 
-        if synthetization_method is None:
-            return self.make_canonical(values)
+class PiecewiseConstantSignal(SignalRepresentation):
 
-        if duration is None:
-            raise ValueError('Duration is required for synthetisation')
+    # We assume that the signal begins from time 0.
 
-        samples = int(duration / self._sampling_period)
-        if synthetization_method == "piecewise constant":
-            return self._synth_piecewise_constant(values if np.isscalar(values[0]) else values[1], samples)
-        else:
-            raise ValueError("Unsupported synthesization method '{}'.".format(synthetization_method))
+    def __init__(self, piece_durations, sampling_period, min_value=None, max_value=None, name=""):
+        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name)
+        self._piece_durations = piece_durations
+        self._sampling_period = sampling_period
 
-    def _synth_piecewise_constant(self, values, samples):
-        timestamps = np.array([i * self._sampling_period for i in range(samples + 1)])
-        idx = lambda t: int(t // round(timestamps[-1] / self._dimension)) if t < timestamps[-1] else self._dimension - 1
-        signal_f = lambda t: values[idx(t)]
-        samples = np.asarray([signal_f(t) for t in timestamps])
+    def synthesize_raw_signal(self, control_points):
+        """Synthesize a raw signal (timestamps and values) from the control points."""
 
-        return [timestamps, samples]
+        if len(control_points) != self._N_control_points:
+            raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
+
+        total_duration = sum(self._piece_durations)
+        N_samples = int(total_duration / self._sampling_period) + 1
+
+        # Timestamps.
+        timestamps = self._sampling_period * np.arange(N_samples)
+
+        # Values.
+        # TODO: There can be some floating point accuracy problems here.
+        values = np.zeros(N_samples)
+        i = 0
+        offset = 0
+        for t in range(N_samples):
+            if self._sampling_period*t - offset >= self._piece_durations[i]:
+                offset += self._piece_durations[i]
+                i += 1
+            if t < N_samples - 1:
+                values[t] = control_points[i]
+            else:
+                values[t] = control_points[-1]
+
+        return [timestamps, values]
+
 
 class Real(Feature):
     """A variable (float) over a continuous range [min_value, max_value]."""

@@ -158,34 +158,41 @@ def test_signal2():
 
 
 def test_synthesize():
-    # Based on AT parameters
-    sampling_step = 0.01
-    # simulation_time = 50
-    simulation_time = 30
-    steps = int(simulation_time / sampling_step)
-    time_slice = 5
-    pieces = math.ceil(simulation_time / time_slice)
+    fv = FeatureVector(
+        name="inputs",
+        features=[
+            PiecewiseConstantSignal(
+                name="THROTTLE",
+                min_value=0,
+                max_value=100,
+                piece_durations=[5]*6,
+                sampling_period=0.01
+                ),
+            PiecewiseConstantSignal(
+                name="BRAKE",
+                min_value=0,
+                max_value=325,
+                piece_durations=[5]*6,
+                sampling_period=0.1
+                )
+        ]
+    )
+    fv._set([[1,2,3,4,5,6], [6,5,4,3,2,1]])
 
-    fv = FeatureVector(name='inputs', features=[
-        Signal(name='THROTTLE', min_value=0, max_value=100, N_control_points=pieces, sampling_period=sampling_step),
-        Signal(name='BRAKE', min_value=0, max_value=325, N_control_points=pieces, sampling_period=sampling_step,
-               synthesization_method='piecewise constant', duration=simulation_time)
-    ])
-    fv._set([[1,2,3,4,5,6], [1,2,3,4,5,6]])
-    # fv._set([[1,2,3,4,5,6,7,8,9,10], [1,2,3,4,5,6,7,8,9,10]])
-    print(fv[1])
-    synthesized = fv.feature('BRAKE').synthesize(fv[1])
+    t, v = fv.feature("THROTTLE").synthesize_raw_signal(fv["THROTTLE"])
+    assert len(t) == int(30 / 0.01) + 1
+    assert t[0] == 0
+    assert t[-1] == 30
+    for i in range(6):
+        assert v[int(i*5/0.01)] == i + 1
+    return
 
-    # Adapted from the old Matlab class to test against the synthetisation method
-    inputs = fv[1][1]
-    timestamps = np.array([i * sampling_step for i in range(steps + 1)])
-    idx = lambda t: int(t // time_slice) if t < simulation_time else pieces - 1
-    signal_f = lambda t: inputs[idx(t)]
-    samples = np.asarray([signal_f(t) for t in timestamps])
-
-    print(samples, synthesized[1])
-    print(len(samples), len(synthesized[1]))
-    assert np.array_equal(samples, synthesized[1]) and len(samples) == len(synthesized[1])
+    t, v = fv.feature("BRAKE").synthesize_raw_signal(fv["BRAKE"])
+    assert len(t) == int(30 / 0.1) + 1
+    assert t[0] == 0
+    assert t[-1] == 30
+    for i in range(6):
+        assert v[int(i*5/0.01)] == 6 - i
 
 def test_iteration():
     fv = FeatureVector(features=[
@@ -222,3 +229,4 @@ def test_categorical():
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 
-from stgem.features import FeatureVector, Real, RealVector, Signal
+from stgem.features import FeatureVector, Real, Signal, SignalRepresentation
 from stgem.sut import SystemUnderTest
 
 try:
@@ -12,8 +12,9 @@ try:
 except ImportError:
     raise Exception("Error importing Python Matlab engine.")
 
+
 class Matlab(SystemUnderTest):
-    """Generic class for using Matlab m files or simulink models.
+    """Generic class for using Matlab m files or Simulink models.
 
         Args:
             model_file (str): The path to the model file to be tested.
@@ -34,12 +35,33 @@ class Matlab(SystemUnderTest):
 
         Raises:
             Exception: If any of the inputs fail their type checks or if the files at the
-            given paths are missing
-        """
+            given paths are missing"""
+
+    """
+    Currently we assume the following. The model_file parameter is either a
+    Matlab function with the same name (function statement on the first line) or
+    the name of a Simulink model.
+
+    In the case of a function:
+        It takes as its input a sequence of floats or signals. This is specified by
+        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
+        output of the Matlab function is specified by setting the parameter
+        'output_type' to have value 'vector' or 'signal'.
+
+        Currently we assume that if the Matlab function expects signals as inputs,
+        then the Matlab function's argument is U, a data matrix such that its first
+        column corresponds to the timestamps, second column to the first signal
+        etc.
+
+    If an initializer Matlab program needs to be run before calling the actual
+    function, this is accomplished by giving the program file (without the
+    extension .m) as the parameter 'init_model_file'. This program is called
+    with nargout=0 and we assume that it needs to be run only once.
+    """
 
     def __init__(self, model_file: str, simulation_time: int,
                  inputs: FeatureVector, outputs: FeatureVector,
-                 init_model_file: str = None, synthetization_method: str = None):
+                 init_model_file: str = None):
         super().__init__()
 
         if type(model_file) != str:
@@ -51,8 +73,6 @@ class Matlab(SystemUnderTest):
 
         self.inputs = inputs
         self.outputs = outputs
-        self.simulation_time = simulation_time
-        self.synthetization_method = synthetization_method
 
         self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
@@ -69,10 +89,40 @@ class Matlab(SystemUnderTest):
         if self.init_model_file and not os.path.exists(self.init_model_file + ".m"):
             raise Exception("The file '{}.m' does not exist.".format(self.init_model_file))
 
+        # TODO: Figure these out better.
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)
 
+        self._has_been_setup = False
         self.setup()
+
+    def setup(self):
+        if self._has_been_setup: return
+
+        self.MODEL_NAME = os.path.basename(self.model_file)
+        self.INIT_MODEL_NAME = os.path.basename(self.init_model_file) if self.init_model_file else None
+
+        # Initialize the Matlab engine (takes a lot of time).
+        self.engine = matlab.engine.start_matlab()
+        # The paths for the model files.
+        self.engine.addpath(os.path.dirname(self.model_file))
+        if self.INIT_MODEL_NAME is not None:
+            self.engine.addpath(os.path.dirname(self.init_model_file))
+
+        # If the model is a script, save the function.
+        if self.script:
+            self.matlab_func = getattr(self.engine, self.MODEL_NAME)
+        else:  # Else store the info about the simulation.
+            model_opts = self.engine.simget(self.MODEL_NAME)
+            self.model_opts = self.engine.simset(model_opts, 'SaveFormat', 'Array')
+            self.variable_step = self.model_opts['Solver'].lower().startswith('variablestep')
+
+        # Run the initializer program.
+        if self.INIT_MODEL_NAME is not None:
+            init = getattr(self.engine, self.INIT_MODEL_NAME)
+            init(nargout=0)
+
+        self._has_been_setup = True
 
     def new_ifv(self):
         # Return a clone of the input FV
@@ -85,12 +135,9 @@ class Matlab(SystemUnderTest):
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
         for feature in self.inputs:
-            if isinstance(feature, Signal):
-                #              Timestamps         Samples
-                # inputs.append((input_fv[name][0], input_fv[name][1]))
-                inputs.append(feature.synthesize(input_fv[feature.name], self.synthetization_method, self.simulation_time))
+            if isinstance(feature, SignalRepresentation):
+                inputs.append(feature.synthesize_raw_signal(input_fv[feature.name]))
             else:
-                #             Value
                 inputs.append(input_fv[feature.name])
         return inputs
 
@@ -107,43 +154,11 @@ class Matlab(SystemUnderTest):
         fv._set(toSet)
         return fv
 
-    def setup(self):
-        # As setting Matlab takes some time, we only spend this time if really
-        # needed.
-        if hasattr(self, 'engine'):
-            return
-
-        self.MODEL_NAME = os.path.basename(self.model_file)
-        self.INIT_MODEL_NAME = os.path.basename(self.init_model_file) if self.init_model_file else None
-
-        # Initialize the Matlab engine (takes a lot of time).
-        self.engine = matlab.engine.start_matlab()
-        # The paths for the model files.
-        self.engine.addpath(os.path.dirname(self.model_file))
-        if self.INIT_MODEL_NAME is not None:
-            self.engine.addpath(os.path.dirname(self.init_model_file))
-
-        # If the model is a script, save the function
-        if self.script:
-            self.matlab_func = getattr(self.engine, self.MODEL_NAME)
-        else:  # Else store the info about the simulation
-            model_opts = self.engine.simget(self.MODEL_NAME)
-            self.model_opts = self.engine.simset(model_opts, 'SaveFormat', 'Array')
-            self.variable_step = self.model_opts['Solver'].lower().startswith('variablestep')
-
-        # Run the initializer program.
-        if self.INIT_MODEL_NAME is not None:
-            init = getattr(self.engine, self.INIT_MODEL_NAME)
-            init(nargout=0)
-
     def __del__(self):
         if hasattr(self, "engine"):
             self.engine.quit()
 
     def _execute_vector_vector(self, test):
-        if not hasattr(self, "engine"):
-            self.setup_matlab()
-
         # Matlab does not like numpy data types, so we convert to floats.
         matlab_result = self.matlab_func(*(float(x) for x in test), nargout=self.odim)
         matlab_result = np.asarray(matlab_result)
@@ -151,9 +166,6 @@ class Matlab(SystemUnderTest):
         return (matlab_result, None)
 
     def _execute_vector_signal(self, inputs):
-        if not hasattr(self, "engine"):
-            self.setup_matlab()
-
         matlab_result = self.matlab_func(*(float(x) for x in inputs), nargout=self.odim + 1)
         output_timestamps = np.asarray(matlab_result[0]).flatten()
         data = np.asarray(matlab_result[1])
@@ -166,9 +178,6 @@ class Matlab(SystemUnderTest):
         return (output_signals, output_timestamps)
 
     def _execute_signal_vector(self, timestamps, signals):
-        if not hasattr(self, "engine"):
-            self.setup_matlab()
-
         # Prepare the input signals to a format expected by Matlab; see
         # above.
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
@@ -178,9 +187,6 @@ class Matlab(SystemUnderTest):
         return (matlab_result, None)
 
     def _execute_signal_signal(self, timestamps, signals):
-        if not hasattr(self, "engine"):
-            self.setup()
-
         # Prepare the input signals to a format expected by Matlab; see
         # above.
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
@@ -214,15 +220,13 @@ class Matlab(SystemUnderTest):
             """
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts,
-                                                model_input, nargout=self.odim + 2)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim + 2)
                 output_timestamps = matlab_result[0]
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
                 for idx in range(self.odim):
                     output_signals[idx] = np.asarray(matlab_result[2 + idx]).flatten()
             else:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts,
-                                                model_input, nargout=self.odim)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim)
                 output_timestamps = matlab_result[0]
                 data = np.asarray(matlab_result[2])
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
@@ -233,6 +237,7 @@ class Matlab(SystemUnderTest):
         return (output_signals, output_timestamps)
 
     def execute_test(self, inputs: list[list]):
+
         # TODO: Add error handling in case of wrong input or Matlab errors.
 
         if isinstance(self.inputs._features[0], Real):
@@ -250,3 +255,4 @@ class Matlab(SystemUnderTest):
                 return self._execute_signal_vector(timestamps, signals)
             else:
                 return self._execute_signal_signal(timestamps, signals)
+
