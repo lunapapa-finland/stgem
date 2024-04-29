@@ -150,30 +150,27 @@ def get_sut(mode=None):
     sut = Matlab(
         'models/cc/cars',
         sim_time,
-        FeatureVector(
+        synthetization_method='piecewise constant',
+        inputs=FeatureVector(
             'inputs',
             features=[
                 Signal(
                     'THROTTLE',
                     min_value=0, max_value=1,
                     N_control_points=int(sim_time / time_slices[0]),
-                    sampling_period=0.01,
-                    synthesization_method='piecewise constant',
-                    duration=sim_time
+                    sampling_period=0.01
                 ),
                 Signal(
                     'BRAKE',
                     min_value=0, max_value=1,
                     N_control_points=int(sim_time / time_slices[1]),
-                    sampling_period=0.01,
-                    synthesization_method='piecewise constant',
-                    duration=sim_time
+                    sampling_period=0.01
                 )
             ]
         ),
-        FeatureVector('outputs', features=output_features)
+        outputs=FeatureVector('outputs', features=output_features)
     )
-    sut.setup()
+
     return sut
 
 def build_specification(selected_specification):

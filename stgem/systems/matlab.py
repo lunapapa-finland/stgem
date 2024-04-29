@@ -12,165 +12,6 @@ try:
 except ImportError:
     raise Exception("Error importing Python Matlab engine.")
 
-
-# NOTE: Unused, to be removed
-class Matlab_Simulink_Signal(SystemUnderTest):
-    """Generic class for using Matlab Simulink models using signal inputs."""
-
-    def __init__(self, parameters):
-        super().__init__()
-
-        self.parameters = parameters
-        mandatory_parameters = ["simulation_time", "sampling_step", "model_file"]
-        for p in mandatory_parameters:
-            if p not in self.parameters:
-                raise Exception("Parameter '{}' not specified.".format(p))
-
-        # How often input signals are sampled for execution (in time units).
-        self.steps = int(self.simulation_time // self.sampling_step)
-
-        if not os.path.exists(self.model_file + ".mdl") and not os.path.exists(self.model_file + ".slx"):
-            raise Exception("Neither '{0}.mdl' nor '{0}.slx' exists.".format(self.model_file))
-
-    def setup_matlab(self):
-        # As setting Matlab takes some time, we only spend this time if really
-        # needed.
-        self.MODEL_NAME = os.path.basename(self.model_file)
-        # Initialize the Matlab engine (takes a lot of time).
-        self.engine = matlab.engine.start_matlab()
-        # The path for the model file.
-        self.engine.addpath(os.path.dirname(self.model_file))
-        # Get options for the model (takes a lot of time).
-        model_opts = self.engine.simget(self.MODEL_NAME)
-        # Set the output format of the model.
-        # TODO: Should this be done for models other than AT?
-        self.model_opts = self.engine.simset(model_opts, "SaveFormat", "Array")
-        # Figure out if we have a fixed-step solver or a variable-step solver.
-        self.variable_step = self.model_opts["Solver"].lower().startswith("variablestep")
-
-    def __del__(self):
-        if hasattr(self, "engine"):
-            self.engine.quit()
-
-    def _execute_test_simulink(self, timestamps, signals):
-        """Execute a test with the given input signals."""
-
-        if not hasattr(self, "engine"):
-            self.setup_matlab()
-
-        # Setup the parameters for Matlab.
-        simulation_time = matlab.double([0, timestamps[-1]])
-        model_input = matlab.double(np.row_stack((timestamps, *signals)).T.tolist())
-
-        """
-        Output formats depends on the solver.
-
-        Fixed-step solver:
-        -----------------------------------------------------------------------
-        Since the simulation steps are known in advance, Matlab can put the
-        outputs in a matrix with columns time, output1, output2, ... This means
-        that three values are returned timestamps, internal state, and the
-        output matrix.
-
-        Variable-step solver:
-        -----------------------------------------------------------------------
-        Since the simulation timesteps are not known in advance, the size of
-        the matrix described is not known. Here Matlab returns 2 + outputs
-        arrays. The first has the timesteps, the second is the internal state,
-        and the remaining are the outputs.
-        """
-
-        # Run the simulation.
-        if self.variable_step:
-            output = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
-                                     nargout=self.odim + 2)
-            out_timestamps = output[0]
-
-            result = np.zeros(shape=(self.odim, len(output[0])))
-            for i in range(self.odim):
-                result[i] = np.asarray(output[2 + i]).flatten()
-        else:
-            out_timestamps, _, data = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
-                                                      nargout=self.odim)
-            data = np.asarray(data)
-
-            # Reshape the data.
-            result = np.zeros(shape=(self.odim, len(out_timestamps)))
-            for i in range(self.odim):
-                result[i] = data[:, i]
-
-        output_timestamps = np.array(out_timestamps).flatten()
-
-        return SUTOutput(result, output_timestamps, None, None)
-
-
-# NOTE: Unused, to be removed
-class Matlab_Simulink(Matlab_Simulink_Signal):
-    """Generic class for using Matlab Simulink models using piecewise constant
-    inputs. We assume that the input is a vector of numbers in [-1, 1] and that
-    the first K1 numbers specify the pieces of the first signal, the next K2
-    numbers the second signal, etc. The numbers K1, K2, ... are determined by
-    the simulation time and the lengths of time intervals during which the
-    signal must stay constant. This is controlled by the SUT parameter
-    time_slices which is a list of floats."""
-
-    def __init__(self, parameters):
-        try:
-            super().__init__(parameters)
-        except:
-            raise
-
-        self.input_type = "vector"
-
-        mandatory_parameters = ["time_slices", "simulation_time", "sampling_step"]
-        for p in mandatory_parameters:
-            if not p in self.parameters:
-                raise Exception("Parameter '{}' must be defined for piecewise constant signal inputs.".format(p))
-
-        # How many inputs we have for each input signal.
-        self.pieces = [math.ceil(self.simulation_time / time_slice) for time_slice in self.time_slices]
-
-        self.has_been_setup = False
-
-    def setup(self):
-        super().setup()
-
-        if self.has_been_setup: return
-
-        if not len(self.time_slices) == self.idim:
-            raise Exception("Expected {} time slices, found {}.".format(self.idim, len(self.time_slices)))
-
-        self.N_signals = self.idim
-        self.idim = sum(self.pieces)
-
-        self.descaling_intervals = []
-        for i in range(len(self.input_range)):
-            for _ in range(self.pieces[i]):
-                self.descaling_intervals.append(self.input_range[i])
-
-        self.has_been_setup = True
-
-    def _execute_test(self, test):
-        denormalized = self.descale(test.inputs.reshape(1, -1), self.descaling_intervals).reshape(-1)
-
-        # Common timestamps to all input signals.
-        timestamps = np.array([i * self.sampling_step for i in range(self.steps + 1)])
-        # Signals.
-        signals = np.zeros(shape=(self.N_signals, len(timestamps)))
-        offset = 0
-        for i in range(self.N_signals):
-            idx = lambda t: int(t // self.time_slices[i]) if t < self.simulation_time else self.pieces[i] - 1
-            signal_f = lambda t: denormalized[offset + idx(t)]
-            signals[i] = np.asarray([signal_f(t) for t in timestamps])
-            offset += self.pieces[i]
-
-        test.input_timestamps = timestamps
-        test.input_denormalized = signals
-
-        # Execute the test.
-        return self._execute_test_simulink(timestamps, signals)
-
-
 class Matlab(SystemUnderTest):
     """Generic class for using Matlab m files or simulink models.
 
@@ -198,7 +39,7 @@ class Matlab(SystemUnderTest):
 
     def __init__(self, model_file: str, simulation_time: int,
                  inputs: FeatureVector, outputs: FeatureVector,
-                 init_model_file: str = None):
+                 init_model_file: str = None, synthetization_method: str = None):
         super().__init__()
 
         if type(model_file) != str:
@@ -210,6 +51,8 @@ class Matlab(SystemUnderTest):
 
         self.inputs = inputs
         self.outputs = outputs
+        self.simulation_time = simulation_time
+        self.synthetization_method = synthetization_method
 
         self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
@@ -228,13 +71,14 @@ class Matlab(SystemUnderTest):
 
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)
-        self.has_been_setup = False
+
+        self.setup()
 
     def new_ifv(self):
         # Return a clone of the input FV
         return self.inputs()
 
-    def new_ofv(self, signal: bool) -> FeatureVector:
+    def new_ofv(self) -> FeatureVector:
         # Return a clone of the output FV
         return self.outputs()
 
@@ -244,7 +88,7 @@ class Matlab(SystemUnderTest):
             if isinstance(feature, Signal):
                 #              Timestamps         Samples
                 # inputs.append((input_fv[name][0], input_fv[name][1]))
-                inputs.append(feature.synthesize(input_fv[feature.name]))
+                inputs.append(feature.synthesize(input_fv[feature.name], self.synthetization_method, self.simulation_time))
             else:
                 #             Value
                 inputs.append(input_fv[feature.name])
@@ -252,7 +96,7 @@ class Matlab(SystemUnderTest):
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         values, timestamps = output
-        fv = self.new_ofv(timestamps is not None)
+        fv = self.new_ofv()
         assert len(values) == len(self.outputs), "Output dimension mismatch"
 
         toSet = []
@@ -263,9 +107,12 @@ class Matlab(SystemUnderTest):
         fv._set(toSet)
         return fv
 
-    def setup_matlab(self):
+    def setup(self):
         # As setting Matlab takes some time, we only spend this time if really
         # needed.
+        if hasattr(self, 'engine'):
+            return
+
         self.MODEL_NAME = os.path.basename(self.model_file)
         self.INIT_MODEL_NAME = os.path.basename(self.init_model_file) if self.init_model_file else None
 
@@ -288,14 +135,6 @@ class Matlab(SystemUnderTest):
         if self.INIT_MODEL_NAME is not None:
             init = getattr(self.engine, self.INIT_MODEL_NAME)
             init(nargout=0)
-
-    def setup(self):
-        # super().setup()
-
-        if self.has_been_setup: return
-
-        self.setup_matlab()
-        self.has_been_setup = True
 
     def __del__(self):
         if hasattr(self, "engine"):
@@ -340,7 +179,7 @@ class Matlab(SystemUnderTest):
 
     def _execute_signal_signal(self, timestamps, signals):
         if not hasattr(self, "engine"):
-            self.setup_matlab()
+            self.setup()
 
         # Prepare the input signals to a format expected by Matlab; see
         # above.

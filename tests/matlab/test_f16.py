@@ -86,8 +86,7 @@ def get_sut(mode: str):
             ]
         )
     )
-    # TODO: Calling this should probably be handled elsewhere, probably in Testheuristic.setup()
-    sut.setup()
+
     return sut
 
 def build_specification(selected_specification: str):

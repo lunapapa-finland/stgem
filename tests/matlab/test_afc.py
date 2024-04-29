@@ -71,6 +71,7 @@ def get_sut_AFC(mode="normal"):
         'models/afc/run_powertrain',
         init_model_file='models/afc/init_powertrain',
         simulation_time=sim_time,
+        synthesization_method='piecewise constant',
         inputs=FeatureVector(
             'inputs',
             features=[
@@ -78,17 +79,13 @@ def get_sut_AFC(mode="normal"):
                     'THROTTLE',
                     min_value=throttle_range[0], max_value=throttle_range[1],
                     N_control_points=int(sim_time/time_slices[0]),
-                    sampling_period=0.01,
-                    synthesization_method='piecewise constant',
-                    duration=sim_time
+                    sampling_period=0.01
                 ),
                 Signal(
                     'ENGINE',
                     min_value=900, max_value=1100,
                     N_control_points=int(sim_time/time_slices[1]),
-                    sampling_period=0.01,
-                    synthesization_method='piecewise constant',
-                    duration=sim_time
+                    sampling_period=0.01
                 )
             ]
         ),
@@ -100,8 +97,7 @@ def get_sut_AFC(mode="normal"):
             ]
         )
     )
-    # TODO: Calling this should probably be handled elsewhere, probably in Testheuristic.setup()
-    sut.setup()
+
     return sut
 
 

@@ -300,8 +300,7 @@ class RealVector(Feature):
 class Signal(RealVector):
 
     def __init__(self, name="", min_value=-math.inf, max_value=+math.inf,
-                 N_control_points=0, sampling_period=1, synthesization_method: str = None,
-                 duration:int = None):
+                 N_control_points=0, sampling_period=1):
 
         """
         Represents a signal input/output.
@@ -319,20 +318,9 @@ class Signal(RealVector):
 
             sampling_period (float, optional): How frequently the signal is sampled.
             Defaults to 1.
-
-            synthesization_method (str, optional): Should be used in conjunction with
-            control points. Defines which method is used to synthesize the longer signal,
-            currently only "piecewise constant" is supported. Defaults to None.
-
-            duration (int, optional): The total amount time the signal goes on for.
-            Used for signals that need to be synthesized.
         """
         RealVector.__init__(self, N_control_points, min_value, max_value, name)
         self._sampling_period = sampling_period
-
-        self._synth_method = synthesization_method
-        if synthesization_method is not None:
-            self._synth_samples = int(duration / sampling_period)
 
     def samples(self, values):
         return self._samples(values)
@@ -363,21 +351,32 @@ class Signal(RealVector):
             # We truncate the samples to timestamp length.
             return [values[0], values[1][:len(values[0])]]
 
-    def synthesize(self, values):
-        """Synthesize actual samples from the signal given control points using
-        the specified synthesization method."""
+    def synthesize(self, values, synthetization_method: str = None, duration: int = None):
+        """
+        Synthesize actual samples from the signal given control points using
+        the specified synthesization method.
 
-        if self._synth_method is None:
+        Args:
+            synthesization_method (str, optional): Defines which method is used to
+            synthesize the longer signal, currently only "piecewise constant" is supported.
+
+            duration (int): The total amount time the signal goes on for.
+        """
+
+        if synthetization_method is None:
             return self.make_canonical(values)
 
-        if self._synth_method == "piecewise constant":
-            return self._synth_piecewise_constant(values if np.isscalar(values[0]) else values[1])
-        else:
-            raise ValueError("Unsupported synthesization method '{}'.".format(self._synth_method))
+        if duration is None:
+            raise ValueError('Duration is required for synthetisation')
 
-    def _synth_piecewise_constant(self, values):
-        timestamps = np.array([i * self._sampling_period for i in range(self._synth_samples + 1)])
-        print(timestamps[-1], self._dimension, int(timestamps[-1] / self._dimension))
+        samples = int(duration / self._sampling_period)
+        if synthetization_method == "piecewise constant":
+            return self._synth_piecewise_constant(values if np.isscalar(values[0]) else values[1], samples)
+        else:
+            raise ValueError("Unsupported synthesization method '{}'.".format(synthetization_method))
+
+    def _synth_piecewise_constant(self, values, samples):
+        timestamps = np.array([i * self._sampling_period for i in range(samples + 1)])
         idx = lambda t: int(t // round(timestamps[-1] / self._dimension)) if t < timestamps[-1] else self._dimension - 1
         signal_f = lambda t: values[idx(t)]
         samples = np.asarray([signal_f(t) for t in timestamps])
@@ -469,6 +468,9 @@ class Integer(Real):
         if value < self._min_value:
             raise ValueError(
                 "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+        if value > self._max_value:
+            raise ValueError(
+                "Cannot set a value '{}' that is bigger than the maximum value '{}'.".format(value, self._max_value))
 
         return value
 
