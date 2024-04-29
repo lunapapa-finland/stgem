@@ -225,7 +225,24 @@ def test_integer():
     assert fv.v4 == 10
 
 def test_categorical():
-    pass
+    cat = Categorical(['ONE', 'TWO', 'THREE'])
+    fv = FeatureVector(features=[
+        Categorical(['ONE', 'TWO', 'THREE']),
+        Categorical([1, 2, 3]),
+        Categorical([-1, 0, 1]),
+    ])
+    fv._set(['ONE', 2, 1])
+
+    assert fv[0] == 'ONE'
+    assert np.array_equal(fv._as_normalized_array(), np.array([-1, 0, 1]))
+
+    try:
+        fv._set(['ONE', 3, 'FOUR'])
+        assert False, 'FOUR should not be a valid value'
+    except ValueError:
+        pass
+
+    assert cat._from_normalized_value(0.5) == 'TWO'
 
 if __name__ == "__main__":
     unittest.main()

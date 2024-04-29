@@ -352,7 +352,16 @@ class Signal(RealVector):
             return [values[0], values[1][:len(values[0])]]
 
 class SignalRepresentation(RealVector):
+    """
+        Abstract class.
+        Represents a partial signal that has to be synthesized to be useful.
 
+        Args:
+            N_control_points (int): Number of partial datapoints
+            min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
+            max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
+            name (str, optional): Name of the signal. Defaults to "".
+    """
     def __init__(self, N_control_points, min_value=None, max_value=None, name=""):
         super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name)
         self._N_control_points = N_control_points
@@ -361,7 +370,16 @@ class SignalRepresentation(RealVector):
         raise NotImplementedError()
 
 class PiecewiseConstantSignal(SignalRepresentation):
+    """
+        Represents a partial signal that is constant for x duration, also known as a step function.
 
+        Args:
+            piece_durations (list[int]): A list of how long each piece of the signal is.
+            sampling_period (float): Duration between samples.
+            min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
+            max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
+            name (str, optional): Name of the signal. Defaults to "".
+    """
     # We assume that the signal begins from time 0.
 
     def __init__(self, piece_durations, sampling_period, min_value=None, max_value=None, name=""):
@@ -399,7 +417,19 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
 
 class Real(Feature):
-    """A variable (float) over a continuous range [min_value, max_value]."""
+    """
+    A variable (float) over a continuous range [min_value, max_value].
+
+    Args:
+        name (str): Name of the real.
+
+        min_value (float): Minimum value this real can be. Defaults to -math.inf
+
+        max_value (float): Maximum value this real can be. Defaults to math.inf
+
+        clip (bool): Whether the set value should be clamped into the range,
+        or raise a ValueError. Defaults to True
+    """
 
     def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, clip=True):
         super().__init__(name)
@@ -445,7 +475,17 @@ class Real(Feature):
 
 
 class Integer(Real):
-    """A nonnegative integer in [0, max_value]."""
+    """
+    A nonnegative integer in [0, max_value].
+
+    Args:
+        name (str): Name of the integer.
+
+        max_value (int): Maximum value this integer can be. Defaults to math.inf
+
+        clip (bool): Whether the set value should be clamped into the range,
+        or raise a ValueError. Defaults to True
+    """
 
     def __init__(self, name="", max_value=+math.inf, clip=True):
         super().__init__(name)
@@ -490,15 +530,30 @@ class Integer(Real):
         return value
 
 
-class Categorical(Integer):
-    # TODO test his
-    """An element in a finite set"""
+class Categorical(Feature):
+    """
+    An element in a finite set, basically an enum.
 
-    def __init__(self, value_set):
+    Args:
+        value_set (list): List of possible values this Feature can take.
+
+        name (str, optional): Name of the feature.
+    """
+
+    def __init__(self, value_set, name: str = None):
+        super().__init__(name)
         assert len(value_set) > 1
         self._value_list = value_set
-        self._min_value = value_set[0]
+        self._min_index = 0
         self._max_index = len(value_set) - 1
+
+    def make_canonical(self, value):
+        if value not in self._value_list:
+            raise ValueError(f'Value {value} is not a valid value, expected one of {", ".join([str(x) for x in self._value_list])}')
+        return value
+
+    def _default_values(self):
+        return self._min_index
 
     def _normalized_value(self, x):
         """ returns a real number [-1,1] """
@@ -508,3 +563,7 @@ class Categorical(Integer):
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""
         return self._value_list[int(self._max_index * (x + 1) / 2)]
+
+    @property
+    def _dimension(self):
+        return 1
