@@ -1,5 +1,5 @@
 import pandas as pd
-from stgem.features import FeatureVector, Signal
+from stgem.features import FeatureVector, Signal, PiecewiseConstantSignal
 from stgem.monitor.stl import STLRobustness
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.systems.matlab import Matlab
@@ -63,34 +63,30 @@ def get_sut(mode=None):
         model_file='models/at/Autotrans_shift',
         simulation_time=30,
         inputs=FeatureVector(
-            name='inputs',
+            name="inputs",
             features=[
-                Signal(
-                    name='THROTTLE',
-                    min_value=0, max_value=100,
-                    # Sim time / time slices
-                    N_control_points=int(30 / 5),
-                    sampling_period=0.01,
-                    synthesization_method='piecewise constant',
-                    duration=30
+                PiecewiseConstantSignal(
+                    name="THROTTLE",
+                    min_value=0,
+                    max_value=100,
+                    piece_durations=[5]*6, # six 5 time unit pieces for a total duration of 30
+                    sampling_period=0.01
                     ),
-                Signal(
-                    name='BRAKE',
-                    min_value=0, max_value=325,
-                    # Sim time / time slices
-                    N_control_points=int(30 / 5),
-                    sampling_period=0.01,
-                    synthesization_method='piecewise constant',
-                    duration=30
+                PiecewiseConstantSignal(
+                    name="BRAKE",
+                    min_value=0,
+                    max_value=325,
+                    piece_durations=[5]*6, # six 5 time unit pieces for a total duration of 30
+                    sampling_period=0.01
                     )
             ]
         ),
         outputs=FeatureVector(
-            name='outputs',
+            name="outputs",
             features=[
-                Signal(name='SPEED', min_value=0, max_value=125),
-                Signal(name='RPM', min_value=0, max_value=4800),
-                Signal(name='GEAR', min_value=0, max_value=4)
+                Signal(name="SPEED", min_value=0, max_value=125),
+                Signal(name="RPM", min_value=0, max_value=4800),
+                Signal(name="GEAR", min_value=0, max_value=4)
             ]
         )
     )
@@ -199,3 +195,4 @@ def test_at():
     )
     pd.set_option('display.max_rows', None)
     print(all)
+
