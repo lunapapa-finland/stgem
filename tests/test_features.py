@@ -195,5 +195,30 @@ def test_iteration():
     for feature in fv:
         assert isinstance(feature, Real)
 
+def test_integer():
+    fv = FeatureVector(features=[
+        Integer('v1', 10),
+        Integer('v2', 10),
+        Integer('v3', 10),
+        Integer('v4', 10),
+    ])
+    fv._set([5, 0, -1, 11])
+
+    assert fv.v1 == 5
+    assert fv.v2 == 0
+    assert fv.v3 == 0
+    assert fv.v4 == 10
+
+    assert np.array_equal(fv._as_normalized_array(), np.array([0, -1, -1, 1]))
+
+    fv._set([0.5, 1.25, 0, 25])
+    assert fv.v1 == 0
+    assert fv.v2 == 1
+    assert fv.v3 == 0
+    assert fv.v4 == 10
+
+def test_categorical():
+    pass
+
 if __name__ == "__main__":
     unittest.main()
