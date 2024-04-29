@@ -20,8 +20,6 @@ class Matlab(SystemUnderTest):
             model_file (str): The path to the model file to be tested.
             Can be a simulink model or a matlab script that runs the model.
 
-            simulation_time (int): Duration of the simulation
-
             inputs (FeatureVector): A FeatureVector describing the inputs to the model.
             Must match the inputs defined in the simulink model or the matlab function in
             the script.
@@ -59,15 +57,13 @@ class Matlab(SystemUnderTest):
     with nargout=0 and we assume that it needs to be run only once.
     """
 
-    def __init__(self, model_file: str, simulation_time: int,
+    def __init__(self, model_file: str,
                  inputs: FeatureVector, outputs: FeatureVector,
                  init_model_file: str = None):
         super().__init__()
 
         if type(model_file) != str:
             raise Exception('Model file must be a string')
-        if type(simulation_time) != int:
-            raise Exception('Simulation time must be a number')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise Exception('Inputs and outputs must be of type FeatureVector')
 

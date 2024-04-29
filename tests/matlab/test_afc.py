@@ -1,6 +1,6 @@
 import pandas as pd
 
-from stgem.features import FeatureVector, Signal
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.monitor.stl import STLRobustness
 from stgem.systems.matlab import Matlab
@@ -49,42 +49,24 @@ def get_sut_AFC(mode="normal"):
     else:
         raise ValueError("Unknown mode '{}'.".format(mode))
 
-    # Notice that the output MODE is never used in the requirements.
-    sut_parameters = {"model_file": "models/afc/run_powertrain",
-                      "init_model_file": "models/afc/init_powertrain",
-                      "input_type": "piecewise constant signal",
-                      "output_type": "signal",
-                      "inputs": ["THROTTLE", "ENGINE"],
-                      "outputs": ["MU", "MODE"],
-                      "input_range": [throttle_range, [900, 1100]],
-                      "output_range": [[-1, 1], [0, 1]],
-                      "simulation_time": 50,
-                      "time_slices": [5, 50],
-                      "sampling_step": 0.01,
-                      "idim": 2,
-                      "odim": 2
-                      }
-
-    sim_time = 50
-    time_slices = [5, 50]
     sut = Matlab(
         'models/afc/run_powertrain',
         init_model_file='models/afc/init_powertrain',
-        simulation_time=sim_time,
-        synthesization_method='piecewise constant',
         inputs=FeatureVector(
             'inputs',
             features=[
-                Signal(
-                    'THROTTLE',
-                    min_value=throttle_range[0], max_value=throttle_range[1],
-                    N_control_points=int(sim_time/time_slices[0]),
+                PiecewiseConstantSignal(
+                    name='THROTTLE',
+                    min_value=throttle_range[0],
+                    max_value=throttle_range[1],
+                    piece_durations=[5]*10,
                     sampling_period=0.01
                 ),
-                Signal(
-                    'ENGINE',
-                    min_value=900, max_value=1100,
-                    N_control_points=int(sim_time/time_slices[1]),
+                PiecewiseConstantSignal(
+                    name='ENGINE',
+                    min_value=900,
+                    max_value=1100,
+                    piece_durations=[50],
                     sampling_period=0.01
                 )
             ]

@@ -1,4 +1,4 @@
-from stgem.features import FeatureVector, Signal
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.generator.ogan.generator import OGAN
 from stgem.generator.ogan.model import OGAN_Model
 from stgem.systems.matlab import Matlab
@@ -119,51 +119,32 @@ wogan_model_parameters = {
 def get_sut(mode=None):
     # This range is determined by the minimum and maximum over a 1000
     # random executions.
-    ref_input_range = [[-250, 0], [-240, 10], [-230, 20], [-220, 30], [-210, 40]]
-
-    # Notice that the output_range is changed in some specifications.
-    sut_parameters = {"type": "simulink",
-                      "model_file": "models/cc/cars",
-                      "input_type": "piecewise constant signal",
-                      "output_type": "signal",
-                      "inputs": ["THROTTLE", "BRAKE"],
-                      "outputs": ["Y1", "Y2", "Y3", "Y4", "Y5"],
-                      "input_range": [[0, 1], [0, 1]],
-                      "output_range": ref_input_range,
-                      "simulation_time": 100,
-                      "time_slices": [5, 5],
-                      "sampling_step": 0.01,
-                     }
-
-    sim_time = 100
-    time_slices = [5, 5]
+    ref_output_range = [[-250, 0], [-240, 10], [-230, 20], [-220, 30], [-210, 40]]
 
     output_names = ["Y1", "Y2", "Y3", "Y4", "Y5"]
     output_features = []
     for idx in range(len(output_names)):
         name = output_names[idx]
-        ranges = ref_input_range[idx]
+        ranges = ref_output_range[idx]
         output_features.append(
             Signal(name, min_value=ranges[0], max_value=ranges[1])
         )
 
     sut = Matlab(
         'models/cc/cars',
-        sim_time,
-        synthetization_method='piecewise constant',
         inputs=FeatureVector(
             'inputs',
             features=[
-                Signal(
-                    'THROTTLE',
+                PiecewiseConstantSignal(
+                    name='THROTTLE',
                     min_value=0, max_value=1,
-                    N_control_points=int(sim_time / time_slices[0]),
+                    piece_durations=[5]*20,
                     sampling_period=0.01
                 ),
-                Signal(
-                    'BRAKE',
+                PiecewiseConstantSignal(
+                    name='BRAKE',
                     min_value=0, max_value=1,
-                    N_control_points=int(sim_time / time_slices[1]),
+                    piece_durations=[5]*20,
                     sampling_period=0.01
                 )
             ]

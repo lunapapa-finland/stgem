@@ -61,7 +61,6 @@ def get_sut(mode=None):
     # sut = Matlab(sut_parameters)
     sut = Matlab(
         model_file='models/at/Autotrans_shift',
-        simulation_time=30,
         inputs=FeatureVector(
             name="inputs",
             features=[

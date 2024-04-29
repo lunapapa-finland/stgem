@@ -55,22 +55,9 @@ def get_sut(mode: str):
         pitch_range = [-pi, pi]
         yaw_range = [-pi, pi]
 
-    sut_parameters = {"model_file": "models/f16/run_f16",
-                      "init_model_file": "models/f16/init_f16",
-                      "input_type": "vector",
-                      "output_type": "signal",
-                      "inputs": ["ROLL", "PITCH", "YAW"],
-                      "outputs": ["ALTITUDE"],
-                      "input_range": [roll_range, pitch_range, yaw_range],
-                      "output_range": [[0, 4040]], # Starting altitude defined in init_f16.m.
-                      "initial_altitude": 4040, # Used by the Python SUTs.
-                      "simulation_time": 15
-                     }
-
     sut = Matlab(
         model_file='models/f16/run_f16',
         init_model_file='models/f16/init_f16',
-        simulation_time=15,
         inputs=FeatureVector(
             'inputs',
             features=[
