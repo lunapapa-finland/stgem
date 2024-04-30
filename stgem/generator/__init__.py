@@ -37,6 +37,9 @@ class ZeroLevelGenerator:
             search_space = SearchSpace(input_dimension=input_dimension)
             self.setup(search_space)
 
+    def __str__(self):
+        return self.__class__.__name__ + " ZeroLevelGenerator"
+
     def setup(self, search_space: SearchSpace):
         """Set up an algorithm before usage.
 
