@@ -7,6 +7,10 @@ from stgem.features import Feature, FeatureVector, RealVector
 
 
 class SystemUnderTest:
+    """
+        Abstract class to be implemented as an interface between the system being tested
+        and the testing framework.
+    """
 
     def new_ifv(self) -> FeatureVector:
         raise NotImplementedError

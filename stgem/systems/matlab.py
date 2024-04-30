@@ -14,7 +14,8 @@ except ImportError:
 
 
 class Matlab(SystemUnderTest):
-    """Generic class for using Matlab m files or Simulink models.
+    """
+        Generic class for using Matlab m files or Simulink models.
 
         Args:
             model_file (str): The path to the model file to be tested.
@@ -33,28 +34,30 @@ class Matlab(SystemUnderTest):
 
         Raises:
             Exception: If any of the inputs fail their type checks or if the files at the
-            given paths are missing"""
+            given paths are missing
 
-    """
-    Currently we assume the following. The model_file parameter is either a
-    Matlab function with the same name (function statement on the first line) or
-    the name of a Simulink model.
+        Currently we assume the following. The model_file parameter is either a
+        Matlab function with the same name (function statement on the first line) or
+        the name of a Simulink model.
 
-    In the case of a function:
-        It takes as its input a sequence of floats or signals. This is specified by
-        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
-        output of the Matlab function is specified by setting the parameter
-        'output_type' to have value 'vector' or 'signal'.
+        In the case of a function:
+            It takes as its input a sequence of floats or signals. This is specified by
+            setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
+            output of the Matlab function is specified by setting the parameter
+            'output_type' to have value 'vector' or 'signal'.
 
-        Currently we assume that if the Matlab function expects signals as inputs,
-        then the Matlab function's argument is U, a data matrix such that its first
-        column corresponds to the timestamps, second column to the first signal
-        etc.
+            Currently we assume that if the Matlab function expects signals as inputs,
+            then the Matlab function's argument is U, a data matrix such that its first
+            column corresponds to the timestamps, second column to the first signal
+            etc.
+        In the case of a Simulink model:
+            Currently, we expect a simulink model to always take a signal input and
+            output a signal.
 
-    If an initializer Matlab program needs to be run before calling the actual
-    function, this is accomplished by giving the program file (without the
-    extension .m) as the parameter 'init_model_file'. This program is called
-    with nargout=0 and we assume that it needs to be run only once.
+        If an initializer Matlab program needs to be run before calling the actual
+        function, this is accomplished by giving the program file (without the
+        extension .m) as the parameter 'init_model_file'. This program is called
+        with nargout=0 and we assume that it needs to be run only once.
     """
 
     def __init__(self, model_file: str,
@@ -65,7 +68,7 @@ class Matlab(SystemUnderTest):
         if type(model_file) != str:
             raise Exception('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
-            raise Exception('Inputs and outputs must be of type FeatureVector')
+            raise TypeError('Inputs and outputs must be of type FeatureVector')
 
         self.inputs = inputs
         self.outputs = outputs
