@@ -70,6 +70,14 @@ class Matlab(SystemUnderTest):
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
 
+        # Expect all features in a given vector to be the same type, as mixing them would
+        # currently be undefined behaviour.
+        # Use the first feature as the reference type
+        inputRef = type(inputs.feature(inputs._names[0]))
+        outputRef = type(outputs.feature(outputs._names[0]))
+        if not all(inputRef == type(i) for i in inputs) and not all(outputRef == type(o) for o in outputs):
+            raise Exception('All inputs/outputs in a given vector must be the same.')
+
         self.inputs = inputs
         self.outputs = outputs
 
