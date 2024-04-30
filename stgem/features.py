@@ -297,42 +297,27 @@ class RealVector(Feature):
         return [self._min_value, self._max_value]
 
 
-class Signal(RealVector):
+class Signal(Feature):
 
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf,
-                 N_control_points=0, sampling_period=1, synthesization_method: str = None,
-                 duration:int = None):
-
-        """
-        Represents a signal input/output.
+    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf):
+        """Represents a signal that is simply a real-valued function of time.
 
         Args:
             name (str, optional): Name of the signal. Defaults to empty.
-
             min_value (Union[int,float], optional): Minimum value of signal. Defaults to -math.inf.
+            max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf."""
 
-            max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf.
+        super().__init__(name)
+        self._min_value = min_value
+        self._max_value = max_value
+        # TODO: self._samples, self._values, remove these etc.
 
-            N_control_points (int, optional): Denotes the amount of samples in the signal.
-            In the case of a piecewise constant signal, these samples are used to synthesize
-            the longer signal. Defaults to 0.
+    def _default_values(self):
+        # TODO: Think of this.
+        return []
 
-            sampling_period (float, optional): How frequently the signal is sampled.
-            Defaults to 1.
-
-            synthesization_method (str, optional): Should be used in conjunction with
-            control points. Defines which method is used to synthesize the longer signal,
-            currently only "piecewise constant" is supported. Defaults to None.
-
-            duration (int, optional): The total amount time the signal goes on for.
-            Used for signals that need to be synthesized.
-        """
-        RealVector.__init__(self, N_control_points, min_value, max_value, name)
-        self._sampling_period = sampling_period
-
-        self._synth_method = synthesization_method
-        if synthesization_method is not None:
-            self._synth_samples = int(duration / sampling_period)
+    def _ranges(self):
+        return [self._min_value, self._max_value]
 
     def samples(self, values):
         return self._samples(values)
@@ -376,10 +361,11 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period, min_value=None, max_value=None, name=""):
+    def __init__(self, piece_durations, sampling_period, min_value=None, max_value=None, name="", round_duration=True):
         super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name)
         self._piece_durations = piece_durations
         self._sampling_period = sampling_period
+        self._round_duration = round_duration
 
     def synthesize_raw_signal(self, control_points):
         """Synthesize a raw signal (timestamps and values) from the control points."""
@@ -388,6 +374,10 @@ class PiecewiseConstantSignal(SignalRepresentation):
             raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
 
         total_duration = sum(self._piece_durations)
+        # We round to the nearest integer to avoid problems when the piece
+        # lengths do not exactly sum to an integer.
+        if self._round_duration:
+            total_duration = round(total_duration, 0)
         N_samples = int(total_duration / self._sampling_period) + 1
 
         # Timestamps.
