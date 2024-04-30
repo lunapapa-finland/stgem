@@ -18,9 +18,7 @@ from stgem.testheuristic import OfflineTestGeneration
 def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
-            case None:
-                generator = None
-            case "None":
+            case None | "None":
                 generator = None
             case "Random":
                 generator = RandomGenerator()
@@ -33,25 +31,31 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     return generator
 
 
-def falsify(sut, formula: Union[str, STLRobustness],
-            n: int = 0, budget: Budget = None,
+def falsify(sut,
+            formula: Union[str, STLRobustness],
+            n: int = 0,
+            budget: Budget = None,
             exploit_generator: Union[str, ZeroLevelGenerator] = "OGAN",
             robustness_threshold: float = 0.0):
     """Attempts to falsify formula for the system under test sut."""
 
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
+    # TODO: The parameter budget is ignored.
     if n > 0:
         budget = Executions(n)
 
     budget = budget & Goal(1)  # Stop at first goal
 
-    return generate_critical_tests(sut, formula, budget=budget, generator=exploit_generator,
-                                   robustness_threshold=robustness_threshold)
+    return generate_critical_tests(sut, formula, budget=budget, generator=exploit_generator, robustness_threshold=robustness_threshold)
 
 
-def generate_critical_tests(sut, formula: Union[str, STLRobustness], n: int = 0, budget: Budget = None,
-                            generator: Union[str, ZeroLevelGenerator] = "WOGAN", robustness_threshold: float = 0):
+def generate_critical_tests(sut,
+                            formula: Union[str, STLRobustness],
+                            n: int = 0,
+                            budget: Budget = None,
+                            generator: Union[str, ZeroLevelGenerator] = "WOGAN",
+                            robustness_threshold: float = 0):
     assert (n > 0) ^ (budget is not None), "Specify either number of tests to generate n or a budget object"
 
     if n > 0:
