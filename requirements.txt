@@ -1,6 +1,6 @@
 antlr4-python3-runtime==4.13
 dill~=0.3.4
-tensorflow~=2.8.0
+tensorflow~=2.16.1
 torch~=1.12.1
 numpy~=1.22.1
 matplotlib~=3.8.3
