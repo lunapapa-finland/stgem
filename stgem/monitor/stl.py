@@ -43,11 +43,16 @@ class STLRobustness(Monitor):
 
         if isinstance(formula, STL.STL):
             self.formula = formula
+            self.formula_str = "<STL Tree>"
         else:
             self.formula = parse(formula)
+            self.formula_str = formula
         self.sampling_period = sampling_period
 
         self._setup_formula()
+
+    def __str__(self):
+        return self.formula_str
 
     def _setup_formula(self):
         self.horizon = self.formula.horizon
