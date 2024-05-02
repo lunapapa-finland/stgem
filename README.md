@@ -20,7 +20,7 @@ STGEM is under development, and we are adding new algorithms and features. So fa
 
 - J. Winsten, V. Soloviev, J. Peltomäki, I. Porres. Adaptive test generation for unmanned aerial vehicles using WOGAN-UAV. [Available here](https://doi.org/10.1145/3643659.3648603). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/wogan-uav).
 
-- J. Peltomäki, J. Winsten, M. Methais, I. Porres. Testing cyber-physical systems with explicit output coverage. [Preprint available here](https://gitlab.abo.fi/stc/stgem/-/blob/main/www/articles/EOC-ITEQS2024-preprint.pdf).
+- J. Peltomäki, J. Winsten, M. Methais, I. Porres. Testing cyber-physical systems with explicit output coverage. [Preprint available here](www/articles/EOC-ITEQS2024-preprint.pdf).
 
 Read the [CONTRIBUTING.md](CONTRIBUTING.md) file to learn how to set up stgem.
 
