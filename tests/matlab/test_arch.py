@@ -54,3 +54,14 @@ def test_arch():
         pd.set_option("display.max_rows", None)
         print(all)
 
+# Just to test the matlab class, not that it runs all benchmarks
+def test_matlab():
+    formulas, strict_horizon, mode = get_requirement('CC', 'CC1')
+    sut = get_sut('CC')
+    ce, all, tester = falsify(
+        sut=sut,
+        formula=STLRobustness(formula=formulas[0], default_strict_horizon_check=strict_horizon, default_scale=True),
+        n=10,
+        exploit_generator='Random'
+    )
+    print(all)

@@ -31,7 +31,7 @@ def test_falsifyUsingWOGAN():
     falsify(f1, "result>0", 100, exploit_generator="WOGAN")
 
 def test_s5():
-    def f1(x: Signal(N_control_points=6, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
             -> Signal(name="y", min_value=0, max_value=20):
         return np.array(x) * 2
 
@@ -39,7 +39,7 @@ def test_s5():
 
 
 def test_s6():
-    def f1(x: Signal(N_control_points=6, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
             -> FeatureVector(features=[
                 Signal(name="y", min_value=0, max_value=20),
                 Signal(name="z", min_value=0, max_value=30)
@@ -50,7 +50,7 @@ def test_s6():
 
 
 def test_s7():
-    def f1(x: Signal(N_control_points=6, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
             -> Signal(name="y", min_value=0, max_value=20):
         r = []
         for e in x:
@@ -61,7 +61,7 @@ def test_s7():
 
 
 def test_s8():
-    def f1(x: Signal(N_control_points=6, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
             -> FeatureVector(features=[
                 Signal(name="y", min_value=0, max_value=20),
                 Signal(name="z", min_value=0, max_value=30)

@@ -299,18 +299,24 @@ class RealVector(Feature):
 
 class Signal(Feature):
 
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf):
+    def __init__(self, name="", sampling_period=1, min_value=-math.inf, max_value=+math.inf):
         """Represents a signal that is simply a real-valued function of time.
 
         Args:
             name (str, optional): Name of the signal. Defaults to empty.
+            sampling_period (Union[int,float], optional): How frequently to sample the signal. Defaults to 1.
             min_value (Union[int,float], optional): Minimum value of signal. Defaults to -math.inf.
             max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf."""
 
         super().__init__(name)
         self._min_value = min_value
         self._max_value = max_value
+        self._sampling_period = sampling_period
         # TODO: self._samples, self._values, remove these etc.
+
+    @property
+    def _dimension(self):
+        return 2
 
     def _default_values(self):
         # TODO: Think of this.
@@ -338,6 +344,16 @@ class Signal(Feature):
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
         return r
 
+    def _from_normalized_value(self, nv):
+        if np.isscalar(nv):
+            nv = [nv]
+        r = []
+        # TODO change this code to np
+        for i in range(self._dimension):
+            v = (self._max_value - self._min_value) * (nv[i] + 1) / 2 + self._min_value
+            r.append(v)
+        return r
+
     def make_canonical(self, values):
         if np.isscalar(values[0]):
             # A single list of numbers. We interpret it as the samples and
@@ -359,7 +375,7 @@ class SignalRepresentation(RealVector):
             max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
     """
-    def __init__(self, N_control_points, min_value=None, max_value=None, name=""):
+    def __init__(self, N_control_points=0, min_value=None, max_value=None, name=""):
         super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name)
         self._N_control_points = N_control_points
 
@@ -379,7 +395,7 @@ class PiecewiseConstantSignal(SignalRepresentation):
     """
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period, min_value=None, max_value=None, name="", round_duration=True):
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", round_duration=True):
         super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name)
         self._piece_durations = piece_durations
         self._sampling_period = sampling_period

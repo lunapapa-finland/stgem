@@ -3,7 +3,7 @@ from typing import Union
 
 import numpy as np
 
-from stgem.features import Feature, FeatureVector, RealVector
+from stgem.features import Feature, FeatureVector, RealVector, Signal
 
 
 class SystemUnderTest:
@@ -95,7 +95,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
         if np.isscalar(output):
             output = [output]
         else:
-            if isinstance(self.output_features[0], RealVector) and np.isscalar(output[0]):
+            if (isinstance(self.output_features[0], RealVector) or isinstance(self.output_features[0], Signal)) and np.isscalar(output[0]):
                 output = [output]
 
         output_fv = FeatureVector(values=output, features=self.output_features)
