@@ -1,5 +1,7 @@
 # STGEM: System Testing Using Generative Models
 
+STGEM API Version 2
+
 STGEM is a tool for black-box testing of cyber-physical systems. It supports falsification of requirements described in  Signal Temporal Logical (STL) by robustness optimization. This is achieved by training a generative machine learning model online to produce system inputs that yield a low robustness. 
 
 STGEM is under development, and we are adding new algorithms and features. So far, the tool implements the algorithms presented in these articles:
