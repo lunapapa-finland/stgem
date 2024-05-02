@@ -3,10 +3,14 @@ from typing import Union
 
 import numpy as np
 
-from stgem.features import Feature, FeatureVector, RealVector
+from stgem.features import Feature, FeatureVector, RealVector, Signal
 
 
 class SystemUnderTest:
+    """
+        Abstract class to be implemented as an interface between the system being tested
+        and the testing framework.
+    """
 
     def new_ifv(self) -> FeatureVector:
         raise NotImplementedError
@@ -14,13 +18,13 @@ class SystemUnderTest:
     def new_ofv(self) -> FeatureVector:
         raise NotImplementedError
 
-    def from_ipv_to_testinput(self, input_fv: FeatureVector):
+    def from_ifv_to_testinput(self, input_fv: FeatureVector):
         raise NotImplementedError
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         raise NotImplementedError
 
-    def execute_test_fv(self, input_fv) -> FeatureVector:
+    def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
         test_input = self.from_ifv_to_testinput(input_fv)
         test_output = self.execute_test(test_input)
         output_fv = self.from_testouput_to_ofv(test_output)
@@ -73,7 +77,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
         assert len(self.output_features) >= 1, "Missing annotation for the return value"
 
     def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
-        test = self.from_ipv_to_testinput(input_fv)
+        test = self.from_ifv_to_testinput(input_fv)
         output = self.function(*test)
         output_fv = self.from_testouput_to_ofv(output)
         return output_fv
@@ -84,14 +88,14 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
     def new_ofv(self) -> FeatureVector:
         return FeatureVector(features=self.output_features)
 
-    def from_ipv_to_testinput(self, input_fv: FeatureVector):
+    def from_ifv_to_testinput(self, input_fv: FeatureVector):
         return input_fv._values
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         if np.isscalar(output):
             output = [output]
         else:
-            if isinstance(self.output_features[0], RealVector) and np.isscalar(output[0]):
+            if (isinstance(self.output_features[0], RealVector) or isinstance(self.output_features[0], Signal)) and np.isscalar(output[0]):
                 output = [output]
 
         output_fv = FeatureVector(values=output, features=self.output_features)

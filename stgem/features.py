@@ -6,6 +6,9 @@ import numpy as np
 
 class Feature:
 
+    def __init__(self, name=""):
+        self._name = name
+
     def _default_values(self):
         raise NotImplemented
 
@@ -21,11 +24,15 @@ class Feature:
 
         return values
 
+    @property
+    def name(self):
+        return self._name
+
 
 class FeatureVector(Feature):
 
     def __init__(self, name="", values=None, from_normalized_values=None, features=None):
-        self._name = name
+        super().__init__(name)
         self._features = features
 
         if features is not None:
@@ -153,6 +160,12 @@ class FeatureVector(Feature):
         else:
             raise KeyError(key)
 
+    def __len__(self):
+        return len(self._features)
+
+    def __iter__(self):
+        return iter(self._features)
+
     @property
     def _dimension(self):
         return sum([c._dimension for c in self._features])
@@ -199,7 +212,7 @@ class FeatureVector(Feature):
         else:
             return True
 
-    def feature(self, name):
+    def feature(self, name: str) -> Feature:
         return self._feature_by_name(name)
 
     def _feature_by_name(self, name):
@@ -248,7 +261,8 @@ class FeatureVector(Feature):
 class RealVector(Feature):
 
     def __init__(self, dimension, min_value, max_value, name=""):
-        self._name = name
+        assert type(dimension) == int, 'Dimension must be an integer'
+        super().__init__(name)
         self.__dimension = dimension
         self._min_value = min_value
         self._max_value = max_value
@@ -264,6 +278,8 @@ class RealVector(Feature):
         return self.__dimension
 
     def _from_normalized_value(self, nv):
+        if np.isscalar(nv):
+            nv = [nv]
         r = []
         # TODO change this code to np
         for i in range(self._dimension):
@@ -281,11 +297,43 @@ class RealVector(Feature):
         return [self._min_value, self._max_value]
 
 
-class Signal(RealVector):
+class Signal(Feature):
 
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, N_control_points=0, sampling_period=1):
-        RealVector.__init__(self, N_control_points, min_value, max_value, name)
+    def __init__(self, name="", sampling_period=1, min_value=-math.inf, max_value=+math.inf):
+        """Represents a signal that is simply a real-valued function of time.
+
+        Args:
+            name (str, optional): Name of the signal. Defaults to empty.
+            sampling_period (Union[int,float], optional): How frequently to sample the signal. Defaults to 1.
+            min_value (Union[int,float], optional): Minimum value of signal. Defaults to -math.inf.
+            max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf."""
+
+        super().__init__(name)
+        self._min_value = min_value
+        self._max_value = max_value
         self._sampling_period = sampling_period
+        # TODO: self._samples, self._values, remove these etc.
+
+    @property
+    def _dimension(self):
+        return 2
+
+    def _default_values(self):
+        # TODO: Think of this.
+        return []
+
+    def _ranges(self):
+        return [self._min_value, self._max_value]
+
+    def samples(self, values):
+        return self._samples(values)
+
+    def _samples(self, values):
+        if len(values) == 2 and not np.isscalar(values[0]):
+            # values are two lists: sampes and timestamps
+            return values[1]
+        else:
+            return values
 
     def _normalized_value(self, values):
         r = []
@@ -294,6 +342,16 @@ class Signal(RealVector):
             values = values[1]
         for v in values:
             r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
+        return r
+
+    def _from_normalized_value(self, nv):
+        if np.isscalar(nv):
+            nv = [nv]
+        r = []
+        # TODO change this code to np
+        for i in range(self._dimension):
+            v = (self._max_value - self._min_value) * (nv[i] + 1) / 2 + self._min_value
+            r.append(v)
         return r
 
     def make_canonical(self, values):
@@ -306,21 +364,93 @@ class Signal(RealVector):
             # We truncate the samples to timestamp length.
             return [values[0], values[1][:len(values[0])]]
 
-    def synthesize(self, control_points, synthesization_method="piecewise constant"):
-        """Synthesize actual samples from the signal given control points using
-        the specified synthesization method."""
+class SignalRepresentation(RealVector):
+    """
+        Abstract class.
+        Represents a partial signal that has to be synthesized to be useful.
 
-        if synthesization_method == "piecewise constant":
-            pass
-        else:
-            raise ValueError("Unsupported synthesization method '{}'.".format(synthesization_method))
+        Args:
+            N_control_points (int): Number of partial datapoints
+            min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
+            max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
+            name (str, optional): Name of the signal. Defaults to "".
+    """
+    def __init__(self, N_control_points=0, min_value=None, max_value=None, name=""):
+        super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name)
+        self._N_control_points = N_control_points
+
+    def synthesize_raw_signal(self, control_points):
+        raise NotImplementedError()
+
+class PiecewiseConstantSignal(SignalRepresentation):
+    """
+        Represents a partial signal that is constant for x duration, also known as a step function.
+
+        Args:
+            piece_durations (list[int]): A list of how long each piece of the signal is.
+            sampling_period (float): Duration between samples.
+            min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
+            max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
+            name (str, optional): Name of the signal. Defaults to "".
+    """
+    # We assume that the signal begins from time 0.
+
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", round_duration=True):
+        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name)
+        self._piece_durations = piece_durations
+        self._sampling_period = sampling_period
+        self._round_duration = round_duration
+
+    def synthesize_raw_signal(self, control_points):
+        """Synthesize a raw signal (timestamps and values) from the control points."""
+
+        if len(control_points) != self._N_control_points:
+            raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
+
+        total_duration = sum(self._piece_durations)
+        # We round to the nearest integer to avoid problems when the piece
+        # lengths do not exactly sum to an integer.
+        if self._round_duration:
+            total_duration = round(total_duration, 0)
+        N_samples = int(total_duration / self._sampling_period) + 1
+
+        # Timestamps.
+        timestamps = self._sampling_period * np.arange(N_samples)
+
+        # Values.
+        # TODO: There can be some floating point accuracy problems here.
+        values = np.zeros(N_samples)
+        i = 0
+        offset = 0
+        for t in range(N_samples):
+            if self._sampling_period*t - offset >= self._piece_durations[i]:
+                offset += self._piece_durations[i]
+                i += 1
+            if t < N_samples - 1:
+                values[t] = control_points[i]
+            else:
+                values[t] = control_points[-1]
+
+        return [timestamps, values]
 
 
 class Real(Feature):
-    """A variable (float) over a continuous range [min_value, max_value]."""
+    """
+    A variable (float) over a continuous range [min_value, max_value].
+
+    Args:
+        name (str): Name of the real.
+
+        min_value (float): Minimum value this real can be. Defaults to -math.inf
+
+        max_value (float): Maximum value this real can be. Defaults to math.inf
+
+        clip (bool): Whether the set value should be clamped into the range,
+        or raise a ValueError. Defaults to True
+    """
 
     def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, clip=True):
-        self._name = name
+        super().__init__(name)
         assert min_value <= max_value
         self._min_value = min_value
         self._max_value = max_value
@@ -363,10 +493,20 @@ class Real(Feature):
 
 
 class Integer(Real):
-    """A nonnegative integer in [0, max_value]."""
+    """
+    A nonnegative integer in [0, max_value].
+
+    Args:
+        name (str): Name of the integer.
+
+        max_value (int): Maximum value this integer can be. Defaults to math.inf
+
+        clip (bool): Whether the set value should be clamped into the range,
+        or raise a ValueError. Defaults to True
+    """
 
     def __init__(self, name="", max_value=+math.inf, clip=True):
-        self._name = name
+        super().__init__(name)
         assert max_value >= 0
         self._min_value = 0
         self._max_value = max_value
@@ -401,19 +541,37 @@ class Integer(Real):
         if value < self._min_value:
             raise ValueError(
                 "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+        if value > self._max_value:
+            raise ValueError(
+                "Cannot set a value '{}' that is bigger than the maximum value '{}'.".format(value, self._max_value))
 
         return value
 
 
-class Categorical(Integer):
-    # TODO test his
-    """An element in a finite set"""
+class Categorical(Feature):
+    """
+    An element in a finite set, basically an enum.
 
-    def __init__(self, value_set):
+    Args:
+        value_set (list): List of possible values this Feature can take.
+
+        name (str, optional): Name of the feature.
+    """
+
+    def __init__(self, value_set, name: str = None):
+        super().__init__(name)
         assert len(value_set) > 1
         self._value_list = value_set
-        self._min_value = value_set[0]
+        self._min_index = 0
         self._max_index = len(value_set) - 1
+
+    def make_canonical(self, value):
+        if value not in self._value_list:
+            raise ValueError(f'Value {value} is not a valid value, expected one of {", ".join([str(x) for x in self._value_list])}')
+        return value
+
+    def _default_values(self):
+        return self._min_index
 
     def _normalized_value(self, x):
         """ returns a real number [-1,1] """
@@ -423,3 +581,7 @@ class Categorical(Integer):
     def _from_normalized_value(self, x):
         """" returns the member of _value_list based on a normalized index [-1,1]"""
         return self._value_list[int(self._max_index * (x + 1) / 2)]
+
+    @property
+    def _dimension(self):
+        return 1
