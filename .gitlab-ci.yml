@@ -36,7 +36,7 @@ pytest:
   script:
   - export PYTHONPATH=`pwd`
   - cd tests
-  - pytest --junitxml=pytest-report.xml -n 4
+  - pytest --junitxml=pytest-report.xml -n auto
   artifacts:
     when: always
     reports:
