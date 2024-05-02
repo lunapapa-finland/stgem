@@ -11,4 +11,3 @@ scipy
 alive_progress
 pytest
 seaborn
-matlabengine
