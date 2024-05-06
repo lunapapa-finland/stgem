@@ -12,17 +12,15 @@
 #
 import os
 import sys
-import numpy
+
 sys.path.insert(0, os.path.abspath('../..'))
 print(sys.path)
-
 
 # -- Project information -----------------------------------------------------
 
 project = 'STGEM'
-copyright = '2024, ÅAU'
-author = 'ÅAU'
-
+copyright = '2024, Åbo Akademi University'
+author = 'STGEM Development Team'
 
 # -- General configuration ---------------------------------------------------
 
@@ -61,10 +59,12 @@ exclude_patterns = [
     'tests-matlab',
     'models',
     'build',
+    'prj',
     '.pytest*'
-    ]
+]
 
 import commonmark
+
 
 def docstring(app, what, name, obj, options, lines):
     md = "\n".join(lines)
@@ -73,6 +73,7 @@ def docstring(app, what, name, obj, options, lines):
 
     lines.clear()
     lines += _normalize_docstring_lines(rst.splitlines())
+
 
 def _normalize_docstring_lines(lines: list[str]) -> list[str]:
     is_param_field = False
@@ -89,8 +90,10 @@ def _normalize_docstring_lines(lines: list[str]) -> list[str]:
         new_lines.append(l)
     return new_lines
 
+
 def setup(app):
     app.connect("autodoc-process-docstring", docstring)
+
 
 # -- Options for HTML output -------------------------------------------------
 
