@@ -9,6 +9,9 @@ fi
 
 export PYTHONPATH=$PWD
 cd docs/source/files
-jupyter nbconvert test.ipynb --execute --to markdown
+for N in *.ipynb
+do
+  jupyter nbconvert $N --execute --to markdown
+done
 cd ../../..
 
