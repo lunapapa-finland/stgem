@@ -18,41 +18,42 @@ class Matlab(SystemUnderTest):
         Generic class for using Matlab m files or Simulink models.
 
         Args:
-            model_file (str): The path to the model file to be tested.
+            model_file (str): The path to the model file to be tested. \
             Can be a simulink model or a matlab script that runs the model.
 
-            inputs (FeatureVector): A FeatureVector describing the inputs to the model.
-            Must match the inputs defined in the simulink model or the matlab function in
+            inputs (FeatureVector): A FeatureVector describing the inputs to the model. \
+            Must match the inputs defined in the simulink model or the matlab function in \
             the script.
 
-            outputs (FeatureVector): A FeatureVector describing the outputs of the model.
-            Must match the inputs defined in the simulink model or the matlab function in
+            outputs (FeatureVector): A FeatureVector describing the outputs of the model. \
+            Must match the inputs defined in the simulink model or the matlab function in \
             the script.
 
-            init_model_file (str, optional): Optional script that initialises the model.
+            init_model_file (str, optional): Optional script that initialises the model. \
             Defaults to None.
 
         Raises:
-            Exception: If any of the inputs fail their type checks or if the files at the
+            Exception: If any of the inputs fail their type checks or if the files at the \
             given paths are missing
 
         Currently we assume the following. The model_file parameter is either a
         Matlab function with the same name (function statement on the first line) or
         the name of a Simulink model.
 
-        In the case of a function:
-            It takes as its input a sequence of floats or signals. This is specified by
-            setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
-            output of the Matlab function is specified by setting the parameter
-            'output_type' to have value 'vector' or 'signal'.
+        **In the case of a function:**
+        It takes as its input a sequence of floats or signals. This is specified by
+        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
+        output of the Matlab function is specified by setting the parameter
+        'output_type' to have value 'vector' or 'signal'.
 
-            Currently we assume that if the Matlab function expects signals as inputs,
-            then the Matlab function's argument is U, a data matrix such that its first
-            column corresponds to the timestamps, second column to the first signal
-            etc.
-        In the case of a Simulink model:
-            Currently, we expect a simulink model to always take a signal input and
-            output a signal.
+        Currently we assume that if the Matlab function expects signals as inputs,
+        then the Matlab function's argument is U, a data matrix such that its first
+        column corresponds to the timestamps, second column to the first signal
+        etc.
+
+        **In the case of a Simulink model:**
+        Currently, we expect a simulink model to always take a signal input and
+        output a signal.
 
         If an initializer Matlab program needs to be run before calling the actual
         function, this is accomplished by giving the program file (without the

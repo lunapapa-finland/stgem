@@ -18,3 +18,13 @@ slprj
 # Packaging/distribution artifacts
 stgem.egg-info
 dist
+
+# Documentation
+docs/build
+docs/source/*.rst
+!docs/source/conf.py
+!docs/source/index.rst
+!docs/source/classes.rst
+!docs/source/generator.rst
+!docs/source/monitor.rst
+!docs/source/systems.rst
