@@ -10,11 +10,6 @@ fi
 # Clean
 rm -r docs/build
 
-cd docs/source/files
-jupyter nbconvert test.ipynb --to notebook --execute
-jupyter nbconvert test.ipynb --to markdown
-cd ../../..
-
 # Create .rst files for whole project
 SPHINX_APIDOC_OPTIONS=members,show-inheritance # Automodule options
 export SPHINX_APIDOC_OPTIONS
