@@ -6,7 +6,11 @@ build-backend = "setuptools.build_meta"
 name = "stgem"
 version = "2.0.0"
 authors = [
-    { name = "Example Author", email = "author@example.com" },
+    { name = "Jarkko Peltomäki", email = "jarkko.peltomaki@abo.fi" },
+    { name = "Ivan Porres", email = "ivan.porres@abo.fi" },
+    { name = "Valentin Soloviev", email = "valentin.soloviev@abo.fi" },
+    { name = "Erik Wihman", email = "erik.wihman@abo.fi" },
+    { name = "Jesper Winsten", email = "jesper.winsten@abo.fi" },
 ]
 description = "System Testing Using Generative Models"
 keywords = [
