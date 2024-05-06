@@ -11,6 +11,7 @@ fi
 rm -r docs/build
 
 cd docs/source/files
+jupyter nbconvert test.ipynb --to notebook --execute
 jupyter nbconvert test.ipynb --to markdown
 cd ../../..
 
