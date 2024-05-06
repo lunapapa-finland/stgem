@@ -6,13 +6,12 @@ build-backend = "setuptools.build_meta"
 name = "stgem"
 version = "2.0.0"
 authors = [
-  { name="Example Author", email="author@example.com" },
+    { name = "Example Author", email = "author@example.com" },
 ]
 description = "System Testing Using Generative Models"
 keywords = [
     "testing",
-    "generative",
-    "generative models"
+    "generative AI"
 ]
 readme = "README.md"
 requires-python = ">=3.11"
@@ -40,9 +39,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://gitlab.abo.fi/aidoart/stgem2"
-Issues = "https://gitlab.abo.fi/aidoart/stgem2/issues"
-Documentation = "https://TODO"
+Homepage = "https://gitlab.abo.fi/stc/stgem2"
+Issues = "https://gitlab.abo.fi/stc/stgem2/issues"
+Documentation = "https://gitlab.abo.fi/stc/stgem2"
 
 [tool.setuptools.packages.find]
 include = ['stgem*']
