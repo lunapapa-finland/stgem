@@ -9,7 +9,7 @@ authors = [
     { name = "Jarkko Peltomäki", email = "jarkko.peltomaki@abo.fi" },
     { name = "Ivan Porres", email = "ivan.porres@abo.fi" },
     { name = "Valentin Soloviev", email = "valentin.soloviev@abo.fi" },
-    { name = "Erik Wihman", email = "erik.wihman@abo.fi" },
+    { name = "Erik Wihlman", email = "erik.wihlman@abo.fi" },
     { name = "Jesper Winsten", email = "jesper.winsten@abo.fi" },
 ]
 description = "System Testing Using Generative Models"
