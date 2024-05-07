@@ -8,3 +8,4 @@ Features
 .. automodule:: stgem.features
    :members:
    :show-inheritance:
+   :no-index:

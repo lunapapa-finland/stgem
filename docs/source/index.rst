@@ -1,7 +1,7 @@
 .. STGEM documentation master file, created by
-sphinx-quickstart on Mon May  6 08:40:43 2024.
-You can adapt this file completely to your liking, but it should at least
-contain the root `toctree` directive.
+   sphinx-quickstart on Mon May  6 08:40:43 2024.
+   You can adapt this file completely to your liking, but it should at least
+   contain the root `toctree` directive.
 
 Welcome to STGEM's documentation!
 =================================
@@ -13,9 +13,8 @@ Welcome to STGEM's documentation!
     ../../README
     ../../INSTALLATION
     ../../CONTRIBUTING
-    ../../LICENSE
     files/Concepts
-    files/test
+    files/Examples
 
 .. toctree::
     :caption: Structure
