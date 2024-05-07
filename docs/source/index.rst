@@ -19,6 +19,7 @@ Welcome to STGEM's documentation!
     :maxdepth: 2
 
     classes
+    stgem
 
 Indices and tables
 ==================

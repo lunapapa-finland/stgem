@@ -28,3 +28,4 @@ docs/source/*.rst
 !docs/source/generator.rst
 !docs/source/monitor.rst
 !docs/source/systems.rst
+!docs/source/features.rst

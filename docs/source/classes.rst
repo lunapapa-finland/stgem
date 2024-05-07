@@ -10,3 +10,4 @@ These are the classes of stgem
    generator
    monitor
    systems
+   features
