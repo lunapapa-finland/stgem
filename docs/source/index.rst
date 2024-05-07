@@ -11,6 +11,9 @@ Welcome to STGEM's documentation!
     :maxdepth: 2
 
     ../../README
+    ../../INSTALLATION
+    ../../CONTRIBUTING
+    ../../LICENSE
     files/Concepts
     files/test
 
