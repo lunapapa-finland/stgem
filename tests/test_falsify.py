@@ -1,6 +1,4 @@
-import math
-
-from stgem.budget import WallTime, Executions
+from stgem.budget import WallTime, TestCount
 from stgem.features import *
 from stgem.task import falsify
 
@@ -16,7 +14,7 @@ def f1(
 
 def test_falsify():
     # run for 10 seconds
-    falsify(f1, "result>0", budget=WallTime(10) & Executions(1000))
+    falsify(f1, "result>0", budget=WallTime(10) & TestCount(1000))
 
 
 def test_falsifyUsingRandom():
@@ -30,8 +28,9 @@ def test_falsifyUsingOGAN():
 def test_falsifyUsingWOGAN():
     falsify(f1, "result>0", 100, exploit_generator="WOGAN")
 
+
 def test_s5():
-    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
             -> Signal(name="y", min_value=0, max_value=20):
         return np.array(x) * 2
 
@@ -39,7 +38,7 @@ def test_s5():
 
 
 def test_s6():
-    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
             -> FeatureVector(features=[
                 Signal(name="y", min_value=0, max_value=20),
                 Signal(name="z", min_value=0, max_value=30)
@@ -50,7 +49,7 @@ def test_s6():
 
 
 def test_s7():
-    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
             -> Signal(name="y", min_value=0, max_value=20):
         r = []
         for e in x:
@@ -61,7 +60,7 @@ def test_s7():
 
 
 def test_s8():
-    def f1(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
+    def f1(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
             -> FeatureVector(features=[
                 Signal(name="y", min_value=0, max_value=20),
                 Signal(name="z", min_value=0, max_value=30)
@@ -74,4 +73,3 @@ def test_s8():
         return [r1, r2]
 
     f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
-

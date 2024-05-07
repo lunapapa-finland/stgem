@@ -3,7 +3,7 @@ from typing import Union
 
 import pandas as pd
 
-from stgem.budget import Goal, Executions, Budget
+from stgem.budget import CriticalTestCount, TestCount, Budget
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator
@@ -43,11 +43,12 @@ def falsify(sut,
 
     # TODO: The parameter budget is ignored.
     if n > 0:
-        budget = Executions(n)
+        budget = TestCount(n)
 
-    budget = budget & Goal(1)  # Stop at first goal
+    budget = budget & CriticalTestCount(1)  # Stop at first goal
 
-    return generate_critical_tests(sut, formula, budget=budget, generator=exploit_generator, robustness_threshold=robustness_threshold)
+    return generate_critical_tests(sut, formula, budget=budget, generator=exploit_generator,
+                                   robustness_threshold=robustness_threshold)
 
 
 def generate_critical_tests(sut,
@@ -59,12 +60,11 @@ def generate_critical_tests(sut,
     assert (n > 0) ^ (budget is not None), "Specify either number of tests to generate n or a budget object"
 
     if n > 0:
-        budget = Goal(n)
+        budget = CriticalTestCount(n)
 
     exploit_generator = as_ZeroLevelGenerator(generator)
     budget_for_exploration = 0.2 if exploit_generator else 1
 
-    print("\nGenerating tests such not({}) using {} ".format(formula, generator))
     start = time.time()
     tester = ExploreExploitOneGoal(
         sut=as_SystemUnderTest(sut),
@@ -76,6 +76,7 @@ def generate_critical_tests(sut,
         budget_for_training=1.0,
         fitness_threshold=robustness_threshold
     )
+    print("\nGenerating tests for not({}) using {} ".format(formula, tester))
     results = tester.run()
     end = time.time()
 
@@ -111,7 +112,7 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", budget: 
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
     if n > 0:
-        budget = Executions(n)
+        budget = TestCount(n)
 
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:

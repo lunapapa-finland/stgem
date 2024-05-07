@@ -1,7 +1,8 @@
 import math
+
 import numpy as np
 
-from stgem.budget import WallTime, Executions
+from stgem.budget import WallTime, TestCount
 from stgem.features import Real
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import OfflineTestGeneration
@@ -22,7 +23,7 @@ from stgem.generator.random import RandomGenerator
 def test_offline_test_generation():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
                                    generator=RandomGenerator(),
-                                   budget=Executions(20))
+                                   budget=TestCount(20))
     results = tester.run()
     print(results[-10:])
 
@@ -33,7 +34,7 @@ from stgem.generator.random.model import LHS
 def test_offline_test_generation2():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
                                    generator=RandomGenerator(model=LHS({"samples": 20})),
-                                   budget=Executions(20))
+                                   budget=TestCount(20))
     results = tester.run()
     print(results[-10:])
 
