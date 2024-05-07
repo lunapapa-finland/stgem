@@ -197,6 +197,11 @@ class FeatureVector(Feature):
             raise KeyError(key)
 
     def set(self, values):
+        try:
+            iter(values)
+        except TypeError:
+            raise ValueError("Values to be set must be iterable.")
+
         if len(values) != len(self._features):
             raise ValueError("Cannot set {} features with {} values.".format(len(self._features), len(values)))
 
@@ -273,38 +278,56 @@ class FeatureVector(Feature):
 
 class RealVector(Feature):
 
-    def __init__(self, dimension, min_value, max_value, name=""):
-        assert type(dimension) == int, 'Dimension must be an integer'
+    def __init__(self, dimension, name="", min_value=None, max_value=None, clip=True):
         super().__init__(name)
+
+        assert type(dimension) == int, "Dimension must be an integer"
+
         self._dimension = dimension
         self._min_value = min_value
         self._max_value = max_value
+        self._has_range = self._min_value is not None and self._max_value is not None
+        self._clip = clip
+        if self._has_range and self._min_value > self._max_value:
+            raise ValueError("The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     def __str__(self):
         return "RealVector(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
-
-    def _default_values(self):
-        r = [self._min_value] * self._dimension
-        return r
 
     @property
     def dimension(self):
         return self._dimension
 
-    def _from_normalized_value(self, nv):
-        nv = np.array(nv)
-        if len(nv.shape) != 1:
-            raise ValueError("RealVector expects a list of scalars as normalized values.")
-        return 0.5*((self._max_value - self._min_value)*nv + self._max_value - self._min_value)
+    def pack(self, x):
+        if not self._has_range:
+            raise Exception("Cannot pack without value range information.")
 
-    def _normalized_value(self, values):
-        r = []
-        for v in values:
-            r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
-        return r
+        x = np.array(x)
+        M = self._max_value
+        m = self._min_value
+        return 2*((x - m) / (M - m)) - 1
 
-    def _ranges(self):
-        return [self._min_value, self._max_value]
+    def unpack(self, x):
+        if not self._has_range:
+            raise Exception("Cannot unpack without value range information.")
+
+        x = np.array(x)
+        M = self._max_value
+        m = self._min_value
+        return 0.5*((M - m)*x + M - m)
+
+    def make_canonical(self, value):
+        try:
+            iter(value)
+        except TypeError:
+            raise ValueError("Values must be iterable.")
+        v = np.array(value)
+        if len(v) != self.dimension:
+            raise ValueError("Expected a value of dimension {} got {}.".format(self.dimension, len(v)))
+        if self._has_range and self._clip:
+            np.clip(v, self._min_value, self._max_value, out=v)
+
+        return v
 
 
 class Signal(Feature):
@@ -468,52 +491,41 @@ class Real(Feature):
         or raise a ValueError. Defaults to True
     """
 
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, clip=True):
+    def __init__(self, name="", min_value=None, max_value=None, clip=True):
         super().__init__(name)
-        assert min_value <= max_value
+
         self._min_value = min_value
         self._max_value = max_value
+        self._has_range = self._min_value is not None and self._max_value is not None
         self._clip = clip
+        if self._has_range and self._min_value > self._max_value:
+            raise ValueError("The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     def __str__(self):
         return "Real(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
-    def _default_values(self):
-        return self._min_value
-
-    def __getitem__(self, item):
-        if item == 0:
-            return self._min_value
-        elif item == 1:
-            return self._max_value
-        else:
-            raise KeyError
-
     def pack(self, x):
-        """Packs x from range [self._min_value, self._max_value] to [-1, 1]."""
+        if not self._has_range:
+            raise Exception("Cannot pack without value range information.")
 
         M = self._max_value
         m = self._min_value
         return 2*((x - m) / (M - m)) - 1
 
     def unpack(self, x):
-        """"Unpacks x from normalized range [-1, 1] to range [self._min_value,
-        self._max_value]."""
+        if not self._has_range:
+            raise Exception("Cannot unpack without value range information.")
 
         M = self._max_value
         m = self._min_value
         return 0.5*((M - m)*x + M + m)
 
-    def _ranges(self):
-        return [self._min_value, self._max_value]
-
     def make_canonical(self, value):
         value = float(value)
-        if self._clip:
+        if self._has_range and self._clip:
             value = min(self._max_value, max(self._min_value, value))
-        if value < self._min_value:
-            raise ValueError(
-                "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+        if self._has_range and value < self._min_value:
+            raise ValueError("Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
         return value
 

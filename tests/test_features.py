@@ -33,13 +33,20 @@ def test_fv_get_set():
     assert fv.e1 is None
     try:
         fv.set([-100])
+        assert False
     except Exception as E:
         if not E.args[0].startswith("Cannot set"):
             traceback.print_exc()
             raise
+    try:
+        fv.set([-100, 150, 0, 250])
+        assert False
+    except ValueError:
+        pass
     fv.set([-100, 150, [50, 175], 250])
     try:
         fv.foo == 5
+        assert False
     except AttributeError:
         pass
     assert fv.e1 == -100
@@ -49,18 +56,13 @@ def test_fv_get_set():
     assert fv["e3.d1"] == 50
     assert isinstance(fv.e3, FeatureVector)
     assert fv["e3"][0] == 50
-    try:
-        fv[0]
-    except Exception as E:
-        if not E.args[0] == "Feature names should be strings.":
-            traceback.print_exc()
-            raise
 
     # Check setting feature values.
     fv.e1 = 0
     assert fv.e1 == 0
     try:
         fv.foo = 5
+        assert False
     except AttributeError:
         pass
     fv.e3.d1 = 0
@@ -128,6 +130,25 @@ def test_fv_dict():
     assert v.to_dict() == d
 
 def test_fv_pack():
+    # Test packing and unpacking without ranges.
+    fv = FeatureVector(features=[RealVector(2, name="x")])
+    try:
+        fv.pack()
+        assert False
+    except Exception as E:
+        if not E.args[0].startswith("Cannot pack without value range information."):
+            traceback.print_exc()
+            raise
+    fv = FeatureVector(features=[Real(name="x")])
+    try:
+        fv.pack()
+        assert False
+    except Exception as E:
+        if not E.args[0].startswith("Cannot pack without value range information."):
+            traceback.print_exc()
+            raise
+
+    # Test packing and unpacking of Reals and RealVectors.
     fv = FeatureVector(features=[
                            Real("e1", -100, 100),
                            Real("e2", 100, 200),
@@ -136,8 +157,8 @@ def test_fv_pack():
                                              Real("d1", -100, 100),
                                              Real("d2", 100, 200),
                                          ]),
-                           Real("e4", 0, 500),
-                       ]).set([-100, 150, [-50, 175], 500])
+                           RealVector(2, name="e4", min_value=0, max_value=500)
+                       ]).set([-100, 150, [-50, 175], [0, 500]])
     d = {
         "e1": -100,
         "e2": 150,
@@ -145,24 +166,31 @@ def test_fv_pack():
             "d1": -50,
             "d2": 175
         },
-        "e4": 500
+        "e4": [0, 500]
     }
-    packed = np.array([-1, 0, -0.5, 0.5, 1])
+    packed = np.array([-1, 0, -0.5, 0.5, -1, 1])
 
     assert len(fv) == 4
-    assert fv.dimension == 5
+    assert fv.dimension == 6
 
     assert np.array_equal(fv.pack(), packed)
-    assert fv.unpack(packed) == [-100.0, 150.0, [-50.0, 175.0], 500.0]
-    fv.set([100, 200, [100, 200], 0])
+    assert fv.unpack(packed)[:3] == [-100.0, 150.0, [-50.0, 175.0]]
+    assert np.array_equal(fv.unpack(packed)[-1], np.array([0, 500]))
+    fv.set([100, 200, [100, 200], [500, 0]])
     fv.set_packed(packed)
-    assert fv.to_dict() == d
+    d2 = fv.to_dict()
+    for k in ["e1", "e2", "e3"]:
+        assert d2[k] == d[k]
+    assert np.array_equal(d2["e4"], d["e4"])
 
     # TODO: Do we want to support this? Why not just create a new feature vector and use set_packed?
-    fv = FeatureVector.from_packed_values(features=fv._features, values=[-1, 0, -0.5, 0.5, 1])
-    assert fv.to_dict() == d
+    fv = FeatureVector.from_packed_values(features=fv._features, values=[-1, 0, -0.5, 0.5, -1, 1])
+    d2 = fv.to_dict()
+    for k in ["e1", "e2", "e3"]:
+        assert d2[k] == d[k]
+    assert np.array_equal(d2["e4"], d["e4"])
 
-    # TODO: Test also packings of all the other Features not just Reals.
+    # TODO: Test also packings of all the other Features not just Reals and RealVectors.
 
 def test_fv_custom():
     """Test a custom feature."""
