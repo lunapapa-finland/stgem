@@ -203,6 +203,24 @@ critical, all, tester = generate_critical_tests(f1, "result>0", budget=WallTime(
     777     WOGAN      0.0  1.670579  0.873157  0.506442 -0.812122
 
 
+
+```python
+plt.scatter(range(len(all)), all['fitness'])
+```
+
+
+
+
+    <matplotlib.collections.PathCollection at 0x7c94dbde5a50>
+
+
+
+
+    
+![png](Examples_files/Examples_10_1.png)
+    
+
+
 By defauly falsify uses OGAN, and generate_critical_tests uses WOGAN. These can both be changed to use any of the ZeroLevelGenerators.  
 Currently implemented generators are:
 - OGAN
