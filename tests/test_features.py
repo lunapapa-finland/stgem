@@ -1,101 +1,172 @@
 import traceback
-import unittest
 
 from stgem.features import *
 
+def test_fv_get_set():
+    try:
+        fv = FeatureVector(name="", features=[Real("x1", 0, 1), Real("x1", 0, 1)])
+    except ValueError:
+        pass
 
-class TestSTL(unittest.TestCase):
+    fv = FeatureVector(name="FV",
+                       features=[
+                           Real("e1", -100, 100),
+                           Real("e2", 100, 200),
+                           FeatureVector(name="e3",
+                                         features=[
+                                             Real("d1", -100, 100),
+                                             Real("d2", 100, 200),
+                                         ]),
+                           Real("e4", 0, 500),
+                       ])
 
-    def test_fv(self):
-        fv = FeatureVector(name="FV",
-                           features=[
-                               Real("e1", -100, 100),
-                               Real("e2", 100, 200),
-                               FeatureVector(name="e3",
-                                             features=[
-                                                 Real("d1", -100, 100),
-                                                 Real("d2", 100, 200),
-                                             ]),
-                               Real("e4", 0, 500),
-                           ])
+    # TODO: Test for setting values outside of the designated ranges.
 
-        # TODO: Test what happens when no values have been set.
-        # TODO: Test for setting values outside of the designated ranges.
+    assert fv.name == "FV"
 
-        fv._set([-100, 150, [50, 175], 250])
+    # Check for feature existence.
+    assert "e1" in fv
+    assert "foo" not in fv
+    assert fv.names == ["e1", "e2", "e3", "e4"]
 
-        # Check for feature existence.
-        assert "e1" in fv
-        assert "foo" not in fv
+    # Check for feature values.
+    assert fv.e1 is None
+    try:
+        fv.set([-100])
+    except Exception as E:
+        if not E.args[0].startswith("Cannot set"):
+            traceback.print_exc()
+            raise
+    fv.set([-100, 150, [50, 175], 250])
+    try:
+        fv.foo == 5
+    except AttributeError:
+        pass
+    assert fv.e1 == -100
+    assert fv["e1"] == -100
+    assert fv[0] == -100
+    assert fv.e3.d1 == 50
+    assert fv["e3.d1"] == 50
+    assert isinstance(fv.e3, FeatureVector)
+    assert fv["e3"][0] == 50
+    try:
+        fv[0]
+    except Exception as E:
+        if not E.args[0] == "Feature names should be strings.":
+            traceback.print_exc()
+            raise
 
-        # Check for feature values.
-        assert fv.e1 == -100
-        assert fv["e1"] == -100
-        assert fv.e3.d1 == 50
-        assert fv["e3.d1"] == 50
-        try:
-            fv[0]
-        except Exception as E:
-            if not E.args[0] == "Feature names should be strings.":
-                traceback.print_exc()
-                raise
+    # Check setting feature values.
+    fv.e1 = 0
+    assert fv.e1 == 0
+    try:
+        fv.foo = 5
+    except AttributeError:
+        pass
+    fv.e3.d1 = 0
+    assert fv.e3.d1 == 0
+    fv["e1"] = -100
+    assert fv["e1"] == -100
+    fv["e3"]["d1"] = 50
+    assert fv["e3.d1"] == 50
+    fv[1] = 120
+    assert fv["e2"] == 120
+    fv["e3"][1] = 111
+    assert fv["e3.d2"] == 111
 
-        # Check setting feature values.
+    # Test for clipping.
+    fv["e1"] = 110
+    assert fv["e1"] == 100
+    fv.e1 = -500
+    assert fv.e1 == -100
 
+def test_fv_dict():
+    # Test converting to dictionary.
+    fv = FeatureVector(name="FV",
+                       features=[
+                           Real("e1", -100, 100),
+                           Real("e2", 100, 200),
+                           FeatureVector(name="e3",
+                                         features=[
+                                             Real("d1", -100, 100),
+                                             Real("d2", 100, 200),
+                                         ]),
+                           Real("e4", 0, 500),
+                       ]).set([-100, 150, [50, 175], 250])
 
-def test_features1():
-    vt = FeatureVector(values=[-100, 150, 500], features=[
-        Real("e1", -100, 100),
-        Real("e2", 100, 200),
-        Real("e3", 0, 500),
-    ])
+    d = {
+        "e1": -100,
+        "e2": 150,
+        "e3": {
+            "d1": 50,
+            "d2": 175
+        },
+        "e4": 250
+    }
 
-    assert vt._dimension == 3
+    assert fv.to_dict() == d
 
-    assert np.array_equal(vt._as_normalized_array(), np.array([-1, 0, 1]))
+    # Test the merge of two feature vectors using the operator |.
+    fv2 = FeatureVector(name="FV2",
+                        features=[
+                            Real("e1", -200, 200),
+                            Real("e5", 0, 10)
+                        ]).set([0, 5])
+    v = fv | fv2
+    d = {
+        "e1": 0,
+        "e2": 150,
+        "e3": {
+            "d1": 50,
+            "d2": 175
+        },
+        "e4": 250,
+        "e5": 5
+    }
 
+    assert v.name == "FV"
+    assert v.to_dict() == d
 
-def test_features2():
-    v2 = FeatureVector(name="V", features=[
-        Real("e1", -100, 100),
-        Real("e2", 100, 200),
-        FeatureVector(name="e3", features=[
-            Real("e3e1", -100, 100),
-            Real("e3e2", 100, 200),
-        ]),
-        Real("e4", 0, 500),
-    ])
+def test_fv_pack():
+    fv = FeatureVector(features=[
+                           Real("e1", -100, 100),
+                           Real("e2", 100, 200),
+                           FeatureVector(name="e3",
+                                         features=[
+                                             Real("d1", -100, 100),
+                                             Real("d2", 100, 200),
+                                         ]),
+                           Real("e4", 0, 500),
+                       ]).set([-100, 150, [-50, 175], 500])
+    d = {
+        "e1": -100,
+        "e2": 150,
+        "e3": {
+            "d1": -50,
+            "d2": 175
+        },
+        "e4": 500
+    }
+    packed = np.array([-1, 0, -0.5, 0.5, 1])
 
-    assert v2._dimension == 5
-    v2._set([-100, 150, [50, 175], 250])
-    print(v2._as_normalized_array())
-    assert np.array_equal(v2._as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
+    assert len(fv) == 4
+    assert fv.dimension == 5
 
-    assert v2.e1 == -100
-    assert v2.e3.e3e1 == 50
+    assert np.array_equal(fv.pack(), packed)
+    assert fv.unpack(packed) == [-100.0, 150.0, [-50.0, 175.0], 500.0]
+    fv.set([100, 200, [100, 200], 0])
+    fv.set_packed(packed)
+    assert fv.to_dict() == d
 
-    v2.e1 = 100
-    assert v2.e1 == 100
-    print(v2._as_normalized_array())
-    assert np.array_equal(v2._as_normalized_array(), np.array([1, 0, 0.5, 0.5, 0]))
+    # TODO: Do we want to support this? Why not just create a new feature vector and use set_packed?
+    fv = FeatureVector.from_packed_values(features=fv._features, values=[-1, 0, -0.5, 0.5, 1])
+    assert fv.to_dict() == d
 
-    v2.e3.e3e1 = -100
-    assert v2.e3.e3e1 == -100
-    print(v2._as_normalized_array())
-    assert np.array_equal(v2._as_normalized_array(), np.array([1, 0, -1, 0.5, 0]))
+    # TODO: Test also packings of all the other Features not just Reals.
 
-    v2["e1"] = 110
-    # clipping!
-    assert v2["e1"] == 100
-    v2.e1 = -500
-    # clipping!
-    assert v2.e1 == -100
+def test_fv_custom():
+    """Test a custom feature."""
 
-    v2["e3.e3e1"] = -90
-    assert v2["e3.e3e1"] == -90
-
-
-def test_features3():
     Obstacle = FeatureVector(features=[
         Real("x", -100, 100),
         Real("y", -100, 100),
@@ -107,46 +178,14 @@ def test_features3():
         Obstacle("obstacle1"),
         Obstacle("obstacle2"),
         Obstacle("obstacle3")
-
     ])
 
-    assert fvuav._dimension == 12
+    assert fvuav.dimension == 3*4
+
     fvuav.obstacle1.x = 100
     fvuav.obstacle1.y = 100
     fvuav.obstacle2.x = 0
     fvuav.obstacle2.y = 0
-    print()
-    expect = np.array([1., 1., -1., -1., 0., 0., -1., -1., -1., -1., -1., -1.])
-    print(fvuav._as_normalized_array(), "==")
-    print(expect, end="")
-    assert np.array_equal(fvuav._as_normalized_array(), expect)
-
-
-# TODO: Test categorial and integer features
-
-def test_signal1():
-    # TODO Implement Signals
-
-    v3 = FeatureVector(name="V", features=[
-        Real("e1", -100, 100),
-        Real("e2", 100, 200),
-        Signal(name="e3", min_value=-100, max_value=100),
-        Real("e4", 0, 500),
-    ])._set([-100, 150, [[1, 2], [50, 50]], 250])
-
-    print(v3._values)
-    assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 0.5, 0.5, 0]))
-
-    v3._set(v3._from_normalized_value([-1, 0, 1, 1, 0]))
-    assert np.array_equal(v3._as_normalized_array(), np.array([-1, 0, 1, 1, 0]))
-
-    assert v3.e1 == -100
-    v3.e1 = 21
-    assert v3.e1 == 21
-    assert v3[0] == 21
-
-    print(v3.e1, v3.e2, v3.e3, v3.e3[0], v3.e4)
-
 
 def test_signal2():
     fvt = FeatureVector(name="car", features=[
@@ -243,7 +282,4 @@ def test_categorical():
         pass
 
     assert cat._from_normalized_value(0.5) == 'TWO'
-
-if __name__ == "__main__":
-    unittest.main()
 

@@ -37,7 +37,7 @@ def falsify(sut,
             budget: Budget = None,
             exploit_generator: Union[str, ZeroLevelGenerator] = "OGAN",
             robustness_threshold: float = 0.0):
-    """Attempts to falsify formula for the system under test sut."""
+    """Attempts to falsify an STL formula for the system under test sut."""
 
     assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
 
