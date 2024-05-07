@@ -66,11 +66,11 @@ cd test
 pytest
 ```
 
-# How to contribute code
+## How to contribute code
 
 Follow these steps to submit your code contribution.
 
-## Step 1. Open an issue, Create a merge request
+### Step 1. Open an issue, Create a merge request
 
 Before making any changes, we recommend opening an issue (if one doesn't already
 exist) and discussing your proposed changes. This way, we can give you feedback
@@ -84,7 +84,7 @@ to open a PR without discussion.
 3. At the gitlab issue page, `Create merge request`. You can do that even before you starting coding. This will create a git branch to work with the issue.
 
 
-## Step 2. Make code changes
+### Step 2. Make code changes
 
 To make code changes, you need to fork the repository. You will need to setup a
 development environment and run the unit tests. This is covered in section
@@ -96,18 +96,18 @@ development environment and run the unit tests. This is covered in section
 7. You should watch for changes in the main branch, specially if you work in the same branch for many days. Merge updates from main to your branch often. This way you simplify the  integration work in the future.
 
 
-## Step 3. Mark the merge request as ready
+### Step 3. Mark the merge request as ready
 
 8. Once your task is ready, `Mark as ready` the merge request.
 
 A reviewer will review the pull request and provide comments.  There may be several rounds of comments and code changes before merge pull request gets
 approved by the reviewer.
 
-## Step 4. Merge into Main
+### Step 4. Merge into Main
 
 Once the merge request is approved, the reviewer will take care of the merging.
 
-# How to report errors
+## Reporting errors
 
 If you want to report an error please make sure that your report contains the following information:
 
