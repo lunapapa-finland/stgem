@@ -5,4 +5,12 @@ Systems
 .. include:: files/Systems.md
    :parser: myst_parser.sphinx_
 
-.. include:: stgem.systems.rst
+stgem.systems package
+=====================
+
+stgem.systems.matlab module
+---------------------------
+
+.. automodule:: stgem.systems.matlab
+   :members:
+   :show-inheritance:

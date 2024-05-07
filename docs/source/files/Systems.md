@@ -1,4 +1,4 @@
-# System
+# System Under Test
 The class `SystemUnderTest` is an abstract class meant to be extended to wrap a system to be tested.
 
 ## Interface
