@@ -8,7 +8,8 @@ from stgem import config
 class Budget:
     def __init__(self, thresholds: dict[str, int] = None):
         # Setup the quantities and their initial values.
-        default_quantities = ["executions", "goal", "execution_time", "generation_time", "training_time", "wall_time"]
+        default_quantities = ["test_count", "critical_test_count", "execution_time", "generation_time", "training_time",
+                              "wall_time"]
         self.quantities = {q: 0 for q in default_quantities}
 
         # Setup a budget directly reporting the corresponding quantity for the
@@ -110,14 +111,14 @@ class Budget:
             self.quantities[quantity] += value
 
 
-def Executions(n: int) -> Budget:
+def TestCount(n: int) -> Budget:
     assert n > 0
-    return Budget({"executions": n})
+    return Budget({"test_count": n})
 
 
-def Goal(n: int) -> Budget:
+def CriticalTestCount(n: int) -> Budget:
     assert n > 0
-    return Budget({"goal": n})
+    return Budget({"critical_test_count": n})
 
 
 def WallTime(seconds: float) -> Budget:

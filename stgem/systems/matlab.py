@@ -18,41 +18,42 @@ class Matlab(SystemUnderTest):
         Generic class for using Matlab m files or Simulink models.
 
         Args:
-            model_file (str): The path to the model file to be tested.
+            model_file (str): The path to the model file to be tested. \
             Can be a simulink model or a matlab script that runs the model.
 
-            inputs (FeatureVector): A FeatureVector describing the inputs to the model.
-            Must match the inputs defined in the simulink model or the matlab function in
+            inputs (FeatureVector): A FeatureVector describing the inputs to the model. \
+            Must match the inputs defined in the simulink model or the matlab function in \
             the script.
 
-            outputs (FeatureVector): A FeatureVector describing the outputs of the model.
-            Must match the inputs defined in the simulink model or the matlab function in
+            outputs (FeatureVector): A FeatureVector describing the outputs of the model. \
+            Must match the inputs defined in the simulink model or the matlab function in \
             the script.
 
-            init_model_file (str, optional): Optional script that initialises the model.
+            init_model_file (str, optional): Optional script that initialises the model. \
             Defaults to None.
 
         Raises:
-            Exception: If any of the inputs fail their type checks or if the files at the
+            Exception: If any of the inputs fail their type checks or if the files at the \
             given paths are missing
 
         Currently we assume the following. The model_file parameter is either a
         Matlab function with the same name (function statement on the first line) or
         the name of a Simulink model.
 
-        In the case of a function:
-            It takes as its input a sequence of floats or signals. This is specified by
-            setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
-            output of the Matlab function is specified by setting the parameter
-            'output_type' to have value 'vector' or 'signal'.
+        **In the case of a function:**
+        It takes as its input a sequence of floats or signals. This is specified by
+        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
+        output of the Matlab function is specified by setting the parameter
+        'output_type' to have value 'vector' or 'signal'.
 
-            Currently we assume that if the Matlab function expects signals as inputs,
-            then the Matlab function's argument is U, a data matrix such that its first
-            column corresponds to the timestamps, second column to the first signal
-            etc.
-        In the case of a Simulink model:
-            Currently, we expect a simulink model to always take a signal input and
-            output a signal.
+        Currently we assume that if the Matlab function expects signals as inputs,
+        then the Matlab function's argument is U, a data matrix such that its first
+        column corresponds to the timestamps, second column to the first signal
+        etc.
+
+        **In the case of a Simulink model:**
+        Currently, we expect a simulink model to always take a signal input and
+        output a signal.
 
         If an initializer Matlab program needs to be run before calling the actual
         function, this is accomplished by giving the program file (without the
@@ -165,14 +166,29 @@ class Matlab(SystemUnderTest):
         if hasattr(self, "engine"):
             self.engine.quit()
 
-    def _execute_vector_vector(self, test):
-        # Matlab does not like numpy data types, so we convert to floats.
-        matlab_result = self.matlab_func(*(float(x) for x in test), nargout=self.odim)
+    def _execute_vector_vector(self, inputs):
+        """Executes the values from execute_test with vector inputs and vector outputs
+
+        Args:
+            inputs (list[list[float]]): List of input vectors
+
+        Returns:
+            tuple: A tuple with the results and None, in that order.
+        """
+        matlab_result = self.matlab_func(*(float(x) for x in inputs), nargout=self.odim)
         matlab_result = np.asarray(matlab_result)
 
         return (matlab_result, None)
 
     def _execute_vector_signal(self, inputs):
+        """Executes the values from execute_test with vector inputs and signal outputs
+
+        Args:
+            inputs (list[list[float]]): List of input vectors
+
+        Returns:
+            tuple: A tuple of signals and timestamps, in that order.
+        """
         matlab_result = self.matlab_func(*(float(x) for x in inputs), nargout=self.odim + 1)
         output_timestamps = np.asarray(matlab_result[0]).flatten()
         data = np.asarray(matlab_result[1])
@@ -185,8 +201,15 @@ class Matlab(SystemUnderTest):
         return (output_signals, output_timestamps)
 
     def _execute_signal_vector(self, timestamps, signals):
-        # Prepare the input signals to a format expected by Matlab; see
-        # above.
+        """Executes the values from execute_test with signal inputs and vector outputs
+
+        Args:
+            timestamps (list[float]): The timestamps for the input signal samples
+            signals (list[list[float]]): Nested array with signal samples
+
+        Returns:
+            tuple: A tuple with the results and None, in that order.
+        """
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
 
         matlab_result = self.matlab_func(model_input, nargout=self.odim)
@@ -194,8 +217,15 @@ class Matlab(SystemUnderTest):
         return (matlab_result, None)
 
     def _execute_signal_signal(self, timestamps, signals):
-        # Prepare the input signals to a format expected by Matlab; see
-        # above.
+        """Executes the values from execute_test with signal inputs and signal outputs.
+
+        Args:
+            timestamps (list[float]): The timestamps for the input signal samples
+            signals (list[list[float]]): Nested array with signal samples
+
+        Returns:
+            tuple: A tuple of signals and timestamps, in that order.
+        """
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
 
         if self.script:
@@ -244,7 +274,21 @@ class Matlab(SystemUnderTest):
         return (output_signals, output_timestamps)
 
     def execute_test(self, inputs: list[list]):
+        """ Passes the upacked values generated by the test generator to the matlab \
+            model/script.
 
+        Args:
+            inputs (list[list]): Inputs to the matlab call
+
+        Returns:
+            tuple: Outputs from the Matlab call
+
+        Raises:
+            MatlabExecutionError: Function call fails to execute
+            RejectedExecutionError: Matlab engine terminated
+            SyntaxError: Syntax error in function call
+            TypeError: Data type of an input or output argument not supported
+        """
         # TODO: Add error handling in case of wrong input or Matlab errors.
 
         if isinstance(self.inputs._features[0], Real):

@@ -52,7 +52,7 @@ class TestHeuristic():
                 step_result = self.step()
                 data = self._append_data(data, step_result)
                 self.finalize_step(data, step_result)
-                self.budget.consume("executions")
+                self.budget.consume("test_count")
                 bar(1 - self.budget.remaining())
                 if self.stop_condition():
                     break
@@ -159,6 +159,9 @@ class ExploreExploitOneGoal(TestHeuristic):
         self.min_fitness = 1.0
         self.fitness_threshold = fitness_threshold
 
+    def __str__(self):
+        return self.__class__.__name__ + "(" + str(self.explore_generator) + "," + str(self.exploit_generator) + ")"
+
     def setup(self, seed: int = None):
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
         self.explore_generator.setup(search_space=self.ss)
@@ -183,7 +186,7 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         fitness = self.goal(input_fv | output_fv)
         if fitness <= self.fitness_threshold:
-            self.budget.consume("goal")
+            self.budget.consume("critical_test_count")
         self.min_fitness = min(fitness, self.min_fitness)
         self.ss.record(input_fv, fitness)
 
