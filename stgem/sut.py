@@ -93,7 +93,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
         return FeatureVector(features=self.output_features)
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
-        return input_fv._values
+        return input_fv.to_list()
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         if len(self.output_features) == 1 and isinstance(self.output_features[0], Real):
@@ -119,4 +119,3 @@ def as_SystemUnderTest(sut_or_function: Union[SystemUnderTest, types.FunctionTyp
         return PythonFunctionSystemUnderTest(sut_or_function)
     else:
         raise ValueError("Unknown type.")
-

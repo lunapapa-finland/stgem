@@ -1,5 +1,4 @@
 import copy
-import math
 
 import numpy as np
 
@@ -8,6 +7,7 @@ class Feature:
 
     def __init__(self, name=""):
         self._name = name
+        self._value = None
 
     @property
     def dimension(self):
@@ -27,11 +27,11 @@ class Feature:
 
         raise NotImplementedError
 
-    def make_canonical(self, values):
-        """This is to ensure that when data for a feature is set, it is
-        transformed to an appropriate canonical form."""
+    def set(self, value):
+        raise NotImplementedError
 
-        return values
+    def get(self):
+        return self._value
 
     @property
     def name(self):
@@ -43,31 +43,15 @@ class FeatureVector(Feature):
     def __init__(self, name="", values=None, features=None):
         super().__init__(name)
 
-        # TODO: What if features == None?
-
-        if features is not None:
-            # Check that all specified features really are instances of
-            # Feature.
-            for f in features:
-                if not isinstance(f, Feature):
-                    raise ValueError("Not a feature: {}.".format(f))
-
-            # Check for name mismatchs.
-            seen_names = set()
-            for f in features:
-                if f.name in seen_names:
-                    raise ValueError("Duplicate name {}.".format(f.name))
-                else:
-                    seen_names.add(f.name)
+        assert features is not None
+        assert all([isinstance(f, Feature) for f in features]), "Incorrect feature type"
+        assert len(features) == len(set([f._name for f in features])), "Feature names should be unique"
 
         self._features = features
 
         if values is not None:
             # Set feature values based on the given values.
             self.set(values)
-        else:
-            # Set feature values to None as default.
-            self._values = [None]*len(self._features)
 
     @classmethod
     def from_packed_values(C, name="", values=None, features=None):
@@ -79,10 +63,14 @@ class FeatureVector(Feature):
         return fv
 
     @property
+    def features(self):
+        return self._features
+
+    @property
     def names(self):
         """Return the feature names in order."""
 
-        return [f.name for f in self._features]
+        return [f._name for f in self._features]
 
     def feature(self, name: str) -> Feature:
         """Returns the feature with the given name."""
@@ -102,7 +90,7 @@ class FeatureVector(Feature):
 
     @property
     def ranges(self):
-        return {f.name:f.range for f in self._features}
+        return {f._name: f.range for f in self._features}
 
     @property
     def dimension(self):
@@ -147,7 +135,7 @@ class FeatureVector(Feature):
             return self.__getattribute__(key)
         except AttributeError:
             try:
-                names = [c.name for c in self.__dict__["_features"]]
+                names = [c._name for c in self.__dict__["_features"]]
                 idx = names.index(key)
             except (ValueError, KeyError):
                 raise AttributeError(key)
@@ -155,29 +143,31 @@ class FeatureVector(Feature):
             if isinstance(self._features[idx], FeatureVector):
                 return self._features[idx]
             else:
-                return self._values[idx]
+                return self._features[idx]._value
 
     def __setattr__(self, key, value):
         """Support setting feature values using the dot notation."""
 
-        if key in ["_values", "_features", "_name"]:
+        if key in ["_value", "_features", "_name"]:
             self.__dict__[key] = value
         else:
             try:
                 idx = self.names.index(key)
             except ValueError:
                 raise AttributeError(key)
-            self._values[idx] = self._features[idx].make_canonical(value)
+            self._features[idx].set(value)
 
     def __getitem__(self, key):
         """Support accessing feature values using the bracket notation. This
         also supports accessing feature values by their index."""
 
         if isinstance(key, int):
-            try:
-                return self._values[key]
-            except IndexError:
-                raise
+            assert key >= 0 and key <= len(self._features)
+            if isinstance(self._features[key], FeatureVector):
+                return self._features[key]
+            else:
+                return self._features[key]._value
+
         elif isinstance(key, str):
             ns = key.split(".")
             try:
@@ -190,7 +180,7 @@ class FeatureVector(Feature):
                 if isinstance(self._features[idx], FeatureVector):
                     return self._features[idx]
                 else:
-                    return self._values[idx]
+                    return self._features[idx]._value
         else:
             raise KeyError(key)
 
@@ -199,10 +189,8 @@ class FeatureVector(Feature):
         supports accessing feature values by their index."""
 
         if isinstance(key, int):
-            try:
-                self._values[key] = self._features[key].make_canonical(value)
-            except IndexError:
-                raise
+            assert key >= 0 and key <= len(self._features)
+            self._features[key].set(value)
         elif isinstance(key, str):
             ns = key.split(".")
             try:
@@ -212,7 +200,7 @@ class FeatureVector(Feature):
             if len(ns) > 1:
                 return self._features[idx].__setitem__(".".join(ns[1:]), value)
             else:
-                self._values[idx] = self._features[idx].make_canonical(value)
+                self._features[idx].set(value)
         else:
             raise KeyError(key)
 
@@ -225,75 +213,76 @@ class FeatureVector(Feature):
         if len(values) != len(self._features):
             raise ValueError("Cannot set {} features with {} values.".format(len(self._features), len(values)))
 
-        r = []
         for v, f in zip(values, self._features):
-            if isinstance(f, FeatureVector):
-                if v is not None:
-                    f.set(v)
-                r.append(None)
-            else:
-                r.append(f.make_canonical(v))
-        self._values = r
+            f.set(v)
+
         return self
 
+    def get(self):
+        return self.to_list()
+
     def set_packed(self, values):
-        values = self.unpack(values)
-        self.set(values)
+        self.unpack(values)
 
     def to_dict(self):
-        """Transform the feature vector and its values into a dictionary."""
+        """Return a dictionary with the feature vector values."""
 
         r = {}
-        for f, v in zip(self._features, self._values):
+        for f in self._features:
             if isinstance(f, FeatureVector):
-                r[f.name] = f.to_dict()
+                r[f._name] = f.to_dict()
             else:
-                r[f.name] = v
+                r[f._name] = f._value
+        return r
+
+    def to_list(self):
+        """Return a list with the feature vector values."""
+
+        r = []
+        for f in self._features:
+            if isinstance(f, FeatureVector):
+                r.append(f.to_list())
+            else:
+                r.append(f._value)
         return r
 
     def __or__(self, other):
         """Merge the feature vector with another feature vector to obtain a new feature vector."""
 
-        # TODO: Should we deep copy the values?
         d = {}
         for f in self:
-            d[f.name] = (f, None if isinstance(self[f.name], FeatureVector) else self[f.name])
+            d[f._name] = copy.deepcopy(f)
         for f in other:
-            d[f.name] = (f, None if isinstance(other[f.name], FeatureVector) else other[f.name])
+            d[f._name] = copy.deepcopy(f)
 
-        features = [d[x][0] for x in d]
-        values = [d[x][1] for x in d]
-        return FeatureVector(name=self._name, values=values, features=features)
+        features = list(d.values())
+        # TODO: Fix, this does not work correctly with nested FeatureVectors
+        return FeatureVector(name=self._name, features=features)
 
     def pack(self):
         """Pack self into a vector of length self.dimension of reals in the interval [-1, 1]."""
 
         r = np.zeros(self.dimension)
         i = 0
-        for f, v in zip(self._features, self._values):
-            if isinstance(f, FeatureVector):
-                n = f.pack()
-            else:
-                n = f.pack(v)
+        for f in self._features:
+            n = f.pack()
             r[i:i + f.dimension] = n
             i += f.dimension
         return r
 
     def unpack(self, nv):
-        """Unpack an array of length self.dimension of reals in the interval
-        [-1, 1] to values that can be set as the values of self."""
+        """Unpack and set an array of length self.dimension of reals in the interval
+        [-1, 1]."""
 
-        r = []
         i = 0
         for f in self._features:
             if f.dimension == 1:
                 v = nv[i]
             else:
                 v = nv[i:i + f.dimension]
-            n = f.unpack(v)
-            r.append(n)
+            f.unpack(v)
             i += f.dimension
-        return r
+        return self
 
 
 class RealVector(Feature):
@@ -309,7 +298,8 @@ class RealVector(Feature):
         self._has_range = self._min_value is not None and self._max_value is not None
         self._clip = clip
         if self._has_range and self._min_value > self._max_value:
-            raise ValueError("The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
+            raise ValueError(
+                "The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     def __str__(self):
         return "RealVector(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
@@ -325,14 +315,14 @@ class RealVector(Feature):
         else:
             return None
 
-    def pack(self, x):
+    def pack(self):
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
 
-        x = np.array(x)
+        x = np.array(self._value)
         M = self._max_value
         m = self._min_value
-        return 2*((x - m) / (M - m)) - 1
+        return 2 * ((x - m) / (M - m)) - 1
 
     def unpack(self, x):
         if not self._has_range:
@@ -343,9 +333,9 @@ class RealVector(Feature):
         x = np.array(x)
         M = self._max_value
         m = self._min_value
-        return 0.5*((M - m)*x + M + m)
+        self._value = 0.5 * ((M - m) * x + M + m)
 
-    def make_canonical(self, value):
+    def set(self, value):
         try:
             iter(value)
         except TypeError:
@@ -356,10 +346,10 @@ class RealVector(Feature):
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 
-        return v
+        self._value = v
 
 
-class RawSignal(Feature):
+class Signal(Feature):
     """A feature that represents a raw signal (real-valued function of time)
     that can have arbitrary many samples. A raw signal cannot be packed or
     unpacked."""
@@ -380,7 +370,7 @@ class RawSignal(Feature):
         self._sampling_period = sampling_period
 
     def __str__(self):
-        return "RawSignal(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
+        return "Signal(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
     @property
     def dimension(self):
@@ -393,7 +383,7 @@ class RawSignal(Feature):
         else:
             return None
 
-    def pack(self, x):
+    def pack(self):
         # We could in principle pack a raw signal (the only problem for
         # unpacking is the unspecified length), but we do not see a current use
         # for this feature, so we skip implementing it.
@@ -402,12 +392,12 @@ class RawSignal(Feature):
     def unpack(self, x):
         raise Exception("A raw signal cannot be unpacked.")
 
-    def make_canonical(self, values):
+    def set(self, values):
         # Convert timestamps.
         if np.isscalar(values[0]):
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
-            t = self._sampling_period*np.arange(len(values))
+            t = self._sampling_period * np.arange(len(values))
             v = np.array(values)
         else:
             t = np.array(values[0])
@@ -419,11 +409,11 @@ class RawSignal(Feature):
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 
-        return [t, v]
+        self._value = [t, v]
 
 
-class SignalRepresentation(RealVector):
-    """Base class for signal representations that can be synthesized to raw signals.
+class FixedSizeSignal(RealVector):
+    """Base class for fixed-size signal representations that can be synthesized to regular signals.
 
         Args:
             N_control_points (int): Number of control points.
@@ -436,11 +426,11 @@ class SignalRepresentation(RealVector):
         super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._N_control_points = N_control_points
 
-    def synthesize_raw_signal(self, control_points):
+    def synthesize_signal(self, control_points):
         raise NotImplementedError()
 
 
-class PiecewiseConstantSignal(SignalRepresentation):
+class PiecewiseConstantSignal(FixedSizeSignal):
     """Represents a piecewise constant signal.
 
         Args:
@@ -454,8 +444,10 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True, round_duration=True):
-        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name, clip=clip)
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True,
+                 round_duration=True):
+        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name,
+                         clip=clip)
         self._piece_durations = piece_durations
         self._sampling_period = sampling_period
         self._round_duration = round_duration
@@ -464,13 +456,18 @@ class PiecewiseConstantSignal(SignalRepresentation):
         duration = sum(self._piece_durations)
         if self._round_duration:
             duration = round(duration, 0)
-        return "PiecewiseConstantSignal(\'{}\', [{}, {}], control_points={}, duration={}, piece_durations={}, sampling_period={})".format(self._name, self._min_value, self._max_value, self._N_control_points, duration, self._piece_durations, self._sampling_period)
+        return "PiecewiseConstantSignal(\'{}\', [{}, {}], control_points={}, duration={}, piece_durations={}, sampling_period={})".format(
+            self._name, self._min_value, self._max_value, self._N_control_points, duration, self._piece_durations,
+            self._sampling_period)
 
-    def synthesize_raw_signal(self, control_points):
+    def synthesize_signal(self):
         """Synthesize a raw signal (timestamps and values) from the control points."""
 
+        control_points = self._value
+
         if len(control_points) != self._N_control_points:
-            raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
+            raise ValueError(
+                "Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
 
         total_duration = sum(self._piece_durations)
         # We round to the nearest integer to avoid problems when the piece
@@ -488,7 +485,7 @@ class PiecewiseConstantSignal(SignalRepresentation):
         i = 0
         offset = 0
         for t in range(N_samples):
-            if self._sampling_period*t - offset >= self._piece_durations[i]:
+            if self._sampling_period * t - offset >= self._piece_durations[i]:
                 offset += self._piece_durations[i]
                 i += 1
             if t < N_samples - 1:
@@ -517,7 +514,8 @@ class Real(Feature):
         self._has_range = self._min_value is not None and self._max_value is not None
         self._clip = clip
         if self._has_range and self._min_value > self._max_value:
-            raise ValueError("The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
+            raise ValueError(
+                "The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     @property
     def range(self):
@@ -529,13 +527,13 @@ class Real(Feature):
     def __str__(self):
         return "Real(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
-    def pack(self, x):
+    def pack(self):
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
 
         M = self._max_value
         m = self._min_value
-        return 2*((x - m) / (M - m)) - 1
+        return 2 * ((self._value - m) / (M - m)) - 1
 
     def unpack(self, x):
         if not self._has_range:
@@ -543,14 +541,14 @@ class Real(Feature):
 
         M = self._max_value
         m = self._min_value
-        return 0.5*((M - m)*x + M + m)
+        self._value = 0.5 * ((M - m) * x + M + m)
 
-    def make_canonical(self, value):
+    def set(self, value):
         value = float(value)
         if self._has_range and self._clip:
             value = min(self._max_value, max(self._min_value, value))
         if self._has_range and value < self._min_value:
-            raise ValueError("Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
+            raise ValueError(
+                "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
-        return value
-
+        self._value = value

@@ -1,9 +1,8 @@
-import math
 import os
 
 import numpy as np
 
-from stgem.features import FeatureVector, Real, RawSignal, SignalRepresentation
+from stgem.features import FeatureVector, Real, FixedSizeSignal
 from stgem.sut import SystemUnderTest
 
 try:
@@ -142,11 +141,11 @@ class Matlab(SystemUnderTest):
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
-        for feature in self.inputs:
-            if isinstance(feature, SignalRepresentation):
-                inputs.append(feature.synthesize_raw_signal(input_fv[feature.name]))
+        for feature in input_fv.features:
+            if isinstance(feature, FixedSizeSignal):
+                inputs.append(feature.synthesize_signal())
             else:
-                inputs.append(input_fv[feature.name])
+                inputs.append(feature.get())
         return inputs
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
@@ -257,13 +256,15 @@ class Matlab(SystemUnderTest):
             """
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim + 2)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
+                                                nargout=self.odim + 2)
                 output_timestamps = matlab_result[0]
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
                 for idx in range(self.odim):
                     output_signals[idx] = np.asarray(matlab_result[2 + idx]).flatten()
             else:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
+                                                nargout=self.odim)
                 output_timestamps = matlab_result[0]
                 data = np.asarray(matlab_result[2])
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
@@ -306,4 +307,3 @@ class Matlab(SystemUnderTest):
                 return self._execute_signal_vector(timestamps, signals)
             else:
                 return self._execute_signal_signal(timestamps, signals)
-

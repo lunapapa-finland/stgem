@@ -1,6 +1,9 @@
+import math
+
 from stgem.budget import WallTime, TestCount
 from stgem.features import *
 from stgem.task import falsify
+
 
 # Define some arbitrary but complicated function.
 def f1(
@@ -31,9 +34,10 @@ def test_falsifyUsingWOGAN():
     # Falsify using a WOGAN generator.
     falsify(f1, "result>0", 100, exploit_generator="WOGAN")
 
+
 def test_s5():
-    def f2(x: PiecewiseConstantSignal(piece_durations=[6]*5, min_value=0, max_value=10)) \
-            -> RawSignal(name="y", min_value=0, max_value=20):
+    def f2(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
+            -> Signal(name="y", min_value=0, max_value=20):
         return [np.array(x) * 2]
 
     f = falsify(f2, "always[0,4] y<19", n=50)
@@ -42,10 +46,9 @@ def test_s5():
 def test_s6():
     def f1(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
             -> FeatureVector(features=[
-                RawSignal(name="y", min_value=0, max_value=20),
-                RawSignal(name="z", min_value=0, max_value=30)
+                Signal(name="y", min_value=0, max_value=20),
+                Signal(name="z", min_value=0, max_value=30)
             ]):
         return [np.array(x) * 2, np.array(x * 3)]
 
     f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
-

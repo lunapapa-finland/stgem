@@ -2,10 +2,11 @@ import traceback
 
 from stgem.features import *
 
+
 def test_fv_get_set():
     try:
         fv = FeatureVector(name="", features=[Real("x1", 0, 1), Real("x1", 0, 1)])
-    except ValueError:
+    except AssertionError:
         pass
 
     fv = FeatureVector(name="FV",
@@ -94,6 +95,7 @@ def test_fv_get_set():
     fv.e1 = -500
     assert fv.e1 == -100
 
+
 def test_fv_dict():
     # Test converting to dictionary.
     fv = FeatureVector(name="FV",
@@ -141,6 +143,7 @@ def test_fv_dict():
     assert v.name == "FV"
     assert v.to_dict() == d
 
+
 def test_fv_pack():
     # Test packing and unpacking without ranges.
     fv = FeatureVector(features=[RealVector(2, name="x")])
@@ -162,15 +165,15 @@ def test_fv_pack():
 
     # Test packing and unpacking of Reals and RealVectors.
     fv = FeatureVector(features=[
-                           Real("e1", -100, 100),
-                           Real("e2", 100, 200),
-                           FeatureVector(name="e3",
-                                         features=[
-                                             Real("d1", -100, 100),
-                                             Real("d2", 100, 200),
-                                         ]),
-                           RealVector(2, name="e4", min_value=0, max_value=500)
-                       ]).set([-100, 150, [-50, 175], [0, 500]])
+        Real("e1", -100, 100),
+        Real("e2", 100, 200),
+        FeatureVector(name="e3",
+                      features=[
+                          Real("d1", -100, 100),
+                          Real("d2", 100, 200),
+                      ]),
+        RealVector(2, name="e4", min_value=0, max_value=500)
+    ]).set([-100, 150, [-50, 175], [0, 500]])
     d = {
         "e1": -100,
         "e2": 150,
@@ -186,8 +189,8 @@ def test_fv_pack():
     assert fv.dimension == 6
 
     assert np.array_equal(fv.pack(), packed)
-    assert fv.unpack(packed)[:3] == [-100.0, 150.0, [-50.0, 175.0]]
-    assert np.array_equal(fv.unpack(packed)[-1], np.array([0, 500]))
+    assert fv.unpack(packed).to_list()[:3] == [-100.0, 150.0, [-50.0, 175.0]]
+    assert np.array_equal(fv.unpack(packed).to_list()[-1], np.array([0, 500]))
     fv.set([100, 200, [100, 200], [500, 0]])
     fv.set_packed(packed)
     d2 = fv.to_dict()
@@ -195,8 +198,7 @@ def test_fv_pack():
         assert d2[k] == d[k]
     assert np.array_equal(d2["e4"], d["e4"])
 
-    # TODO: Do we want to support this? Why not just create a new feature vector and use set_packed?
-    fv = FeatureVector.from_packed_values(features=fv._features, values=[-1, 0, -0.5, 0.5, -1, 1])
+    fv.unpack([-1, 0, -0.5, 0.5, -1, 1])
     d2 = fv.to_dict()
     for k in ["e1", "e2", "e3"]:
         assert d2[k] == d[k]
@@ -204,31 +206,32 @@ def test_fv_pack():
 
     # Test packing and unpacking of signal representations.
     fv = FeatureVector(features=[
-                           PiecewiseConstantSignal([10]*5, name="e1", min_value=1, max_value=5),
-                           Real("e2", 100, 200),
-                           PiecewiseConstantSignal([5]*3, name="e3", min_value=-100, max_value=100)
-                       ]).set([[5,4,3,2,1], 150, [-100,0,100]])
+        PiecewiseConstantSignal([10] * 5, name="e1", min_value=1, max_value=5),
+        Real("e2", 100, 200),
+        PiecewiseConstantSignal([5] * 3, name="e3", min_value=-100, max_value=100)
+    ]).set([[5, 4, 3, 2, 1], 150, [-100, 0, 100]])
     d = {
-        "e1": [5,4,3,2,1],
+        "e1": [5, 4, 3, 2, 1],
         "e2": 150,
-        "e3": [-100,0,100]
+        "e3": [-100, 0, 100]
     }
 
-    packed = np.array([1.0, 0.5, 0.0, -0.5, -1.0 , 0.0, -1.0, 0, 1.0])
+    packed = np.array([1.0, 0.5, 0.0, -0.5, -1.0, 0.0, -1.0, 0, 1.0])
 
     assert len(fv) == 3
-    assert fv.dimension == 5 + 1 +3
+    assert fv.dimension == 5 + 1 + 3
 
     assert np.array_equal(fv.pack(), packed)
-    assert np.array_equal(fv.unpack(packed)[0], np.array([5,4,3,2,1]))
+    assert np.array_equal(fv.unpack(packed)[0], np.array([5, 4, 3, 2, 1]))
     assert fv.unpack(packed)[1] == 150
-    assert np.array_equal(fv.unpack(packed)[2], np.array([-100,0,100]))
-    fv.set([[1]*5, 100, [100]*3])
+    assert np.array_equal(fv.unpack(packed)[2], np.array([-100, 0, 100]))
+    fv.set([[1] * 5, 100, [100] * 3])
     fv.set_packed(packed)
     d2 = fv.to_dict()
     assert np.array_equal(d2["e1"], d["e1"])
     assert d2["e2"] == d["e2"]
     assert np.array_equal(d2["e3"], d["e3"])
+
 
 def test_fv_custom():
     """Test a custom feature."""
@@ -246,12 +249,13 @@ def test_fv_custom():
         Obstacle("obstacle3")
     ])
 
-    assert fvuav.dimension == 3*4
+    assert fvuav.dimension == 3 * 4
 
     fvuav.obstacle1.x = 100
     fvuav.obstacle1.y = 100
     fvuav.obstacle2.x = 0
     fvuav.obstacle2.y = 0
+
 
 def test_synthesize():
     fv = FeatureVector(
@@ -261,34 +265,35 @@ def test_synthesize():
                 name="THROTTLE",
                 min_value=0,
                 max_value=100,
-                piece_durations=[5]*6,
+                piece_durations=[5] * 6,
                 sampling_period=0.01
-                ),
+            ),
             PiecewiseConstantSignal(
                 name="BRAKE",
                 min_value=0,
                 max_value=325,
-                piece_durations=[5]*6,
+                piece_durations=[5] * 6,
                 sampling_period=0.1
-                )
+            )
         ]
     )
-    fv.set([[1,2,3,4,5,6], [6,5,4,3,2,1]])
+    fv.set([[1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1]])
 
-    t, v = fv.feature("THROTTLE").synthesize_raw_signal(fv["THROTTLE"])
+    t, v = fv.feature("THROTTLE").synthesize_signal()
     assert len(t) == int(30 / 0.01) + 1
     assert t[0] == 0
     assert t[-1] == 30
     for i in range(6):
-        assert v[int(i*5/0.01)] == i + 1
+        assert v[int(i * 5 / 0.01)] == i + 1
     return
 
-    t, v = fv.feature("BRAKE").synthesize_raw_signal(fv["BRAKE"])
+    t, v = fv.feature("BRAKE").synthesize_signal()
     assert len(t) == int(30 / 0.1) + 1
     assert t[0] == 0
     assert t[-1] == 30
     for i in range(6):
-        assert v[int(i*5/0.01)] == 6 - i
+        assert v[int(i * 5 / 0.01)] == 6 - i
+
 
 def test_iteration():
     fv = FeatureVector(features=[
@@ -297,4 +302,3 @@ def test_iteration():
     ])
     for f in fv:
         assert isinstance(f, Real)
-
