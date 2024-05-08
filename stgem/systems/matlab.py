@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 
-from stgem.features import FeatureVector, Real, Signal, SignalRepresentation
+from stgem.features import FeatureVector, Real, RawSignal, SignalRepresentation
 from stgem.sut import SystemUnderTest
 
 try:
@@ -74,8 +74,8 @@ class Matlab(SystemUnderTest):
         # Expect all features in a given vector to be the same type, as mixing them would
         # currently be undefined behaviour.
         # Use the first feature as the reference type
-        inputRef = type(inputs.feature(inputs._names[0]))
-        outputRef = type(outputs.feature(outputs._names[0]))
+        inputRef = type(inputs.feature(inputs.names[0]))
+        outputRef = type(outputs.feature(outputs.names[0]))
         if not all(inputRef == type(i) for i in inputs) and not all(outputRef == type(o) for o in outputs):
             raise Exception('All inputs/outputs in a given vector must be the same.')
 
@@ -159,7 +159,7 @@ class Matlab(SystemUnderTest):
             assert len(values[idx]) == len(timestamps), 'Length of values and timestamps do not match'
             toSet.append([timestamps, values[idx]] if timestamps is not None else values[idx])
 
-        fv._set(toSet)
+        fv.set(toSet)
         return fv
 
     def __del__(self):

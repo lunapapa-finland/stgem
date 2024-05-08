@@ -3,7 +3,7 @@ import copy, unittest, traceback
 import numpy as np
 import pandas as pd
 
-from stgem.features import FeatureVector, Real, Signal
+from stgem.features import FeatureVector, Real, RawSignal
 from stgem.monitor.pystl.parser import parse
 from stgem.monitor.stl import STLRobustness, robustness
 import stgem.monitor.pystl.robustness as STL
@@ -93,7 +93,7 @@ class TestSTL(unittest.TestCase):
             Real("x1", min_value=0, max_value=10),
             Real("x2", min_value=0, max_value=20),
             Real("x3", min_value=0, max_value=30)
-        ])._set([5, 3, 10])
+        ]).set([5, 3, 10])
 
         formula = "x1 > -10 and x2 < 15"
         monitor = STLRobustness(formula)
@@ -106,9 +106,9 @@ class TestSTL(unittest.TestCase):
         # ---------------------------------------------------------------------
         # Signals.
         f = FeatureVector(features=[
-            Signal(name="x1", min_value=0, max_value=10),
-            Signal(name="x2", min_value=0, max_value=10),
-        ])._set([[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0]])
+            RawSignal(name="x1", min_value=0, max_value=10),
+            RawSignal(name="x2", min_value=0, max_value=10),
+        ]).set([[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0]])
 
         formula = "always[0,2] ( (x1 <= 4) and (x2 > 3) )"
         monitor = STLRobustness(formula)

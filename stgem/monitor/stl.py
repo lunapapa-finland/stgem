@@ -3,7 +3,7 @@ from typing import Union
 import numpy as np
 
 import stgem.monitor.pystl.robustness as STL
-from stgem.features import FeatureVector, Signal, SignalRepresentation
+from stgem.features import FeatureVector, RawSignal, SignalRepresentation
 from stgem.monitor import Monitor
 from stgem.monitor.pystl.parser import parse
 
@@ -114,7 +114,7 @@ class STLRobustness(Monitor):
             x.upper_time_bound = x.old_upper_time_bound
 
     def _evaluate_signal_fv(self, fv: FeatureVector, strict_horizon_check: bool = True, scale: bool = False) -> float:
-        ranges = fv._ranges_by_name()
+        ranges = fv.ranges
 
         # TODO: Is it necessary that a feature vector has ranges?
         # TODO: Do signals and scalars work well when mixed?
@@ -125,7 +125,7 @@ class STLRobustness(Monitor):
             if not var in fv:
                 raise ValueError("Variable '{}' not found in the given feature vector.".format(var))
 
-            if isinstance(fv.feature(var), Signal):
+            if isinstance(fv.feature(var), RawSignal):
                 timestamps = fv[var][0]
                 values = fv[var][1]
             elif isinstance(fv.feature(var), SignalRepresentation):

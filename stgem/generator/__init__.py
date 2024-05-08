@@ -100,5 +100,9 @@ class ZeroLevelGenerator:
     def generate_next(self, budget_remaining: float = 1.0) -> tuple[FeatureVector, float]:
         assert self.search_space.input_vector
         nv, estimation = self.generate_next_normalized(budget_remaining)
-        v = FeatureVector(features=self.search_space.input_vector._features, from_normalized_values=nv), estimation
-        return v
+
+        v = self.search_space.new_ifv()
+        v.set_packed(nv)
+
+        return v, estimation
+

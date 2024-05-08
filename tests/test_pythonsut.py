@@ -9,7 +9,7 @@ from stgem.sut import PythonFunctionSystemUnderTest, as_SystemUnderTest
 def test_annotation_failure():
     # Test some failures in annotation.
 
-    def f(x, y) -> Signal(name="o", min_value=0, max_value=20):
+    def f(x, y) -> RawSignal(name="o", min_value=0, max_value=20):
         return np.array(x)*2
 
     try:
@@ -42,7 +42,7 @@ def test_1():
     sut = as_SystemUnderTest(f)
 
     ifv = sut.new_ifv()
-    ifv._set(ifv._from_normalized_value([-1, -1, 0, 0, 1]))
+    ifv.set_packed([-1, -1, 0, 0, 1])
 
     ofv = sut.execute_test_fv(ifv)
     assert np.all(ofv["y"] == np.array([0.0, 0.0, 5.0, 5.0, 10.0])*2)
@@ -57,7 +57,7 @@ def test_2():
     sut = as_SystemUnderTest(f)
     
     ifv = sut.new_ifv()
-    ifv._set(ifv._from_normalized_value([0.0]))
+    ifv.set_packed([0.0])
 
     ofv = sut.execute_test_fv(ifv)
     assert ofv["o"] == 10.0

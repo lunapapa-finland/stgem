@@ -13,6 +13,7 @@ from stgem.sut import SystemUnderTest
 
 
 class TestHeuristic():
+
     def __init__(self, budget: Budget):
         self.budget = budget
 
@@ -124,6 +125,7 @@ class TestHeuristic():
 
 
 class OfflineTestGeneration(TestHeuristic):
+
     def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, budget: Budget):
         super().__init__(budget)
         self.ss = None
@@ -136,7 +138,7 @@ class OfflineTestGeneration(TestHeuristic):
 
     def step(self):
         input_fv, _ = self.generator.generate_next(budget_remaining=self.budget.remaining())
-        return input_fv._to_dict()
+        return input_fv.to_dict()
 
 
 class ExploreExploitOneGoal(TestHeuristic):
@@ -190,7 +192,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         self.min_fitness = min(fitness, self.min_fitness)
         self.ss.record(input_fv, fitness)
 
-        r = {'generator': generator.__class__.__name__, 'fitness': fitness} | input_fv._to_dict() | output_fv._to_dict()
+        r = {'generator': generator.__class__.__name__, 'fitness': fitness} | input_fv.to_dict() | output_fv.to_dict()
         return r
 
 

@@ -13,6 +13,10 @@ class Feature:
     def dimension(self):
         return 1
 
+    @property
+    def range(self):
+        return None
+
     def pack(self, value):
         """Pack the value into an array of floats in [-1, 1]."""
 
@@ -78,7 +82,7 @@ class FeatureVector(Feature):
     def names(self):
         """Return the feature names in order."""
 
-        return [c.name for c in self._features]
+        return [f.name for f in self._features]
 
     def feature(self, name: str) -> Feature:
         """Returns the feature with the given name."""
@@ -98,7 +102,7 @@ class FeatureVector(Feature):
 
     @property
     def ranges(self):
-        return [c._ranges() for c in self._features]
+        return {f.name:f.range for f in self._features}
 
     @property
     def dimension(self):
@@ -294,7 +298,7 @@ class FeatureVector(Feature):
 
 class RealVector(Feature):
 
-    def __init__(self, dimension, name="", min_value=None, max_value=None, clip=True):
+    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=True):
         super().__init__(name)
 
         assert type(dimension) == int, "Dimension must be an integer"
@@ -314,6 +318,13 @@ class RealVector(Feature):
     def dimension(self):
         return self._dimension
 
+    @property
+    def range(self):
+        if self._has_range:
+            return [self._min_value, self._max_value]
+        else:
+            return None
+
     def pack(self, x):
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
@@ -327,6 +338,8 @@ class RealVector(Feature):
         if not self._has_range:
             raise Exception("Cannot unpack without value range information.")
 
+        if np.isscalar(x):
+            x = [x]
         x = np.array(x)
         M = self._max_value
         m = self._min_value
@@ -373,6 +386,13 @@ class RawSignal(Feature):
     def dimension(self):
         return 2
 
+    @property
+    def range(self):
+        if self._has_range:
+            return [self._min_value, self._max_value]
+        else:
+            return None
+
     def pack(self, x):
         # We could in principle pack a raw signal (the only problem for
         # unpacking is the unspecified length), but we do not see a current use
@@ -388,12 +408,14 @@ class RawSignal(Feature):
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
             t = self._sampling_period*np.arange(len(values))
+            v = np.array(values)
         else:
             t = np.array(values[0])
+            v = np.array(values[1])
 
         # Convert values.
         # We truncate the samples to timestamp length.
-        v = np.array(values[0])[:len(t)]
+        v = v[:len(t)]
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 
@@ -496,6 +518,13 @@ class Real(Feature):
         self._clip = clip
         if self._has_range and self._min_value > self._max_value:
             raise ValueError("The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
+
+    @property
+    def range(self):
+        if self._has_range:
+            return [self._min_value, self._max_value]
+        else:
+            return None
 
     def __str__(self):
         return "Real(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
