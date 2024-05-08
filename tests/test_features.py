@@ -29,6 +29,18 @@ def test_fv_get_set():
     assert "foo" not in fv
     assert fv.names == ["e1", "e2", "e3", "e4"]
 
+    # Check for accessing features.
+    assert fv.feature("e1") is fv._features[0]
+    assert fv.feature("e3") is fv._features[2]
+    assert fv.feature("e3.d1") is fv._features[2]._features[0]
+    try:
+        fv.feature("foo")
+        assert False
+    except Exception as E:
+        if not E.args[0].startswith("No feature"):
+            traceback.print_exc()
+            raise
+
     # Check for feature values.
     assert fv.e1 is None
     try:
@@ -190,7 +202,33 @@ def test_fv_pack():
         assert d2[k] == d[k]
     assert np.array_equal(d2["e4"], d["e4"])
 
-    # TODO: Test also packings of all the other Features not just Reals and RealVectors.
+    # Test packing and unpacking of signal representations.
+    fv = FeatureVector(features=[
+                           PiecewiseConstantSignal([10]*5, name="e1", min_value=1, max_value=5),
+                           Real("e2", 100, 200),
+                           PiecewiseConstantSignal([5]*3, name="e3", min_value=-100, max_value=100)
+                       ]).set([[5,4,3,2,1], 150, [-100,0,100]])
+    d = {
+        "e1": [5,4,3,2,1],
+        "e2": 150,
+        "e3": [-100,0,100]
+    }
+
+    packed = np.array([1.0, 0.5, 0.0, -0.5, -1.0 , 0.0, -1.0, 0, 1.0])
+
+    assert len(fv) == 3
+    assert fv.dimension == 5 + 1 +3
+
+    assert np.array_equal(fv.pack(), packed)
+    assert np.array_equal(fv.unpack(packed)[0], np.array([5,4,3,2,1]))
+    assert fv.unpack(packed)[1] == 150
+    assert np.array_equal(fv.unpack(packed)[2], np.array([-100,0,100]))
+    fv.set([[1]*5, 100, [100]*3])
+    fv.set_packed(packed)
+    d2 = fv.to_dict()
+    assert np.array_equal(d2["e1"], d["e1"])
+    assert d2["e2"] == d["e2"]
+    assert np.array_equal(d2["e3"], d["e3"])
 
 def test_fv_custom():
     """Test a custom feature."""
@@ -215,15 +253,6 @@ def test_fv_custom():
     fvuav.obstacle2.x = 0
     fvuav.obstacle2.y = 0
 
-def test_signal2():
-    fvt = FeatureVector(name="car", features=[
-        Signal(name="GAS", min_value=0, max_value=5),
-        Signal(name="BREAK", min_value=0, max_value=5),
-    ])._set([[[1], [1]], [[1], [3]]])
-
-    print(fvt._as_normalized_array())
-
-
 def test_synthesize():
     fv = FeatureVector(
         name="inputs",
@@ -244,7 +273,7 @@ def test_synthesize():
                 )
         ]
     )
-    fv._set([[1,2,3,4,5,6], [6,5,4,3,2,1]])
+    fv.set([[1,2,3,4,5,6], [6,5,4,3,2,1]])
 
     t, v = fv.feature("THROTTLE").synthesize_raw_signal(fv["THROTTLE"])
     assert len(t) == int(30 / 0.01) + 1
@@ -263,9 +292,9 @@ def test_synthesize():
 
 def test_iteration():
     fv = FeatureVector(features=[
-        Real('v1'),
-        Real('v2')
+        Real("v1"),
+        Real("v2")
     ])
-    for feature in fv:
-        assert isinstance(feature, Real)
+    for f in fv:
+        assert isinstance(f, Real)
 

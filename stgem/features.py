@@ -80,6 +80,22 @@ class FeatureVector(Feature):
 
         return [c.name for c in self._features]
 
+    def feature(self, name: str) -> Feature:
+        """Returns the feature with the given name."""
+
+        if not isinstance(name, str):
+            raise ValueError("Feature names should be strings.")
+
+        ns = name.split(".")
+        try:
+            idx = self.names.index(ns[0])
+            if len(ns) > 1:
+                return self._features[idx].feature(".".join(ns[1:]))
+            else:
+                return self._features[idx]
+        except:
+            raise ValueError("No feature with name '{}'.".format(name))
+
     @property
     def ranges(self):
         return [c._ranges() for c in self._features]
@@ -314,7 +330,7 @@ class RealVector(Feature):
         x = np.array(x)
         M = self._max_value
         m = self._min_value
-        return 0.5*((M - m)*x + M - m)
+        return 0.5*((M - m)*x + M + m)
 
     def make_canonical(self, value):
         try:
@@ -330,109 +346,94 @@ class RealVector(Feature):
         return v
 
 
-class Signal(Feature):
+class RawSignal(Feature):
+    """A feature that represents a raw signal (real-valued function of time)
+    that can have arbitrary many samples. A raw signal cannot be packed or
+    unpacked."""
 
-    def __init__(self, name="", sampling_period=1, min_value=-math.inf, max_value=+math.inf):
-        """Represents a signal that is simply a real-valued function of time.
-
-        Args:
+    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=True):
+        """Args:
             name (str, optional): Name of the signal. Defaults to empty.
+            min_value (Union[int,float], optional): Minimum value of signal. Defaults to Non.
+            max_value (Union[int,float], optional): Maximum value of signal. Defaults to None.
             sampling_period (Union[int,float], optional): How frequently to sample the signal. Defaults to 1.
-            min_value (Union[int,float], optional): Minimum value of signal. Defaults to -math.inf.
-            max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf."""
+            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True."""
 
         super().__init__(name)
         self._min_value = min_value
         self._max_value = max_value
+        self._has_range = self._min_value is not None and self._max_value is not None
+        self._clip = clip
         self._sampling_period = sampling_period
-        # TODO: self._samples, self._values, remove these etc.
 
     def __str__(self):
-        return "Signal(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
+        return "RawSignal(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
     @property
     def dimension(self):
         return 2
 
-    def _default_values(self):
-        # TODO: Think of this.
-        return []
+    def pack(self, x):
+        # We could in principle pack a raw signal (the only problem for
+        # unpacking is the unspecified length), but we do not see a current use
+        # for this feature, so we skip implementing it.
+        raise Exception("A raw signal cannot be packed.")
 
-    def _ranges(self):
-        return [self._min_value, self._max_value]
-
-    def samples(self, values):
-        return self._samples(values)
-
-    def _samples(self, values):
-        if len(values) == 2 and not np.isscalar(values[0]):
-            # values are two lists: sampes and timestamps
-            return values[1]
-        else:
-            return values
-
-    def _normalized_value(self, values):
-        r = []
-        if len(values) == 2 and not np.isscalar(values[0]):
-            # Values are two lists: timestamps and samples.
-            values = values[1]
-        for v in values:
-            r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
-        return r
-
-    def _from_normalized_value(self, nv):
-        if np.isscalar(nv):
-            nv = [nv]
-        r = []
-        # TODO change this code to np
-        for i in range(self._dimension):
-            v = (self._max_value - self._min_value) * (nv[i] + 1) / 2 + self._min_value
-            r.append(v)
-        return r
+    def unpack(self, x):
+        raise Exception("A raw signal cannot be unpacked.")
 
     def make_canonical(self, values):
+        # Convert timestamps.
         if np.isscalar(values[0]):
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
-            return [[i * self._sampling_period for i in range(len(values))], values]
+            t = self._sampling_period*np.arange(len(values))
         else:
-            # We take the first element as timestamp and the second as samples.
-            # We truncate the samples to timestamp length.
-            return [values[0], values[1][:len(values[0])]]
+            t = np.array(values[0])
+
+        # Convert values.
+        # We truncate the samples to timestamp length.
+        v = np.array(values[0])[:len(t)]
+        if self._has_range and self._clip:
+            np.clip(v, self._min_value, self._max_value, out=v)
+
+        return [t, v]
+
 
 class SignalRepresentation(RealVector):
-    """
-        Abstract class.
-        Represents a partial signal that has to be synthesized to be useful.
+    """Base class for signal representations that can be synthesized to raw signals.
 
         Args:
-            N_control_points (int): Number of partial datapoints
+            N_control_points (int): Number of control points.
             min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
             max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
-    """
-    def __init__(self, N_control_points=0, min_value=None, max_value=None, name=""):
-        super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name)
+            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True."""
+
+    def __init__(self, N_control_points=0, min_value=None, max_value=None, name="", clip=True):
+        super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._N_control_points = N_control_points
 
     def synthesize_raw_signal(self, control_points):
         raise NotImplementedError()
 
+
 class PiecewiseConstantSignal(SignalRepresentation):
-    """
-        Represents a partial signal that is constant for x duration, also known as a step function.
+    """Represents a piecewise constant signal.
 
         Args:
             piece_durations (list[int]): A list of how long each piece of the signal is.
-            sampling_period (float): Duration between samples.
+            sampling_period (float): Duration between time samples.
             min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
             max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
-    """
+            clip (bool, optional): Indicates if control points should be clipped to range.
+            round_duration (bool, optional): Indicates if the summed durations should be rounded to the nearest integer."""
+
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", round_duration=True):
-        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name)
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True, round_duration=True):
+        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations
         self._sampling_period = sampling_period
         self._round_duration = round_duration
@@ -477,19 +478,14 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
 
 class Real(Feature):
-    """
-    A variable (float) over a continuous range [min_value, max_value].
+    """A real number (float).
 
     Args:
         name (str): Name of the real.
-
-        min_value (float): Minimum value this real can be. Defaults to -math.inf
-
-        max_value (float): Maximum value this real can be. Defaults to math.inf
-
-        clip (bool): Whether the set value should be clamped into the range,
-        or raise a ValueError. Defaults to True
-    """
+        min_value (float): Minimum value this real can be. Defaults to None.
+        max_value (float): Maximum value this real can be. Defaults to None.
+        clip (bool): Whether the set value should be clipped into the range,
+        or raise a ValueError. Defaults to True"""
 
     def __init__(self, name="", min_value=None, max_value=None, clip=True):
         super().__init__(name)
