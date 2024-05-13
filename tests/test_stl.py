@@ -1,12 +1,15 @@
-import copy, unittest, traceback
+import copy
+import traceback
+import unittest
 
 import numpy as np
 import pandas as pd
 
+import stgem.monitor.pystl.robustness as STL
 from stgem.features import FeatureVector, Real, Signal
 from stgem.monitor.pystl.parser import parse
-from stgem.monitor.stl import STLRobustness, robustness
-import stgem.monitor.pystl.robustness as STL
+from stgem.monitor.stl import STLRobustness
+
 
 class TestSTL(unittest.TestCase):
 
@@ -93,7 +96,7 @@ class TestSTL(unittest.TestCase):
             Real("x1", min_value=0, max_value=10),
             Real("x2", min_value=0, max_value=20),
             Real("x3", min_value=0, max_value=30)
-        ])._set([5, 3, 10])
+        ]).set([5, 3, 10])
 
         formula = "x1 > -10 and x2 < 15"
         monitor = STLRobustness(formula)
@@ -108,7 +111,7 @@ class TestSTL(unittest.TestCase):
         f = FeatureVector(features=[
             Signal(name="x1", min_value=0, max_value=10),
             Signal(name="x2", min_value=0, max_value=10),
-        ])._set([[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0]])
+        ]).set([[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0]])
 
         formula = "always[0,2] ( (x1 <= 4) and (x2 > 3) )"
         monitor = STLRobustness(formula)
@@ -122,7 +125,7 @@ class TestSTL(unittest.TestCase):
         time = data["time"].tolist()
         speed = data["SPEED"].tolist()
         rpm = data["RPM"].tolist()
-        s3 = 10000*np.ones_like(speed)
+        s3 = 10000 * np.ones_like(speed)
 
         d = {
             "SPEED": [time, speed],
@@ -174,10 +177,10 @@ class TestSTL(unittest.TestCase):
 
         # ---------------------------------------------------------------------
         # Test time horizon.
-        t = [0.5*i for i in range(21)]
+        t = [0.5 * i for i in range(21)]
         #     0  0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10
-        s1 = [0, 0,  0,  6,  0,  0,  6,  0,  0,  6,  0,  0,  5,  0,  0,  0,  0,  0,  6,  0,  0]
-        s2 = [0, 0,  0,  0,  0,  0,  4,  0,  0,  0,  4,  0,  4,  4,  4,  0,  0,  0,  4,  0,  0]
+        s1 = [0, 0, 0, 6, 0, 0, 6, 0, 0, 6, 0, 0, 5, 0, 0, 0, 0, 0, 6, 0, 0]
+        s2 = [0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 4, 4, 4, 0, 0, 0, 4, 0, 0]
         d = {
             "s1": [t, s1],
             "s2": [t, s2]
@@ -272,6 +275,6 @@ class TestSTL(unittest.TestCase):
         _, _, effective_range = formula.eval(trajectories, signal_ranges)
         assert (effective_range[0] == [-4500, 200]).all()
 
+
 if __name__ == "__main__":
     unittest.main()
-

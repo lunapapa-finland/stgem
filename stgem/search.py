@@ -19,7 +19,7 @@ class SearchSpace:
         assert not (input_vector and input_dimension > 0)
 
         if input_vector:
-            input_dimension = input_vector._dimension
+            input_dimension = input_vector.dimension
 
         self.input_vector = input_vector
         self.input_dimension = input_dimension
@@ -44,6 +44,9 @@ class SearchSpace:
     def rng_state(self, value: dict):
         self.rng = value["numpy"]
         torch.random.set_rng_state(value["torch.random"])
+
+    def new_ifv(self):
+        return self.input_vector(name=self.input_vector.name)
 
     def is_valid(self, input: np.array) -> bool:
         # This is here until valid tests are changed to preconditions. This
@@ -77,8 +80,8 @@ class SearchSpace:
         else:
             self.O = np.append(self.O, [output], axis=0)
 
-    def record(self, input: FeatureVector, output: Union[np.array, float]):
-        self.record_normalized(input._as_normalized_array(), output)
+    def record(self, ifv: FeatureVector, output: Union[np.array, float]):
+        self.record_normalized(ifv.pack(), output)
 
     # TODO: Add a method record dataframe to record all the rows in a df
     def known_inputs(self):

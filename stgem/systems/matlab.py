@@ -1,9 +1,8 @@
-import math
 import os
 
 import numpy as np
 
-from stgem.features import FeatureVector, Real, Signal, SignalRepresentation
+from stgem.features import FeatureVector, Real, SignalRepresentation
 from stgem.sut import SystemUnderTest
 
 try:
@@ -74,8 +73,8 @@ class Matlab(SystemUnderTest):
         # Expect all features in a given vector to be the same type, as mixing them would
         # currently be undefined behaviour.
         # Use the first feature as the reference type
-        inputRef = type(inputs.feature(inputs._names[0]))
-        outputRef = type(outputs.feature(outputs._names[0]))
+        inputRef = type(inputs.feature(inputs.names[0]))
+        outputRef = type(outputs.feature(outputs.names[0]))
         if not all(inputRef == type(i) for i in inputs) and not all(outputRef == type(o) for o in outputs):
             raise Exception('All inputs/outputs in a given vector must be the same.')
 
@@ -142,11 +141,11 @@ class Matlab(SystemUnderTest):
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
-        for feature in self.inputs:
+        for feature in input_fv.features:
             if isinstance(feature, SignalRepresentation):
-                inputs.append(feature.synthesize_raw_signal(input_fv[feature.name]))
+                inputs.append(feature.synthesize_signal())
             else:
-                inputs.append(input_fv[feature.name])
+                inputs.append(feature.get())
         return inputs
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
@@ -159,7 +158,7 @@ class Matlab(SystemUnderTest):
             assert len(values[idx]) == len(timestamps), 'Length of values and timestamps do not match'
             toSet.append([timestamps, values[idx]] if timestamps is not None else values[idx])
 
-        fv._set(toSet)
+        fv.set(toSet)
         return fv
 
     def __del__(self):
@@ -257,13 +256,15 @@ class Matlab(SystemUnderTest):
             """
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim + 2)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
+                                                nargout=self.odim + 2)
                 output_timestamps = matlab_result[0]
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
                 for idx in range(self.odim):
                     output_signals[idx] = np.asarray(matlab_result[2 + idx]).flatten()
             else:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
+                                                nargout=self.odim)
                 output_timestamps = matlab_result[0]
                 data = np.asarray(matlab_result[2])
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
@@ -306,4 +307,3 @@ class Matlab(SystemUnderTest):
                 return self._execute_signal_vector(timestamps, signals)
             else:
                 return self._execute_signal_signal(timestamps, signals)
-

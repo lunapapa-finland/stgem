@@ -114,7 +114,7 @@ class STLRobustness(Monitor):
             x.upper_time_bound = x.old_upper_time_bound
 
     def _evaluate_signal_fv(self, fv: FeatureVector, strict_horizon_check: bool = True, scale: bool = False) -> float:
-        ranges = fv._ranges_by_name()
+        ranges = fv.ranges
 
         # TODO: Is it necessary that a feature vector has ranges?
         # TODO: Do signals and scalars work well when mixed?
@@ -129,7 +129,7 @@ class STLRobustness(Monitor):
                 timestamps = fv[var][0]
                 values = fv[var][1]
             elif isinstance(fv.feature(var), SignalRepresentation):
-                timestamps, values = fv.feature(var).synthesize_raw_signal(fv[var])
+                timestamps, values = fv.feature(var).synthesize_signal()
             elif np.isscalar(fv[var]):
                 # For a scalar, fake a signal with single timestamp 0.
                 timestamps = [0]

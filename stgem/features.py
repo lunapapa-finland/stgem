@@ -1,5 +1,4 @@
 import copy
-import math
 
 import numpy as np
 
@@ -8,21 +7,31 @@ class Feature:
 
     def __init__(self, name=""):
         self._name = name
+        self._value = None
 
-    def _default_values(self):
-        raise NotImplemented
+    @property
+    def dimension(self):
+        return 1
 
-    def _from_normalized_value(self, value):
-        raise NotImplemented
+    @property
+    def range(self):
+        return None
 
-    def _normalized_value(self, value):
-        raise NotImplemented
+    def pack(self, value):
+        """Pack the value into an array of floats in [-1, 1]."""
 
-    def make_canonical(self, values):
-        """This is to ensure that when data for a feature is set, it is
-        transformed to an appropriate canonical form."""
+        raise NotImplementedError
 
-        return values
+    def unpack(self, value):
+        """Pack the value from an array of floats in [-1, 1]."""
+
+        raise NotImplementedError
+
+    def set(self, value):
+        raise NotImplementedError
+
+    def get(self):
+        return self._value
 
     @property
     def name(self):
@@ -31,134 +40,54 @@ class Feature:
 
 class FeatureVector(Feature):
 
-    def __init__(self, name="", values=None, from_normalized_values=None, features=None):
+    def __init__(self, name="", values=None, features=None):
         super().__init__(name)
+
+        assert features is not None
+        assert all([isinstance(f, Feature) for f in features]), "Incorrect feature type"
+        assert len(features) == len(set([f._name for f in features])), "Feature names should be unique"
+
         self._features = features
 
-        if features is not None:
-            for c in features:
-                assert isinstance(c, Feature)
+        if values is not None:
+            # Set feature values based on the given values.
+            self.set(values)
 
-        if from_normalized_values is not None:
-            self._values = self._from_normalized_value(from_normalized_values)
-        elif values is None:
-            self._values = self._default_values()
-        else:
-            self._set(values)
+    @property
+    def features(self):
+        return self._features
 
-        # assert self.is_consistent()
+    @property
+    def names(self):
+        """Return the feature names in order."""
 
-    def __call__(self, name=""):
-        # clone
-        new_feature = copy.deepcopy(self)
-        if name != "":
-            new_feature._name = name
-        return new_feature
+        return [f._name for f in self._features]
 
-    def _default_values(self):
-        r = []
-        for c in self._features:
-            if isinstance(c, FeatureVector):
-                c._values = c._default_values()
-                n = None
-            else:
-                n = c._default_values()
-            r.append(n)
-        return r
+    def feature(self, name: str) -> Feature:
+        """Returns the feature with the given name."""
 
-    def _to_dict(self):
-        r = {}
-        for f, v in zip(self._features, self._values):
-            if isinstance(f, FeatureVector):
-                for k, v in f._to_dict().items():
-                    r[f._name + "." + k] = v
-            else:
-                r[f._name] = v
-        return r
-
-    def __or__(self, other):
-        # TODO consider deep copy of values?
-        values = []
-        for v in self._values:
-            values.append(v)
-        for v in other._values:
-            values.append(v)
-
-        nv = FeatureVector(name=self._name, values=values, features=self._features + other._features)
-        return nv
-
-    def _from_normalized_value(self, nv):
-        r = []
-        i = 0
-        for c in self._features:
-            if c._dimension == 1:
-                v = nv[i]
-            else:
-                v = nv[i:i + c._dimension]
-            n = c._from_normalized_value(v)
-            i = i + c._dimension
-
-            r.append(n)
-        return r
-
-    def __contains__(self, key):
-        if not isinstance(key, str):
+        if not isinstance(name, str):
             raise ValueError("Feature names should be strings.")
 
-        ns = key.split(".")
+        ns = name.split(".")
         try:
-            idx = self._names.index(ns[0])
+            idx = self.names.index(ns[0])
             if len(ns) > 1:
-                return self._features[idx][".".join(ns[1:])]
+                return self._features[idx].feature(".".join(ns[1:]))
             else:
-                return True
-        except ValueError:
-            return False
+                return self._features[idx]
+        except:
+            raise ValueError("No feature with name '{}'.".format(name))
 
-    def __getattr__(self, item):
-        try:
-            n = [c._name for c in self.__dict__["_features"]]
-            idx = n.index(item)
-        except (ValueError, KeyError):
-            raise AttributeError(item)
+    @property
+    def ranges(self):
+        return {f._name: f.range for f in self._features}
 
-        v = self._values[idx]
-        if isinstance(self._features[idx], FeatureVector):
-            return self._features[idx]
-        return v
+    @property
+    def dimension(self):
+        """Return the dimension of self which is the dimension of the corresponding flattened vector."""
 
-    def __setattr__(self, key, value):
-        if key in ["_values", "_features", "_name"]:
-            self.__dict__[key] = value
-        else:
-            idx = self._names.index(key)
-            self._values[idx] = self._features[idx].make_canonical(value)
-
-    def __getitem__(self, key):
-        if isinstance(key, int):
-            return self._values[key]
-        elif isinstance(key, str):
-            ns = key.split(".")
-            idx = self._names.index(ns[0])
-            if len(ns) > 1:
-                return self._feature_by_name(ns[0]).__getitem__(".".join(ns[1:]))
-            else:
-                return self._values[idx]
-        else:
-            raise KeyError(key)
-
-    def __setitem__(self, key, value):
-        if isinstance(key, int):
-            self._values[key] = self._features[key].make_canonical(value)
-        elif isinstance(key, str):
-            ns = key.split(".")
-            idx = self._names.index(ns[0])
-            if len(ns) > 1:
-                return self._feature_by_name(ns[0]).__setitem__(".".join(ns[1:]), value)
-            else:
-                self._values[idx] = self._features[idx].make_canonical(value)
-        else:
-            raise KeyError(key)
+        return sum([c.dimension for c in self._features])
 
     def __len__(self):
         return len(self._features)
@@ -166,246 +95,380 @@ class FeatureVector(Feature):
     def __iter__(self):
         return iter(self._features)
 
-    @property
-    def _dimension(self):
-        return sum([c._dimension for c in self._features])
+    def __str__(self):
+        return "FeatureVector(\'{}\', ".format(self._name) + ", ".join(str(f) for f in self._features) + ")"
 
-    def _from_values(self, values):
-        assert len(values) == len(self._features)
-        return FeatureVector(values=values, features=copy.deepcopy(self._features))
+    def __call__(self, name=""):
+        """Return a copy of the current feature vector without values."""
 
-    def _to_values(self):
-        return copy.deepcopy(self._values)
+        return FeatureVector(name=name, features=copy.deepcopy(self._features))
 
-    def _set(self, value):
-        assert len(value) == len(self._features)
-        r = []
-        for v, f in zip(value, self._features):
-            if isinstance(f, FeatureVector):
-                if v is not None:
-                    f._set(v)
-                r.append(None)
+    def __contains__(self, key):
+        """Checks if a feature with the given name exists in the feature vector."""
+
+        if not isinstance(key, str):
+            raise ValueError("Feature names should be strings.")
+
+        ns = key.split(".")
+        try:
+            idx = self.names.index(ns[0])
+            if len(ns) > 1:
+                return self._features[idx][".".join(ns[1:])]
             else:
-                r.append(f.make_canonical(v))
-        self._values = r
+                return True
+        except ValueError:
+            return False
+
+    def __getattr__(self, key):
+        """Support accessing feature values using the dot notation."""
+
+        try:
+            return self.__getattribute__(key)
+        except AttributeError:
+            try:
+                names = [c._name for c in self.__dict__["_features"]]
+                idx = names.index(key)
+            except (ValueError, KeyError):
+                raise AttributeError(key)
+
+            if isinstance(self._features[idx], FeatureVector):
+                return self._features[idx]
+            else:
+                return self._features[idx]._value
+
+    def __setattr__(self, key, value):
+        """Support setting feature values using the dot notation."""
+
+        if key in ["_value", "_features", "_name"]:
+            self.__dict__[key] = value
+        else:
+            try:
+                idx = self.names.index(key)
+            except ValueError:
+                raise AttributeError(key)
+            self._features[idx].set(value)
+
+    def __getitem__(self, key):
+        """Support accessing feature values using the bracket notation. This
+        also supports accessing feature values by their index."""
+
+        # TODO: We should support slices.
+
+        if isinstance(key, int):
+            assert key >= 0 and key <= len(self._features)
+            if isinstance(self._features[key], FeatureVector):
+                return self._features[key]
+            else:
+                return self._features[key]._value
+
+        elif isinstance(key, str):
+            ns = key.split(".")
+            try:
+                idx = self.names.index(ns[0])
+            except ValueError:
+                raise ValueError("No feature with name '{}'.".format(ns[0]))
+            if len(ns) > 1:
+                return self._features[idx].__getitem__(".".join(ns[1:]))
+            else:
+                if isinstance(self._features[idx], FeatureVector):
+                    return self._features[idx]
+                else:
+                    return self._features[idx]._value
+        else:
+            raise KeyError(key)
+
+    def __setitem__(self, key, value):
+        """Support setting feature values using the bracket notation. This also
+        supports accessing feature values by their index."""
+
+        if isinstance(key, int):
+            assert key >= 0 and key <= len(self._features)
+            self._features[key].set(value)
+        elif isinstance(key, str):
+            ns = key.split(".")
+            try:
+                idx = self.names.index(ns[0])
+            except ValueError:
+                raise ValueError("No feature with name '{}'.".format(ns[0]))
+            if len(ns) > 1:
+                return self._features[idx].__setitem__(".".join(ns[1:]), value)
+            else:
+                self._features[idx].set(value)
+        else:
+            raise KeyError(key)
+
+    def set(self, values):
+        try:
+            iter(values)
+        except TypeError:
+            raise ValueError("Values to be set must be iterable.")
+
+        if len(values) != len(self._features):
+            raise ValueError("Cannot set {} features with {} values.".format(len(self._features), len(values)))
+
+        for v, f in zip(values, self._features):
+            f.set(v)
+
         return self
 
-    def _as_normalized_array(self):
-        r = np.zeros(self._dimension)
-        i = 0
-        for v, c in zip(self._values, self._features):
-            n = c._normalized_value(v)
-            r[i:i + c._dimension] = n
-            i = i + c._dimension
-        return r
+    def get(self):
+        return self.to_list()
 
-    def _normalized_value(self, v):
-        return self._as_normalized_array()
+    def set_packed(self, values):
+        self.unpack(values)
 
-    def _has_feature(self, name):
-        ns = name.split(".")
-        if ns[0] not in self._names:
-            return False
-        idx = self._names.index(ns[0])
-        if len(ns) > 1:
-            return self._features[idx]._has_feature(".".join(ns[1:]))
-        else:
-            return True
+    def to_dict(self):
+        """Return a dictionary with the feature vector values."""
 
-    def feature(self, name: str) -> Feature:
-        return self._feature_by_name(name)
-
-    def _feature_by_name(self, name):
-        ns = name.split(".")
-        idx = self._names.index(ns[0])
-        if len(ns) > 1:
-            return self._features[idx]._feature_by_name(".".join(ns[1:]))
-        else:
-            return self._features[idx]
-
-    def _features_by_name(self):
-        """Returns a dictionary with the components index by  names"""
-        d = {}
-        for c in self._features:
-            d[c._name] = c
-        return d
-
-    def _ranges_by_name(self):
-        """Returns a dictionary with the ranges index by variable names"""
         r = {}
-        for c in self._features:
-            if isinstance(c, FeatureVector):
-                for k, v in c._ranges_by_name().items():
-                    r[c._name + "." + k] = v
+        for f in self._features:
+            if isinstance(f, FeatureVector):
+                r[f._name] = f.to_dict()
             else:
-                r[c._name] = c._ranges()
-        # print(r)
+                r[f._name] = f._value
         return r
 
-    def _value_by_name(self, name):
-        ns = name.split(".")
-        idx = self._names.index(ns[0])
-        if len(ns) > 1:
-            return self._features[idx]._value_by_name(".".join(ns[1:]))
-        else:
-            return self._values[idx]
+    def to_list(self):
+        """Return a list with the feature vector values."""
 
-    @property
-    def _names(self):
-        return [c._name for c in self._features]
+        r = []
+        for f in self._features:
+            if isinstance(f, FeatureVector):
+                r.append(f.to_list())
+            else:
+                r.append(f._value)
+        return r
 
-    def _ranges(self):
-        return [c._ranges() for c in self._features]
+    def __or__(self, other):
+        """Merge the feature vector with another feature vector to obtain a new
+        feature vector."""
+
+        d = {}
+        for f in self:
+            d[f._name] = copy.deepcopy(f)
+        for f in other:
+            d[f._name] = copy.deepcopy(f)
+
+        features = list(d.values())
+        # TODO: Fix, this does not work correctly with nested FeatureVectors
+        return FeatureVector(name=self._name, features=features)
+
+    def pack(self):
+        """Pack self into a vector of length self.dimension of reals in the
+        interval [-1, 1]."""
+
+        r = np.zeros(self.dimension)
+        i = 0
+        for f in self._features:
+            n = f.pack()
+            r[i:i + f.dimension] = n
+            i += f.dimension
+        return r
+
+    def unpack(self, nv):
+        """Unpack an array of length self.dimension of reals in the interval
+        [-1, 1] and set the unpacked values as feature values."""
+
+        i = 0
+        for f in self._features:
+            if f.dimension == 1:
+                v = nv[i]
+            else:
+                v = nv[i:i + f.dimension]
+            f.unpack(v)
+            i += f.dimension
+        return self
 
 
 class RealVector(Feature):
 
-    def __init__(self, dimension, min_value, max_value, name=""):
-        assert type(dimension) == int, 'Dimension must be an integer'
+    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=True):
         super().__init__(name)
-        self.__dimension = dimension
+
+        assert type(dimension) == int, "Dimension must be an integer"
+
+        self._dimension = dimension
         self._min_value = min_value
         self._max_value = max_value
+        self._has_range = self._min_value is not None and self._max_value is not None
+        self._clip = clip
+        if self._has_range and self._min_value > self._max_value:
+            raise ValueError(
+                "The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
-        # assert self.is_consistent()
-
-    def _default_values(self):
-        r = [self._min_value] * self._dimension
-        return r
+    def __str__(self):
+        return "RealVector(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
 
     @property
-    def _dimension(self):
-        return self.__dimension
+    def dimension(self):
+        return self._dimension
 
-    def _from_normalized_value(self, nv):
-        if np.isscalar(nv):
-            nv = [nv]
-        r = []
-        # TODO change this code to np
-        for i in range(self._dimension):
-            v = (self._max_value - self._min_value) * (nv[i] + 1) / 2 + self._min_value
-            r.append(v)
-        return r
+    @property
+    def range(self):
+        if self._has_range:
+            return [self._min_value, self._max_value]
+        else:
+            return None
 
-    def _normalized_value(self, values):
-        r = []
-        for v in values:
-            r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
-        return r
+    def pack(self):
+        if not self._has_range:
+            raise Exception("Cannot pack without value range information.")
 
-    def _ranges(self):
-        return [self._min_value, self._max_value]
+        if self._value is None:
+            raise ValueError("Cannot pack as no value has been set.")
+
+        x = np.array(self._value)
+        M = self._max_value
+        m = self._min_value
+        return 2 * ((x - m) / (M - m)) - 1
+
+    def unpack(self, x):
+        if not self._has_range:
+            raise Exception("Cannot unpack without value range information.")
+
+        if np.isscalar(x):
+            x = [x]
+        x = np.array(x)
+        M = self._max_value
+        m = self._min_value
+        self._value = 0.5 * ((M - m) * x + M + m)
+
+    def set(self, value):
+        try:
+            iter(value)
+        except TypeError:
+            raise ValueError("Values must be iterable.")
+        v = np.array(value)
+        if len(v) != self.dimension:
+            raise ValueError("Expected a value of dimension {} got {}.".format(self.dimension, len(v)))
+        if self._has_range and self._clip:
+            np.clip(v, self._min_value, self._max_value, out=v)
+
+        self._value = v
 
 
 class Signal(Feature):
+    """A feature that represents a raw signal (real-valued function of time)
+    that can have arbitrary many samples. A raw signal cannot be packed or
+    unpacked."""
 
-    def __init__(self, name="", sampling_period=1, min_value=-math.inf, max_value=+math.inf):
-        """Represents a signal that is simply a real-valued function of time.
-
-        Args:
+    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=True):
+        """Args:
             name (str, optional): Name of the signal. Defaults to empty.
+            min_value (Union[int,float], optional): Minimum value of signal. Defaults to Non.
+            max_value (Union[int,float], optional): Maximum value of signal. Defaults to None.
             sampling_period (Union[int,float], optional): How frequently to sample the signal. Defaults to 1.
-            min_value (Union[int,float], optional): Minimum value of signal. Defaults to -math.inf.
-            max_value (Union[int,float], optional): Maximum value of signal. Defaults to +math.inf."""
+            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True."""
 
         super().__init__(name)
         self._min_value = min_value
         self._max_value = max_value
+        self._has_range = self._min_value is not None and self._max_value is not None
+        self._clip = clip
         self._sampling_period = sampling_period
-        # TODO: self._samples, self._values, remove these etc.
+
+    def __str__(self):
+        return "Signal(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
     @property
-    def _dimension(self):
+    def dimension(self):
         return 2
 
-    def _default_values(self):
-        # TODO: Think of this.
-        return []
-
-    def _ranges(self):
-        return [self._min_value, self._max_value]
-
-    def samples(self, values):
-        return self._samples(values)
-
-    def _samples(self, values):
-        if len(values) == 2 and not np.isscalar(values[0]):
-            # values are two lists: sampes and timestamps
-            return values[1]
+    @property
+    def range(self):
+        if self._has_range:
+            return [self._min_value, self._max_value]
         else:
-            return values
+            return None
 
-    def _normalized_value(self, values):
-        r = []
-        if len(values) == 2 and not np.isscalar(values[0]):
-            # Values are two lists: timestamps and samples.
-            values = values[1]
-        for v in values:
-            r.append(-1 + 2 * ((v - self._min_value) / (self._max_value - self._min_value)))
-        return r
+    def pack(self):
+        # We could in principle pack a raw signal (the only problem for
+        # unpacking is the unspecified length), but we do not see a current use
+        # for this feature, so we skip implementing it.
+        raise Exception("A raw signal cannot be packed.")
 
-    def _from_normalized_value(self, nv):
-        if np.isscalar(nv):
-            nv = [nv]
-        r = []
-        # TODO change this code to np
-        for i in range(self._dimension):
-            v = (self._max_value - self._min_value) * (nv[i] + 1) / 2 + self._min_value
-            r.append(v)
-        return r
+    def unpack(self, x):
+        raise Exception("A raw signal cannot be unpacked.")
 
-    def make_canonical(self, values):
+    def set(self, values):
+        # Convert timestamps.
         if np.isscalar(values[0]):
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
-            return [[i * self._sampling_period for i in range(len(values))], values]
+            t = self._sampling_period * np.arange(len(values))
+            v = np.array(values)
         else:
-            # We take the first element as timestamp and the second as samples.
-            # We truncate the samples to timestamp length.
-            return [values[0], values[1][:len(values[0])]]
+            t = np.array(values[0])
+            v = np.array(values[1])
+
+        # Convert values.
+        # We truncate the samples to timestamp length.
+        v = v[:len(t)]
+        if self._has_range and self._clip:
+            np.clip(v, self._min_value, self._max_value, out=v)
+
+        self._value = [t, v]
+
 
 class SignalRepresentation(RealVector):
-    """
-        Abstract class.
-        Represents a partial signal that has to be synthesized to be useful.
+    """Base class for signal representations that can be synthesized to signals.
 
         Args:
-            N_control_points (int): Number of partial datapoints
+            N_control_points (int): Number of control points.
             min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
             max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
-    """
-    def __init__(self, N_control_points=0, min_value=None, max_value=None, name=""):
-        super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name)
+            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True."""
+
+    def __init__(self, N_control_points=0, min_value=None, max_value=None, name="", clip=True):
+        super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._N_control_points = N_control_points
 
-    def synthesize_raw_signal(self, control_points):
+    def __str__(self):
+        return "SignalRepresentation(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
+
+    def synthesize_signal(self, control_points):
         raise NotImplementedError()
 
+
 class PiecewiseConstantSignal(SignalRepresentation):
-    """
-        Represents a partial signal that is constant for x duration, also known as a step function.
+    """Represents a piecewise constant signal.
 
         Args:
             piece_durations (list[int]): A list of how long each piece of the signal is.
-            sampling_period (float): Duration between samples.
+            sampling_period (float): Duration between time samples.
             min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
             max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
-    """
+            clip (bool, optional): Indicates if control points should be clipped to range.
+            round_duration (bool, optional): Indicates if the summed durations should be rounded to the nearest integer."""
+
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", round_duration=True):
-        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name)
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True,
+                 round_duration=True):
+        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name,
+                         clip=clip)
         self._piece_durations = piece_durations
         self._sampling_period = sampling_period
         self._round_duration = round_duration
 
-    def synthesize_raw_signal(self, control_points):
+    def __str__(self):
+        duration = sum(self._piece_durations)
+        if self._round_duration:
+            duration = round(duration, 0)
+        return "PiecewiseConstantSignal(\'{}\', [{}, {}], control_points={}, duration={}, piece_durations={}, sampling_period={})".format(
+            self._name, self._min_value, self._max_value, self._N_control_points, duration, self._piece_durations,
+            self._sampling_period)
+
+    def synthesize_signal(self):
         """Synthesize a raw signal (timestamps and values) from the control points."""
 
+        control_points = self._value
+
         if len(control_points) != self._N_control_points:
-            raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
+            raise ValueError(
+                "Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
 
         total_duration = sum(self._piece_durations)
         # We round to the nearest integer to avoid problems when the piece
@@ -423,7 +486,7 @@ class PiecewiseConstantSignal(SignalRepresentation):
         i = 0
         offset = 0
         for t in range(N_samples):
-            if self._sampling_period*t - offset >= self._piece_durations[i]:
+            if self._sampling_period * t - offset >= self._piece_durations[i]:
                 offset += self._piece_durations[i]
                 i += 1
             if t < N_samples - 1:
@@ -435,153 +498,61 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
 
 class Real(Feature):
-    """
-    A variable (float) over a continuous range [min_value, max_value].
+    """A real number (float).
 
     Args:
         name (str): Name of the real.
+        min_value (float): Minimum value this real can be. Defaults to None.
+        max_value (float): Maximum value this real can be. Defaults to None.
+        clip (bool): Whether the set value should be clipped into the range,
+        or raise a ValueError. Defaults to True"""
 
-        min_value (float): Minimum value this real can be. Defaults to -math.inf
-
-        max_value (float): Maximum value this real can be. Defaults to math.inf
-
-        clip (bool): Whether the set value should be clamped into the range,
-        or raise a ValueError. Defaults to True
-    """
-
-    def __init__(self, name="", min_value=-math.inf, max_value=+math.inf, clip=True):
+    def __init__(self, name="", min_value=None, max_value=None, clip=True):
         super().__init__(name)
-        assert min_value <= max_value
+
         self._min_value = min_value
         self._max_value = max_value
+        self._has_range = self._min_value is not None and self._max_value is not None
         self._clip = clip
-
-    def _default_values(self):
-        return self._min_value
-
-    def __getitem__(self, item):
-        if item == 0:
-            return self._min_value
-        elif item == 1:
-            return self._max_value
-        else:
-            raise KeyError
+        if self._has_range and self._min_value > self._max_value:
+            raise ValueError(
+                "The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     @property
-    def _dimension(self):
-        return 1
+    def range(self):
+        if self._has_range:
+            return [self._min_value, self._max_value]
+        else:
+            return None
 
-    def _ranges(self):
-        return [self._min_value, self._max_value]
+    def __str__(self):
+        return "Real(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
-    def _normalized_value(self, x):
-        return 2 * ((x - self._min_value) / (self._max_value - self._min_value)) - 1
+    def pack(self):
+        if not self._has_range:
+            raise Exception("Cannot pack without value range information.")
 
-    def _from_normalized_value(self, x):
-        """" returns x scaled from range [-1, 1] to [A, B]"""
-        return (self._max_value - self._min_value) * (x + 1) / 2 + self._min_value
+        if self._value is None:
+            raise ValueError("Cannot pack as no value has been set.")
 
-    def make_canonical(self, value):
+        M = self._max_value
+        m = self._min_value
+        return 2 * ((self._value - m) / (M - m)) - 1
+
+    def unpack(self, x):
+        if not self._has_range:
+            raise Exception("Cannot unpack without value range information.")
+
+        M = self._max_value
+        m = self._min_value
+        self._value = 0.5 * ((M - m) * x + M + m)
+
+    def set(self, value):
         value = float(value)
-        if self._clip:
+        if self._has_range and self._clip:
             value = min(self._max_value, max(self._min_value, value))
-        if value < self._min_value:
+        if self._has_range and value < self._min_value:
             raise ValueError(
                 "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
-        return value
-
-
-class Integer(Real):
-    """
-    A nonnegative integer in [0, max_value].
-
-    Args:
-        name (str): Name of the integer.
-
-        max_value (int): Maximum value this integer can be. Defaults to math.inf
-
-        clip (bool): Whether the set value should be clamped into the range,
-        or raise a ValueError. Defaults to True
-    """
-
-    def __init__(self, name="", max_value=+math.inf, clip=True):
-        super().__init__(name)
-        assert max_value >= 0
-        self._min_value = 0
-        self._max_value = max_value
-        self._clip = clip
-
-    def __getitem__(self, item):
-        if item == 0:
-            return 0
-        elif item == 1:
-            return self._max_value
-        else:
-            raise KeyError
-
-    def _ranges(self):
-        return [0, self._max_value]
-
-    @property
-    def _dimension(self):
-        return 1
-
-    def _normalized_value(self, x):
-        return 2 * (x / self._max_value) - 1
-
-    def _from_normalized_value(self, x):
-        """" returns x scaled from range [-1, 1] to [A, B]"""
-        return int((self._max_value - self._min_value) * (x + 1) / 2 + self._min_value)
-
-    def make_canonical(self, value):
-        value = int(value)
-        if self._clip:
-            value = min(self._max_value, max(self._min_value, value))
-        if value < self._min_value:
-            raise ValueError(
-                "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
-        if value > self._max_value:
-            raise ValueError(
-                "Cannot set a value '{}' that is bigger than the maximum value '{}'.".format(value, self._max_value))
-
-        return value
-
-
-class Categorical(Feature):
-    """
-    An element in a finite set, basically an enum.
-
-    Args:
-        value_set (list): List of possible values this Feature can take.
-
-        name (str, optional): Name of the feature.
-    """
-
-    def __init__(self, value_set, name: str = None):
-        super().__init__(name)
-        assert len(value_set) > 1
-        self._value_list = value_set
-        self._min_index = 0
-        self._max_index = len(value_set) - 1
-
-    def make_canonical(self, value):
-        if value not in self._value_list:
-            raise ValueError(f'Value {value} is not a valid value, expected one of {", ".join([str(x) for x in self._value_list])}')
-        return value
-
-    def _default_values(self):
-        return self._min_index
-
-    def _normalized_value(self, x):
-        """ returns a real number [-1,1] """
-        idx = self._value_list.index(x) / self._max_index
-        return 2 * idx - 1
-
-    def _from_normalized_value(self, x):
-        """" returns the member of _value_list based on a normalized index [-1,1]"""
-        return self._value_list[int(self._max_index * (x + 1) / 2)]
-
-    @property
-    def _dimension(self):
-        return 1
+        self._value = value
