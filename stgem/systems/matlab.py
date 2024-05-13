@@ -2,7 +2,7 @@ import os
 
 import numpy as np
 
-from stgem.features import FeatureVector, Real, FixedSizeSignal
+from stgem.features import FeatureVector, Real, SignalRepresentation
 from stgem.sut import SystemUnderTest
 
 try:
@@ -142,7 +142,7 @@ class Matlab(SystemUnderTest):
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
         for feature in input_fv.features:
-            if isinstance(feature, FixedSizeSignal):
+            if isinstance(feature, SignalRepresentation):
                 inputs.append(feature.synthesize_signal())
             else:
                 inputs.append(feature.get())

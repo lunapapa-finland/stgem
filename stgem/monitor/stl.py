@@ -3,7 +3,7 @@ from typing import Union
 import numpy as np
 
 import stgem.monitor.pystl.robustness as STL
-from stgem.features import FeatureVector, Signal, FixedSizeSignal
+from stgem.features import FeatureVector, Signal, SignalRepresentation
 from stgem.monitor import Monitor
 from stgem.monitor.pystl.parser import parse
 
@@ -128,7 +128,7 @@ class STLRobustness(Monitor):
             if isinstance(fv.feature(var), Signal):
                 timestamps = fv[var][0]
                 values = fv[var][1]
-            elif isinstance(fv.feature(var), FixedSizeSignal):
+            elif isinstance(fv.feature(var), SignalRepresentation):
                 timestamps, values = fv.feature(var).synthesize_signal()
             elif np.isscalar(fv[var]):
                 # For a scalar, fake a signal with single timestamp 0.

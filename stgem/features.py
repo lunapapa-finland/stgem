@@ -53,15 +53,6 @@ class FeatureVector(Feature):
             # Set feature values based on the given values.
             self.set(values)
 
-    @classmethod
-    def from_packed_values(C, name="", values=None, features=None):
-        """Creates a feature vector and sets it value based on a packed
-        value."""
-
-        fv = C(name=name, features=features)
-        fv.set(fv.unpack(values))
-        return fv
-
     @property
     def features(self):
         return self._features
@@ -161,6 +152,8 @@ class FeatureVector(Feature):
         """Support accessing feature values using the bracket notation. This
         also supports accessing feature values by their index."""
 
+        # TODO: We should support slices.
+
         if isinstance(key, int):
             assert key >= 0 and key <= len(self._features)
             if isinstance(self._features[key], FeatureVector):
@@ -247,7 +240,8 @@ class FeatureVector(Feature):
         return r
 
     def __or__(self, other):
-        """Merge the feature vector with another feature vector to obtain a new feature vector."""
+        """Merge the feature vector with another feature vector to obtain a new
+        feature vector."""
 
         d = {}
         for f in self:
@@ -260,7 +254,8 @@ class FeatureVector(Feature):
         return FeatureVector(name=self._name, features=features)
 
     def pack(self):
-        """Pack self into a vector of length self.dimension of reals in the interval [-1, 1]."""
+        """Pack self into a vector of length self.dimension of reals in the
+        interval [-1, 1]."""
 
         r = np.zeros(self.dimension)
         i = 0
@@ -271,8 +266,8 @@ class FeatureVector(Feature):
         return r
 
     def unpack(self, nv):
-        """Unpack and set an array of length self.dimension of reals in the interval
-        [-1, 1]."""
+        """Unpack an array of length self.dimension of reals in the interval
+        [-1, 1] and set the unpacked values as feature values."""
 
         i = 0
         for f in self._features:
@@ -318,6 +313,9 @@ class RealVector(Feature):
     def pack(self):
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
+
+        if self._value is None:
+            raise ValueError("Cannot pack as no value has been set.")
 
         x = np.array(self._value)
         M = self._max_value
@@ -412,8 +410,8 @@ class Signal(Feature):
         self._value = [t, v]
 
 
-class FixedSizeSignal(RealVector):
-    """Base class for fixed-size signal representations that can be synthesized to regular signals.
+class SignalRepresentation(RealVector):
+    """Base class for signal representations that can be synthesized to signals.
 
         Args:
             N_control_points (int): Number of control points.
@@ -426,11 +424,14 @@ class FixedSizeSignal(RealVector):
         super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._N_control_points = N_control_points
 
+    def __str__(self):
+        return "SignalRepresentation(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
+
     def synthesize_signal(self, control_points):
         raise NotImplementedError()
 
 
-class PiecewiseConstantSignal(FixedSizeSignal):
+class PiecewiseConstantSignal(SignalRepresentation):
     """Represents a piecewise constant signal.
 
         Args:
@@ -530,6 +531,9 @@ class Real(Feature):
     def pack(self):
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
+
+        if self._value is None:
+            raise ValueError("Cannot pack as no value has been set.")
 
         M = self._max_value
         m = self._min_value

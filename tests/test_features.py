@@ -4,6 +4,7 @@ from stgem.features import *
 
 
 def test_fv_get_set():
+    # Test multiple features with the same name.
     try:
         fv = FeatureVector(name="", features=[Real("x1", 0, 1), Real("x1", 0, 1)])
     except AssertionError:
@@ -163,6 +164,19 @@ def test_fv_pack():
             traceback.print_exc()
             raise
 
+    # Test packing with uninitialized values.
+    features = [
+        RealVector(2, name="x", min_value=0, max_value=500),
+        Real("e1", -100, 100),
+        PiecewiseConstantSignal([5]*1, min_value=0, max_value=100)
+    ]
+    for f in features:
+        try:
+            f.pack()
+            assert False
+        except ValueError:
+            pass
+
     # Test packing and unpacking of Reals and RealVectors.
     fv = FeatureVector(features=[
         Real("e1", -100, 100),
@@ -193,12 +207,6 @@ def test_fv_pack():
     assert np.array_equal(fv.unpack(packed).to_list()[-1], np.array([0, 500]))
     fv.set([100, 200, [100, 200], [500, 0]])
     fv.set_packed(packed)
-    d2 = fv.to_dict()
-    for k in ["e1", "e2", "e3"]:
-        assert d2[k] == d[k]
-    assert np.array_equal(d2["e4"], d["e4"])
-
-    fv.unpack([-1, 0, -0.5, 0.5, -1, 1])
     d2 = fv.to_dict()
     for k in ["e1", "e2", "e3"]:
         assert d2[k] == d[k]
@@ -302,3 +310,4 @@ def test_iteration():
     ])
     for f in fv:
         assert isinstance(f, Real)
+
