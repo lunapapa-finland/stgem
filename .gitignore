@@ -15,6 +15,9 @@ models
 slprj
 *.slxc
 
+# FMUs
+*.fmu
+
 # Packaging/distribution artifacts
 stgem.egg-info
 dist
