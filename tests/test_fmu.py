@@ -1,5 +1,5 @@
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
-from stgem.systems.fmu import FMU
+from stgem.systems.fmu import FMU, extract_fmu_features
 from stgem.task import falsify, generate_critical_tests
 
 
@@ -23,3 +23,8 @@ def test_fmu():
         # exploit_generator='Random'
     )
     print(all)
+
+def test_extract_features():
+    inputs, outputs = extract_fmu_features('CoupledClutches.fmu')
+    assert len(inputs) == 1
+    assert len(outputs) == 4
