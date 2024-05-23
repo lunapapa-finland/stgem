@@ -6,6 +6,13 @@ import numpy as np
 
 from stgem.features import Feature, FeatureVector, Real
 
+import asyncio
+import inspect
+
+def sync(future):
+    if not inspect.isawaitable(future):
+        return future
+    return asyncio.get_event_loop().run_until_complete(future)
 
 class SystemUnderTest:
     """
@@ -27,7 +34,7 @@ class SystemUnderTest:
 
     def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
         test_input = self.from_ifv_to_testinput(input_fv)
-        test_output = self.execute_test(test_input)
+        test_output = sync(self.execute_test(test_input))
         output_fv = self.from_testouput_to_ofv(test_output)
         return output_fv
 
