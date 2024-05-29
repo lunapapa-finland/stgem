@@ -2,6 +2,8 @@ import copy
 
 import numpy as np
 
+from exceptions import FeatureNotFoundError
+
 
 class Feature:
 
@@ -17,13 +19,15 @@ class Feature:
     def range(self):
         return None
 
-    def pack(self, value):
-        """Pack the value into an array of floats in [-1, 1]."""
+    def pack(self):
+        """Pack self into a vector of length self.dimension of reals in the
+        interval [-1, 1]."""
 
         raise NotImplementedError
 
     def unpack(self, value):
-        """Pack the value from an array of floats in [-1, 1]."""
+        """Unpack an array of length self.dimension of reals in the interval
+        [-1, 1] and set the unpacked values as feature values."""
 
         raise NotImplementedError
 
@@ -76,8 +80,8 @@ class FeatureVector(Feature):
                 return self._features[idx].feature(".".join(ns[1:]))
             else:
                 return self._features[idx]
-        except:
-            raise ValueError("No feature with name '{}'.".format(name))
+        except IndexError:
+            raise FeatureNotFoundError(name)
 
     @property
     def ranges(self):
@@ -166,7 +170,7 @@ class FeatureVector(Feature):
             try:
                 idx = self.names.index(ns[0])
             except ValueError:
-                raise ValueError("No feature with name '{}'.".format(ns[0]))
+                raise FeatureNotFoundError(ns[0])
             if len(ns) > 1:
                 return self._features[idx].__getitem__(".".join(ns[1:]))
             else:
@@ -189,7 +193,7 @@ class FeatureVector(Feature):
             try:
                 idx = self.names.index(ns[0])
             except ValueError:
-                raise ValueError("No feature with name '{}'.".format(ns[0]))
+                raise FeatureNotFoundError(ns[0])
             if len(ns) > 1:
                 return self._features[idx].__setitem__(".".join(ns[1:]), value)
             else:
@@ -254,9 +258,6 @@ class FeatureVector(Feature):
         return FeatureVector(name=self._name, features=features)
 
     def pack(self):
-        """Pack self into a vector of length self.dimension of reals in the
-        interval [-1, 1]."""
-
         r = np.zeros(self.dimension)
         i = 0
         for f in self._features:
@@ -266,9 +267,6 @@ class FeatureVector(Feature):
         return r
 
     def unpack(self, nv):
-        """Unpack an array of length self.dimension of reals in the interval
-        [-1, 1] and set the unpacked values as feature values."""
-
         i = 0
         for f in self._features:
             if f.dimension == 1:
@@ -285,7 +283,7 @@ class RealVector(Feature):
     def __init__(self, dimension, min_value=None, max_value=None, name="", clip=True):
         super().__init__(name)
 
-        assert type(dimension) == int, "Dimension must be an integer"
+        assert isinstance(dimension, int), "Dimension must be an integer"
 
         self._dimension = dimension
         self._min_value = min_value
@@ -427,7 +425,7 @@ class SignalRepresentation(RealVector):
     def __str__(self):
         return "SignalRepresentation(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
 
-    def synthesize_signal(self, control_points):
+    def synthesize_signal(self):
         raise NotImplementedError()
 
 

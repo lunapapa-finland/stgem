@@ -56,9 +56,8 @@ class ZeroLevelGenerator:
         self.setup_done = True
 
     def __getattr__(self, name):
-        if "parameters" in self.__dict__:
-            if name in self.parameters:
-                return self.parameters.get(name)
+        if "parameters" in self.__dict__ and if name in self.parameters:
+            return self.parameters.get(name)
 
         raise AttributeError(name)
 
