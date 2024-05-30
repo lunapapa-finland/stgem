@@ -2,7 +2,7 @@ import copy
 
 import numpy as np
 
-from exceptions import FeatureNotFoundError
+from stgem.exceptions import FeatureNotFoundError
 
 
 class Feature:
