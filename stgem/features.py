@@ -80,7 +80,7 @@ class FeatureVector(Feature):
                 return self._features[idx].feature(".".join(ns[1:]))
             else:
                 return self._features[idx]
-        except IndexError:
+        except ValueError:
             raise FeatureNotFoundError(name)
 
     @property
