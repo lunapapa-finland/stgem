@@ -1,0 +1,182 @@
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
+from stgem.sut import SystemUnderTest
+from fmpy import extract, read_model_description
+import numpy as np
+
+class FMU(SystemUnderTest):
+    """Class for testing Functional Mock-up Units using the FMI interface.
+
+        Args:
+            model_file (str): Path to the model file. Must be an .fmu file!
+            inputs (FeatureVector): A FeatureVector describing the inputs to the model.
+            outputs (FeatureVector): A FeatureVector describing the outputs from the model.
+
+        Raises:
+            Exception: If any of the inputs fail their type checks or if the files at the \
+            given paths are missing
+    """
+    def __init__(self, model_file: str, inputs: FeatureVector, outputs: FeatureVector) -> None:
+        super().__init__()
+
+        if type(model_file) != str:
+            raise Exception('Model file must be a string')
+        if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
+            raise TypeError('Inputs and outputs must be of type FeatureVector')
+
+        self.inputs = inputs
+        self.outputs = outputs
+        self.model_file = model_file
+
+        version=None
+        description = read_model_description(model_file)
+
+        # Value references
+        self.output_vrs = {}
+        self.input_vrs = {}
+        for var in description.modelVariables:
+            if var.causality == 'output':
+                self.output_vrs[var.name] = var.valueReference
+            if var.causality == 'input':
+                self.input_vrs[var.name] = var.valueReference
+
+        version = description.fmiVersion
+
+        # The model class is used for model exchange FMUs, while the slave class
+        # is used for cosimulation FMUs.
+        # See https://modelon.com/blog/fmi-functional-mock-up-unit-types/
+        if version == '1.0':
+            from fmpy.fmi1 import FMU1Model, FMU1Slave
+            Model = FMU1Slave if description.coSimulation else FMU1Model
+        elif version == '2.0':
+            from fmpy.fmi2 import FMU2Model, FMU2Slave
+            Model = FMU2Slave if description.coSimulation else FMU2Model
+        elif version.startswith('3.'):
+            from fmpy.fmi3 import FMU3Model, FMU3Slave
+            Model = FMU3Slave if description.coSimulation else FMU3Model
+        else:
+            raise Exception('Invalid FMU version')
+
+        unzipdir = extract(model_file)
+        identifier = description.coSimulation.modelIdentifier if description.coSimulation else description.modelExchange.modelIdentifier
+
+        self.model = Model(guid=description.guid,
+                           unzipDirectory=unzipdir,
+                           modelIdentifier=identifier)
+
+        self.model.instantiate()
+        self.model.setupExperiment(startTime=0)
+        self.model.enterInitializationMode()
+        self.model.exitInitializationMode()
+
+    def reset(self):
+        self.model.reset()
+        self.model.setupExperiment(startTime=0)
+
+    def new_ifv(self) -> FeatureVector:
+        return self.inputs()
+
+    def new_ofv(self) -> FeatureVector:
+        return self.outputs()
+
+    def from_ifv_to_testinput(self, input_fv: FeatureVector):
+        inputs = []
+        for feature in input_fv:
+            inputs.append(feature.synthesize_signal())
+
+        timestamps = inputs[0][0]
+        values = [input[1] for input in inputs]
+        return (timestamps, values)
+
+    def from_testouput_to_ofv(self, output) -> FeatureVector:
+        fv = self.new_ofv()
+        timestamps = output[0]
+        values = output[1:]
+
+        toSet = []
+        for entry in values:
+            toSet.append([timestamps, entry])
+
+        fv.set(toSet)
+        return fv
+
+    def execute_test(self, test_input):
+        results = []
+        idx = 0
+
+        timestamps, inputs = test_input
+        start_time = timestamps[0]
+        stop_time = timestamps[-1]
+        step = timestamps[1] - start_time
+        time = start_time
+
+        input_vrs = [self.input_vrs[i] for i in self.input_vrs]
+        output_vrs = [self.output_vrs[o] for o in self.output_vrs]
+
+        # Reset the model prior to running a new experiment, as we reuse the same model
+        self.reset()
+
+        # Get initial state at time 0
+        values = self.model.getReal(output_vrs)
+        results.append((time, *values))
+
+        while time < stop_time:
+            real = [i[idx] for i in inputs]
+            self.model.setReal(input_vrs, real)
+            self.model.doStep(currentCommunicationPoint=time, communicationStepSize=step)
+            time += step
+            idx += 1
+
+            values = self.model.getReal(output_vrs)
+            results.append((time, *values))
+
+        return np.asarray(results).T
+
+    def __del__(self):
+        # Free the model resources
+        self.model.terminate()
+        self.model.freeInstance()
+
+def extract_fmu_features(model_path: str, pieces: int = 5, duration: int = None, sampling_period: float = None) -> FeatureVector:
+    """Creates feature vectors for the FMU based on the model description
+
+    Args:
+        model_path (str): Path to the model file
+        pieces (int, optional): How many pieces in the Piecewise Constant Signal. Defaults to 5.
+        duration (int, optional): Duration of the simulation. Defaults to model's default experiment duration.
+        sampling_period (float, optional): The step size for the model. Defaults to model's default experiment step size.
+
+    Raises:
+        Exception: If the model doesn't exist
+
+    Returns:
+        FeatureVector: input and output feature vectors, in that order.
+    """
+
+    if type(model_path) != str:
+        raise Exception('Model file must be a string')
+
+    description = read_model_description(model_path)
+
+    if sampling_period is None:
+        sampling_period = description.defaultExperiment.stepSize
+    if duration is None:
+        duration = description.defaultExperiment.stopTime
+    piece_duration = duration / pieces
+
+    input_features = []
+    output_features = []
+    for var in description.modelVariables:
+        if var.causality == 'input':
+            input_features.append(PiecewiseConstantSignal(name=var.name,
+                                                          piece_durations=[piece_duration]*pieces,
+                                                          sampling_period=sampling_period,
+                                                          min_value=var.min,
+                                                          max_value=var.max))
+        if var.causality == 'output':
+            output_features.append(Signal(name=var.name,
+                                          min_value=var.min,
+                                          max_value=var.max))
+
+    input_fv = FeatureVector(name='inputs', features=input_features)
+    output_fv = FeatureVector(name='outputs', features=output_features)
+    return input_fv, output_fv

@@ -14,3 +14,11 @@ stgem.systems.matlab module
 .. automodule:: stgem.systems.matlab
    :members:
    :show-inheritance:
+
+
+stgem.systems.fmu module
+---------------------------
+
+.. automodule:: stgem.systems.fmu
+   :members:
+   :show-inheritance:

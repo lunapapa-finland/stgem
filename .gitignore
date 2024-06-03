@@ -1,5 +1,5 @@
 # Python virtual env
-venv
+venv*
 
 # Python artifact cache
 __pycache__
@@ -14,6 +14,9 @@ models
 # Matlab artifacts
 slprj
 *.slxc
+
+# FMUs
+*.fmu
 
 # Packaging/distribution artifacts
 stgem.egg-info
