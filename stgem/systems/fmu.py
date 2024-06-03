@@ -34,11 +34,9 @@ class FMU(SystemUnderTest):
         self.output_vrs = {}
         self.input_vrs = {}
         for var in description.modelVariables:
-            # Unsure if they're always named output and input, need to look at more models.
-            # Reference models seem to always use input and output as names
-            if var.name.startswith('output'):
+            if var.causality == 'output':
                 self.output_vrs[var.name] = var.valueReference
-            if var.name.startswith('input'):
+            if var.causality == 'input':
                 self.input_vrs[var.name] = var.valueReference
 
         version = description.fmiVersion
@@ -69,6 +67,10 @@ class FMU(SystemUnderTest):
         self.model.setupExperiment(startTime=0)
         self.model.enterInitializationMode()
         self.model.exitInitializationMode()
+
+    def reset(self):
+        self.model.reset()
+        self.model.setupExperiment(startTime=0)
 
     def new_ifv(self) -> FeatureVector:
         return self.inputs()
@@ -109,6 +111,9 @@ class FMU(SystemUnderTest):
 
         input_vrs = [self.input_vrs[i] for i in self.input_vrs]
         output_vrs = [self.output_vrs[o] for o in self.output_vrs]
+
+        # Reset the model prior to running a new experiment, as we reuse the same model
+        self.reset()
 
         # Get initial state at time 0
         values = self.model.getReal(output_vrs)
@@ -164,9 +169,13 @@ def extract_fmu_features(model_path: str, pieces: int = 5, duration: int = None,
         if var.causality == 'input':
             input_features.append(PiecewiseConstantSignal(name=var.name,
                                                           piece_durations=[piece_duration]*pieces,
-                                                          sampling_period=sampling_period))
+                                                          sampling_period=sampling_period,
+                                                          min_value=var.min,
+                                                          max_value=var.max))
         if var.causality == 'output':
-            output_features.append(Signal(name=var.name))
+            output_features.append(Signal(name=var.name,
+                                          min_value=var.min,
+                                          max_value=var.max))
 
     input_fv = FeatureVector(name='inputs', features=input_features)
     output_fv = FeatureVector(name='outputs', features=output_features)

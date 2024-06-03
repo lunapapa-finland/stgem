@@ -26,5 +26,7 @@ def test_fmu():
 
 def test_extract_features():
     inputs, outputs = extract_fmu_features('CoupledClutches.fmu')
+    print(inputs)
+    print(outputs)
     assert len(inputs) == 1
     assert len(outputs) == 4
