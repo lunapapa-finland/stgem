@@ -1,5 +1,5 @@
 # Python virtual env
-venv
+venv*
 
 # Python artifact cache
 __pycache__
