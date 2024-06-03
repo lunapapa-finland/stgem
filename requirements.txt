@@ -13,3 +13,4 @@ pytest
 seaborn
 jupyter
 sphinx
+fmpy
