@@ -22,9 +22,8 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
                                  tests[i][fv._features[r].name])
             ax[r - 1, i].set_xlabel(fv._features[0].name)
             ax[r - 1, i].set_ylabel(fv._features[r].name)
-            ax[r - 1, i].set_xlim(fv._features[0]._ranges()[0], fv._features[0]._ranges()[1])
-            ax[r - 1, i].set_ylim(fv._features[r]._ranges()[0], fv._features[r]._ranges()[1])
+            ax[r - 1, i].set_xlim(fv._features[0].range[0], fv._features[0].range[1])
+            ax[r - 1, i].set_ylim(fv._features[r].range[0], fv._features[r].range[1])
 
         r = r + 1
     plt.show()
-
