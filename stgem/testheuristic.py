@@ -5,26 +5,25 @@ import pandas as pd
 from joblib import Parallel, delayed
 
 from stgem import logging
-from stgem.budget import Budget
+from stgem.stop_conditions import StopCondition
 from stgem.generator import ZeroLevelGenerator
 from stgem.monitor import Monitor
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
+# TODO: Currently when TestHeuristic.run is called a second time, there are side effects from the previous run. How do we handle this? Do we want to be able to call the run several times without side effects?
+
 
 class TestHeuristic():
 
-    def __init__(self, budget: Budget):
-        self.budget = budget
+    def __init__(self, stop_condition: StopCondition):
+        self.stop_condition = stop_condition
 
     def setup(self, seed=None):
         pass
 
-    def stop_condition(self):
-        return self.budget.remaining() == 0
-
     def step(self) -> dict:
-        return {}
+        raise NotImplementedError("TestHeuristic step not implemented.")
 
     def finalize_step(self, data: pd.DataFrame, step_result: dict):
         pass
@@ -44,18 +43,25 @@ class TestHeuristic():
         data = pd.concat([data, new_data])
         return data
 
-    def run(self):
+    def run(self, quiet=False):
+        """Run the test heuristic by calling the method step repeatedly until
+        the stopping condition is satisfied. Returns the collected data as a
+        data frame."""
+
         data = pd.DataFrame()
         self.setup()
 
-        with logging.info_bar(manual=True) as bar:
+        # This loops forever if the step method does not ensure that the
+        # stopping condition is eventually satisfied.
+        logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
+        with logging_display as bar:
             while True:
                 step_result = self.step()
+                self.stop_condition.add("generated_tests")
                 data = self._append_data(data, step_result)
                 self.finalize_step(data, step_result)
-                self.budget.consume("test_count")
-                bar(1 - self.budget.remaining())
-                if self.stop_condition():
+                bar(1 - self.stop_condition.remaining())
+                if self.stop_condition.finished():
                     break
             bar(1)
         self.finalize_run(data)
@@ -126,7 +132,7 @@ class TestHeuristic():
 
 class OfflineTestGeneration(TestHeuristic):
 
-    def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, budget: Budget):
+    def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, stop_condition: StopCondition):
         super().__init__(budget)
         self.ss = None
         self.sut = sut
@@ -137,6 +143,8 @@ class OfflineTestGeneration(TestHeuristic):
         self.generator.setup(search_space=self.ss)
 
     def step(self):
+        # This assumes that the user has set a limit to test generation.
+        # Otherwise an infinite loop might be encountered.
         input_fv, _ = self.generator.generate_next(budget_remaining=self.budget.remaining())
         return input_fv.to_dict()
 
@@ -145,9 +153,9 @@ class ExploreExploitOneGoal(TestHeuristic):
 
     def __init__(self, sut: SystemUnderTest, explore_generator: ZeroLevelGenerator,
                  exploit_generator: ZeroLevelGenerator, goal: Monitor,
-                 budget: Budget, budget_for_exploration: float = 0.2,
+                 stop_condition: StopCondition, budget_for_exploration: float = 0.2,
                  budget_for_training: float = 0.8, fitness_threshold: float = 0.0):
-        super().__init__(budget)
+        super().__init__(stop_condition)
         self.sut = sut
 
         self.explore_generator = explore_generator
@@ -171,24 +179,27 @@ class ExploreExploitOneGoal(TestHeuristic):
             self.exploit_generator.setup(search_space=self.ss)
 
     def select_and_train_generator(self):
-        if self.budget.remaining() > 1 - self.budget_for_exploration:
+        if self.stop_condition.remaining() > 1 - self.budget_for_exploration:
             generator = self.explore_generator
         else:
             generator = self.exploit_generator
-            if self.budget.remaining() > 1 - self.budget_for_training:
-                generator.train_on_search_space(budget_remaining=self.budget.remaining())
+            if self.stop_condition.remaining() > 1 - self.budget_for_training:
+                generator.train_on_search_space(budget_remaining=self.stop_condition.resources_remaining())
         return generator
 
     def step(self):
+        # TODO: Consume times etc.
 
         generator = self.select_and_train_generator()
 
-        input_fv, robustness_estimation = generator.generate_next(budget_remaining=self.budget.remaining())
+        resources_remaining = self.stop_condition.remaining()
+        input_fv, robustness_estimation = generator.generate_next(budget_remaining=resources_remaining)
         output_fv = self.sut.execute_test_fv(input_fv)
+        self.stop_condition.add("executed_tests")
 
         fitness = self.goal(input_fv | output_fv)
         if fitness <= self.fitness_threshold:
-            self.budget.consume("critical_test_count")
+            self.stop_condition.add("critical_test_count")
         self.min_fitness = min(fitness, self.min_fitness)
         self.ss.record(input_fv, fitness)
 
