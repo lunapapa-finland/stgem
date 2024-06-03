@@ -60,7 +60,7 @@ class OGAN(ZeroLevelGenerator):
                 model.reset()
             epochs = model.train_settings["epochs"] if not self.first_training else model.train_settings_init["epochs"]
             train_settings = model.train_settings if not self.first_training else model.train_settings_init
-            for epoch in range(epochs):
+            for _ in range(epochs):
                 D_losses, G_losses = model.train_with_batch(I,
                                                             O,
                                                             train_settings=train_settings

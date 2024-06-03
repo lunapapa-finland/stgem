@@ -1,6 +1,7 @@
 import traceback
 
 from stgem.features import *
+from stgem.exceptions import FeatureNotFoundError
 
 
 def test_fv_get_set():
@@ -38,10 +39,8 @@ def test_fv_get_set():
     try:
         fv.feature("foo")
         assert False
-    except Exception as E:
-        if not E.args[0].startswith("No feature"):
-            traceback.print_exc()
-            raise
+    except FeatureNotFoundError:
+        pass
 
     # Check for feature values.
     assert fv.e1 is None
