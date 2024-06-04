@@ -11,8 +11,9 @@ from stgem.monitor import Monitor
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
-# TODO: Currently when TestHeuristic.run is called a second time, there are side effects from the previous run. How do we handle this? Do we want to be able to call the run several times without side effects?
-
+# TODO: Currently when TestHeuristic.run is called a second time, there are
+# side effects from the previous run. How do we handle this? Do we want to be
+# able to call the run several times without side effects?
 
 class TestHeuristic():
 
@@ -133,7 +134,7 @@ class TestHeuristic():
 class OfflineTestGeneration(TestHeuristic):
 
     def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, stop_condition: StopCondition):
-        super().__init__(budget)
+        super().__init__(stop_condition)
         self.ss = None
         self.sut = sut
         self.generator = generator
@@ -141,11 +142,13 @@ class OfflineTestGeneration(TestHeuristic):
     def setup(self, seed=None):
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
         self.generator.setup(search_space=self.ss)
+        self.stop_condition.start()
 
     def step(self):
         # This assumes that the user has set a limit to test generation.
         # Otherwise an infinite loop might be encountered.
-        input_fv, _ = self.generator.generate_next(budget_remaining=self.budget.remaining())
+        input_fv, _ = self.generator.generate_next(budget_remaining=self.stop_condition.remaining())
+        self.stop_condition.add("generated_tests")
         return input_fv.to_dict()
 
 
@@ -173,10 +176,16 @@ class ExploreExploitOneGoal(TestHeuristic):
         return self.__class__.__name__ + "(" + str(self.explore_generator) + "," + str(self.exploit_generator) + ")"
 
     def setup(self, seed: int = None):
+        # Set up the search space.
         self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
+
+        # Set up the generators.
         self.explore_generator.setup(search_space=self.ss)
         if self.exploit_generator:
             self.exploit_generator.setup(search_space=self.ss)
+
+        # Start the stop condition (in case of wall time etc.).
+        self.stop_condition.start()
 
     def select_and_train_generator(self):
         if self.stop_condition.remaining() > 1 - self.budget_for_exploration:
@@ -214,6 +223,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
             generator = self.explore_generator
         else:
             generator = self.exploit_generator
-            generator.train_on_search_space(budget=self.budget)
+            generator.train_on_search_space(stop_condition=self.stop_condition)
 
         return generator
+

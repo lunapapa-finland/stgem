@@ -3,7 +3,7 @@ from typing import Union
 
 import pandas as pd
 
-from stgem.stop_conditions import CriticalTestCount, TestCount, StopCondition
+from stgem.stop_conditions import CriticalTestCount, ExecutionCount, TestCount, StopCondition
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator
@@ -50,7 +50,7 @@ def falsify(sut,
         raise ValueError("Specify either the number of executions or a StopCondition object.")
 
     if n > 0:
-        stop_condition = TestCount(n)
+        stop_condition = ExecutionCount(n)
 
     # We stop when the first critical test has been found.
     stop_condition = stop_condition & CriticalTestCount(1)

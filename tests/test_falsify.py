@@ -1,6 +1,6 @@
 import math
 
-from stgem.stop_conditions import WallTime, TestCount
+from stgem.stop_conditions import WallTime, ExecutionCount
 from stgem.features import *
 from stgem.task import falsify
 
@@ -17,7 +17,7 @@ def f1(
 
 def test_falsify():
     # Falsify with a time budget for a maximum of 10 seconds.
-    falsify(f1, "result>0", stop_condition=WallTime(10) & TestCount(1000))
+    falsify(f1, "result>0", stop_condition=WallTime(10) & ExecutionCount(1000))
 
 
 def test_falsifyUsingRandom():
@@ -53,3 +53,5 @@ def test_s6():
 
     f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
 
+if __name__ == "__main__":
+    test_falsify()

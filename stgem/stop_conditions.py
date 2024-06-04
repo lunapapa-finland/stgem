@@ -20,6 +20,14 @@ class StopCondition:
         # Setup default quantity limits to be from 0 to infinity.
         self.limits = {q:math.inf for q in self.quantities}
 
+        # Setup default reporting functions. These functions can be used to
+        # compute more complex relations than just returning the quantity
+        # value. This is mainly used for implementing the wall time quantity.
+        def make_func(q):
+            # This is to work around Python variable scoping.
+            return lambda quantities: quantities[q]
+        self.report = {q:make_func(q) for q in self.quantities}
+
         # Set up the limits if available.
         if limits is not None:
             self.update_limits(limits)
@@ -33,6 +41,9 @@ class StopCondition:
             raise ValueError("Unsupported type '{}' to be combined with a StopCondition.".format(type(other)))
 
         return CombinedStopCondition(stop_conditions)
+
+    def start(self):
+        pass
         
     def update_limits(self, limits: dict[str, float | int]):
         # Force a configured upper limit if configured. This is useful for
@@ -65,19 +76,20 @@ class StopCondition:
             self.quantities[quantity] = new_value
 
     def used(self):
-        """Return for each quantity a number in [0,1] indicating how of the
+        """Return for each quantity a number in [0,1] indicating how much of the
         quantity has been used."""
 
         result = {}
-        for quantity, value in self.quantities.items():
+        for quantity in self.quantities:
             start = 0
             end = self.limits[quantity]
+            value = self.report[quantity](self.quantities)
             if value >= start:
-                remaining = max(0, 1.0 - (value - start) / (end - start))
+                used = min(1, (value - start) / (end - start))
             else:
-                remaining = 1.0
+                used = 0.0
 
-            result[quantity] = remaining
+            result[quantity] = used
 
         return result
 
@@ -85,7 +97,7 @@ class StopCondition:
         """Return the minimum amount of quantity remaining among all quantities
         as a number in [0,1]."""
 
-        return min(self.used().values())
+        return 1 - max(self.used().values())
 
     def resources_remaining(self):
         return 1.0
@@ -121,12 +133,16 @@ class Resource(StopCondition):
 
     def __init__(self, limits: dict[str, float | int] = None):
         super().__init__(limits)
-        # Set up (automatic) wall time reporting.
-        #self.report["wall_time"] = lambda quantities: time.perf_counter() - self.initial_wall_time
-        # We start automatic wall time consumption only when the start method
-        # has been called.
-        self.initial_wall_time = None
 
+        # Set up (automatic) wall time reporting. We start automatic wall time
+        # consumption only when the start method has been called.
+        self.initial_wall_time = None
+        self.report["wall_time"] = lambda quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
+
+    def start(self):
+        if self.initial_wall_time is None:
+            self.initial_wall_time = time.perf_counter()
+ 
     def resources_remaining(self):
         return self.remaining()
 
@@ -170,6 +186,10 @@ class CombinedStopCondition(StopCondition):
             raise ValueError("Unsupported type '{}' to be combined with a StopCondition.".format(type(other)))
 
         return CombinedStopCondition(stop_conditions)
+
+    def start(self):
+        for stop_condition in self.resources + self.goals:
+            stop_condition.start()
  
     def update_limits(self, limits: dict[str, float | int]):
         for stop_condition in self.resources + self.goals:
@@ -188,7 +208,7 @@ class CombinedStopCondition(StopCondition):
             u = stop_condition.used()
             for q in u:
                 if q in result:
-                    result[q] = min(result[q], u[q])
+                    result[q] = max(result[q], u[q])
                 else:
                     result[q] = u[q]
         return result
@@ -197,18 +217,23 @@ class CombinedStopCondition(StopCondition):
         return self._used(self.resources + self.goals)
 
     def remaining(self):
-        return min(self.used().values())
+        return 1 - max(self.used().values())
 
     def resources_remaining(self):
-        return min(self._used(self.resources).values())
+        return 1 - max(self._used(self.resources).values())
 
     def goals_remaining(self):
-        return min(self._used(self.goals).values())
+        return 1 - max(self._used(self.goals).values())
+
+
+def ExecutionCount(n: int) -> Resource:
+    assert n > 0
+    return Resource({"executed_tests": n})
 
 
 def TestCount(n: int) -> Resource:
     assert n > 0
-    return Resource({"executed_tests": n})
+    return Resource({"generated_tests": n})
 
 
 def CriticalTestCount(n: int) -> Goal:
