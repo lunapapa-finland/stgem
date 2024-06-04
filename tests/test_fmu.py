@@ -1,6 +1,7 @@
 import os
 import urllib.request
 
+from stgem.budget import TestCount
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.systems.fmu import FMU
 from stgem.task import generate_critical_tests
@@ -35,8 +36,11 @@ def test_fmu():
     ce, all, tester = generate_critical_tests(
         sut=sut,
         formula='o1>0',
-        n=10,
+        budget=TestCount(10),
         generator='Random'
         # exploit_generator='Random'
     )
     print(all)
+
+if __name__ == '__main__':
+    test_fmu()
