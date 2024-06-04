@@ -76,9 +76,6 @@ class FMU(SystemUnderTest):
                            modelIdentifier=identifier)
 
         self.model.instantiate()
-        self.model.setupExperiment(startTime=0)
-        self.model.enterInitializationMode()
-        self.model.exitInitializationMode()
 
     def compile_binaries(self, model_file: str) -> str:
         from fmpy.util import compile_platform_binary
@@ -86,8 +83,10 @@ class FMU(SystemUnderTest):
         return extract(model_file)
 
     def reset(self):
-        self.model.reset()
+        self.model.terminate()
         self.model.setupExperiment(startTime=0)
+        self.model.enterInitializationMode()
+        self.model.exitInitializationMode()
 
     def new_ifv(self) -> FeatureVector:
         return self.inputs()
