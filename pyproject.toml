@@ -39,6 +39,7 @@ dependencies = [
     "scipy",
     "alive_progress",
     "seaborn",
+    'fmpy'
 ]
 
 [project.urls]

@@ -56,7 +56,19 @@ class FMU(SystemUnderTest):
         else:
             raise Exception('Invalid FMU version')
 
+        import sys
+        import os
         unzipdir = extract(model_file)
+        binaries = os.path.join(unzipdir, 'binaries')
+        subdirs = next(os.walk(binaries))[1]
+        platform = sys.platform
+        # Check if the binaries for the current platform exist
+        # If not, compile them if source is available
+        if not any([d.startswith(platform) for d in subdirs]):
+            if not os.path.exists(os.path.join(unzipdir, 'sources')):
+                raise Exception('FMU missing binary for this platform and no sources available.')
+            unzipdir = self.compile_binaries(model_file)
+
         identifier = description.coSimulation.modelIdentifier if description.coSimulation else description.modelExchange.modelIdentifier
 
         self.model = Model(guid=description.guid,
@@ -64,13 +76,17 @@ class FMU(SystemUnderTest):
                            modelIdentifier=identifier)
 
         self.model.instantiate()
+
+    def compile_binaries(self, model_file: str) -> str:
+        from fmpy.util import compile_platform_binary
+        compile_platform_binary(model_file)
+        return extract(model_file)
+
+    def reset(self):
+        self.model.terminate()
         self.model.setupExperiment(startTime=0)
         self.model.enterInitializationMode()
         self.model.exitInitializationMode()
-
-    def reset(self):
-        self.model.reset()
-        self.model.setupExperiment(startTime=0)
 
     def new_ifv(self) -> FeatureVector:
         return self.inputs()

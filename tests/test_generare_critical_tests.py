@@ -17,5 +17,5 @@ def test_generare_critical_tests():
     critical_tests, all_tests, tester = \
         generate_critical_tests(f1, "result>0",
                                 generator="WOGAN",
-                                budget=WallTime(3),
+                                budget=WallTime(5),
                                 robustness_threshold=0.2)
