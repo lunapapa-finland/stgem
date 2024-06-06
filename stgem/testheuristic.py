@@ -149,7 +149,6 @@ class OfflineTestGeneration(TestHeuristic):
         # This assumes that the user has set a limit to test generation.
         # Otherwise an infinite loop might be encountered.
         input_fv, _ = self.generator.generate_next(remaining=self.limit.remaining())
-        self.limit.add("generated_tests")
         return input_fv.to_dict()
 
 
@@ -207,8 +206,6 @@ class ExploreExploitOneGoal(TestHeuristic):
         return generator
 
     def step(self):
-        # TODO: Consume times etc.
-
         generator = self.select_and_train_generator()
 
         resources_remaining = self.limit.remaining()
