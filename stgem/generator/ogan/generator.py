@@ -33,7 +33,7 @@ class OGAN(ZeroLevelGenerator):
         self.first_training = True
         self.model_trained = 0  # keeps track how many tests were generated when a model was previously trained
 
-    def train(self, I, O, budget_remaining=1.0):
+    def train(self, I, O, remaining=1.0):
 
         self.performance.append({})
         discriminator_losses = []
@@ -70,7 +70,7 @@ class OGAN(ZeroLevelGenerator):
             self.model_trained = self.tests_generated
         self.first_training = False
 
-    def generate_next_normalized(self, budget_remaining=1.0):
+    def generate_next_normalized(self, remaining=1.0):
 
         heap = []
         target_fitness = 0
@@ -140,3 +140,4 @@ class OGAN(ZeroLevelGenerator):
                 best_test, best_estimated_objective, N_generated, N_invalid))
 
         return best_test, best_estimated_objective
+

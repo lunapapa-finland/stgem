@@ -1,18 +1,23 @@
 import time
-from typing import Union
 
 import pandas as pd
 
-from stgem.budget import CriticalTestCount, TestCount, Budget
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator
 from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
+from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
+
+
+# TODO: Why different generator defaults in falsify and generate_critical_tests?
+# TODO: Parameter naming exploit_generator vs. generator in falsify and generate_critical_tests.
+# TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
+# TODO: Check also when n < 0 for safety.
 
 
 def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
@@ -32,38 +37,42 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
 
 
 def falsify(sut,
-            formula: Union[str, STLRobustness],
+            formula: str | STLRobustness,
             n: int = 0,
-            budget: Budget = None,
-            exploit_generator: Union[str, ZeroLevelGenerator] = "OGAN",
+            limit: Limit = None,
+            exploit_generator: str | ZeroLevelGenerator = "OGAN",
             robustness_threshold: float = 0.0):
-    """Attempts to falsify an STL formula for the system under test sut."""
+    """Attempts to falsify an STL formula for a given system under test. The
+    limit can be specified by either a Limit object or by the number of
+    executions n."""
 
-    assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
+    if n > 0 and limit is not None:
+        raise ValueError("Specify either the number of executions or a Limit object.")
 
-    # TODO: The parameter budget is ignored.
     if n > 0:
-        budget = TestCount(n)
+        limit = ExecutionCount(n)
 
-    budget = budget & CriticalTestCount(1)  # Stop at first goal
+    # We stop when the first critical test has been found.
+    limit = limit & CriticalTestCount(1)
 
-    return generate_critical_tests(sut, formula, budget=budget, generator=exploit_generator,
+    return generate_critical_tests(sut, formula, limit=limit, generator=exploit_generator,
                                    robustness_threshold=robustness_threshold)
 
 
 def generate_critical_tests(sut,
-                            formula: Union[str, STLRobustness],
+                            formula: str | STLRobustness,
                             n: int = 0,
-                            budget: Budget = None,
-                            generator: Union[str, ZeroLevelGenerator] = "WOGAN",
+                            limit: Limit = None,
+                            generator: str | ZeroLevelGenerator = "WOGAN",
                             robustness_threshold: float = 0):
-    assert (n > 0) ^ (budget is not None), "Specify either number of tests to generate n or a budget object"
+    if n > 0 and limit is not None:
+        raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if n > 0:
-        budget = CriticalTestCount(n)
+        limit = CriticalTestCount(n)
 
     exploit_generator = as_ZeroLevelGenerator(generator)
-    budget_for_exploration = 0.2 if exploit_generator else 1
+    resources_for_exploration = 0.2 if exploit_generator else 1
 
     start = time.time()
     tester = ExploreExploitOneGoal(
@@ -71,9 +80,9 @@ def generate_critical_tests(sut,
         goal=as_robustness_monitor(formula),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
-        budget=budget,
-        budget_for_exploration=budget_for_exploration,
-        budget_for_training=1.0,
+        limit=limit,
+        resources_for_exploration=resources_for_exploration,
+        resources_for_training=1.0,
         fitness_threshold=robustness_threshold
     )
     print("\nGenerating tests for not({}) using {} ".format(formula, tester))
@@ -108,11 +117,12 @@ def generate_critical_tests(sut,
     return critical_results, results, tester
 
 
-def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", budget: Budget = None):
-    assert (n > 0) ^ (budget is not None), "Specify either number of executions n or a budget object"
+def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
+    if n > 0 and limit is not None:
+        raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if n > 0:
-        budget = TestCount(n)
+        limit = TestCount(n)
 
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
@@ -132,7 +142,7 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", budget: 
     tester = OfflineTestGeneration(
         sut=as_SystemUnderTest(sut),
         generator=generator,
-        budget=budget
+        limit=limit
     )
     results = tester.run()
     end = time.time()

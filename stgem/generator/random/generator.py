@@ -6,10 +6,15 @@ from stgem.generator.random.model import Model, Uniform
 
 
 class Random(ZeroLevelGenerator):
-    """Baseline random algorithm for generating a test suite."""
+    """Generator that generates tests by sampling a model. By default, the
+    model is uniform random search on the input space."""
 
-    def __init__(self, model: Model = None, parameters: dict = None, model_parameters: dict = None,
-                 input_dimension: int = 0, search_space: SearchSpace = None):
+    def __init__(self,
+                 model: Model = None,
+                 parameters: dict = None,
+                 model_parameters: dict = None,
+                 input_dimension: int = 0,
+                 search_space: SearchSpace = None):
         if model is None:
             models = [Uniform(parameters=model_parameters)]
         elif isinstance(model, Model):
@@ -18,10 +23,10 @@ class Random(ZeroLevelGenerator):
             models = model
         super().__init__(models, parameters, input_dimension, search_space)
 
-    def train(self, I: np.array, O: np.array, budget_remaining: float = 1.0) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0) -> dict:
         return {}
 
-    def generate_next_normalized(self, budget_remaining: float = 1.0) -> tuple[np.array, float, dict]:
+    def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float, dict]:
 
         # performance record for the current test.
         self.performance.append({})
@@ -47,3 +52,4 @@ class Random(ZeroLevelGenerator):
         self.performance[-1]["N_invalid_tests_generated"] = invalid
 
         return new_test, 1.0
+
