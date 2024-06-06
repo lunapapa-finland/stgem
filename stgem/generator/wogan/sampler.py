@@ -28,13 +28,13 @@ class Sampler:
 
         raise AttributeError(name)
 
-    def __call__(self, N, objectives, budget_remaining, new=None):
+    def __call__(self, N, objectives, remaining, new=None):
         """A function that returns N indices to objectives which represent a
         sample of tests based on their one-dimensional objective values. The
-        variable budget_remaining indicates how much budget is left as a number
-        in the interval [0, 1] (0 = no budget left, 1 = full budget left). The
-        list new contains indices to objectives that indicate which objective
-        values correspond to new tests."""
+        variable remaining indicates how much resources, time, etc. are left as
+        a number in the interval [0, 1] (0 = nothing left, 1 = full resources
+        available). The list new contains indices to objectives that indicate
+        which objective values correspond to new tests."""
 
         raise NotImplementedError
 
@@ -75,20 +75,19 @@ class SBST_Sampler(Sampler):
         # Quantile function. This is set up on first call to training_sample.
         self.quantile = None
 
-    def _setup_first_call(self, budget_remaining):
+    def _setup_first_call(self, remaining):
         if self.first_call:
             # We increase the shift linearly according to the given initial and
             # given final value.
             if self.shift is None:
-                alpha1 = (self.shift_function_parameters["initial"] - self.shift_function_parameters[
-                    "final"]) / budget_remaining
+                alpha1 = (self.shift_function_parameters["initial"] - self.shift_function_parameters["final"]) / remaining
                 beta1 = self.shift_function_parameters["final"]
                 self.shift = lambda x: alpha1 * x + beta1
 
             # We decrease the quantile linearly according to the given initial
             # and given final value.
             if self.quantile is None:
-                alpha2 = (self.quantile_start - self.quantile_end) / budget_remaining
+                alpha2 = (self.quantile_start - self.quantile_end) / remaining
                 beta2 = self.quantile_end
                 self.quantile = lambda x: alpha2 * x + beta2
 
@@ -169,7 +168,7 @@ class SBST_Sampler(Sampler):
 
         return idx
 
-    def __call__(self, N, objectives, budget_remaining, new=None):
+    def __call__(self, N, objectives, remaining, new=None):
         """Samples N test indices corresponding to the given test objectives.
         The sampling is done by picking a bin and uniformly randomly selecting
         a test from the bin. The probability of picking each bin is computed
@@ -181,14 +180,14 @@ class SBST_Sampler(Sampler):
         if new is None:
             new = []
 
-        self._setup_first_call(budget_remaining)
+        self._setup_first_call(remaining)
 
-        self.current_shift_value = self.shift(budget_remaining)
+        self.current_shift_value = self.shift(remaining)
 
         # Find the objective value E such that proportion Q of the observed
         # objective mass is below E.
         # ---------------------------------------------------------------------
-        Q = self.quantile(budget_remaining)
+        Q = self.quantile(remaining)
         O = np.sort(objectives)
         K = len(O)
         M = O[:int(Q * len(objectives))][-1]
@@ -253,7 +252,7 @@ class Quantile_Sampler(SBST_Sampler):
     objective not in the interval [m, M] go to a special sink bin which is only
     sampled when no other bin can be sampled. The number Q is decreased
     linearly from the given start value to the given end value according to the
-    variable budget_remaining."""
+    variable remaining."""
 
     default_parameters = {
         "bins": 10,
@@ -339,5 +338,6 @@ class Random_Sampler(Sampler):
 
     default_parameters = {}
 
-    def __call__(self, N, objectives, budget_remaining, new=None):
+    def __call__(self, N, objectives, remaining, new=None):
         return np.random.choice(list(range(len(objectives))), N)
+

@@ -66,8 +66,6 @@ class ZeroLevelGenerator:
         pass
 
     def finalize(self):
-        """A Step calls this method after the budget has been exhausted and the
-        algorithm will no longer be used."""
         pass
 
     def get_models(self, *args, **kwargs):
@@ -87,18 +85,18 @@ class ZeroLevelGenerator:
         except IndexError:
             raise IndexError("Model index out of range.")
 
-    def train(self, I: np.array, O: np.array, budget_remaining: float = 1.0):
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0):
         raise NotImplementedError
 
-    def train_on_search_space(self, budget_remaining: float = 1.0):
-        return self.train(self.search_space.known_inputs(), self.search_space.known_outputs(), budget_remaining)
+    def train_on_search_space(self, remaining: float = 1.0):
+        return self.train(self.search_space.known_inputs(), self.search_space.known_outputs(), remaining)
 
-    def generate_next_normalized(self, budget_remaining: float = 1.0) -> tuple[np.array, float]:
+    def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float]:
         raise NotImplementedError
 
-    def generate_next(self, budget_remaining: float = 1.0) -> tuple[FeatureVector, float]:
+    def generate_next(self, remaining: float = 1.0) -> tuple[FeatureVector, float]:
         assert self.search_space.input_vector
-        nv, estimation = self.generate_next_normalized(budget_remaining)
+        nv, estimation = self.generate_next_normalized(remaining=remaining)
 
         v = self.search_space.new_ifv()
         v.set_packed(nv)

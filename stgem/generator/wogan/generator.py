@@ -60,7 +60,7 @@ class WOGAN(ZeroLevelGenerator):
         self.first_training = True
         self.objective_idx = 0  # WOGAN only supports one objective
 
-    def train(self, I: np.array, O: np.array, budget_remaining: float = 0.5) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0) -> dict:
         self.performance.append({})
 
         analyzer_losses = []
@@ -107,7 +107,7 @@ class WOGAN(ZeroLevelGenerator):
 
                 # Train the WGAN.
                 logging.debug("Training the WGAN model...")
-                sample_idx = self.sampler(BS, O.flatten(), budget_remaining, new=latest)
+                sample_idx = self.sampler(BS, O.flatten(), remaining, new=latest)
                 train_X = np.array([I[i] for i in sample_idx])
                 C_losses, G_losses, gps = model.train_with_batch(train_X,
                                                                  train_settings=train_settings
@@ -120,7 +120,7 @@ class WOGAN(ZeroLevelGenerator):
 
         self.first_training = False
 
-    def generate_next_normalized(self, budget_remaining: float = 0.5):
+    def generate_next_normalized(self, remaining: float = 1.0):
         # We generate a new valid test as follows. For each active model, we
         # generate new tests using the model, discard invalid tests, and
         # estimate the corresponding objective function values. The test
@@ -200,3 +200,4 @@ class WOGAN(ZeroLevelGenerator):
                 best_next_input, best_estimated_objective, N_generated, N_invalid))
 
         return best_next_input, best_estimated_objective
+

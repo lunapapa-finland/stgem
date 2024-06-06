@@ -50,3 +50,4 @@ class Model:
 
     def train_with_batch(self, dataX, dataY):
         pass
+

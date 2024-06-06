@@ -72,7 +72,7 @@ def generate_critical_tests(sut,
         stop_condition = CriticalTestCount(n)
 
     exploit_generator = as_ZeroLevelGenerator(generator)
-    budget_for_exploration = 0.2 if exploit_generator else 1
+    resources_for_exploration = 0.2 if exploit_generator else 1
 
     start = time.time()
     tester = ExploreExploitOneGoal(
@@ -81,8 +81,8 @@ def generate_critical_tests(sut,
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
         stop_condition=stop_condition,
-        budget_for_exploration=budget_for_exploration,
-        budget_for_training=1.0,
+        resources_for_exploration=resources_for_exploration,
+        resources_for_training=1.0,
         fitness_threshold=robustness_threshold
     )
     print("\nGenerating tests for not({}) using {} ".format(formula, tester))

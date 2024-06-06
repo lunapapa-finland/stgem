@@ -147,17 +147,22 @@ class OfflineTestGeneration(TestHeuristic):
     def step(self):
         # This assumes that the user has set a limit to test generation.
         # Otherwise an infinite loop might be encountered.
-        input_fv, _ = self.generator.generate_next(budget_remaining=self.stop_condition.remaining())
+        input_fv, _ = self.generator.generate_next(remaining=self.stop_condition.remaining())
         self.stop_condition.add("generated_tests")
         return input_fv.to_dict()
 
 
 class ExploreExploitOneGoal(TestHeuristic):
 
-    def __init__(self, sut: SystemUnderTest, explore_generator: ZeroLevelGenerator,
-                 exploit_generator: ZeroLevelGenerator, goal: Monitor,
-                 stop_condition: StopCondition, budget_for_exploration: float = 0.2,
-                 budget_for_training: float = 0.8, fitness_threshold: float = 0.0):
+    def __init__(self,
+                 sut: SystemUnderTest,
+                 explore_generator: ZeroLevelGenerator,
+                 exploit_generator: ZeroLevelGenerator,
+                 goal: Monitor,
+                 stop_condition: StopCondition,
+                 resources_for_exploration: float = 0.2,
+                 resources_for_training: float = 0.8,
+                 fitness_threshold: float = 0.0):
         super().__init__(stop_condition)
         self.sut = sut
 
@@ -166,8 +171,8 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         self.goal = goal
 
-        self.budget_for_exploration = budget_for_exploration
-        self.budget_for_training = budget_for_training
+        self.resources_for_exploration = resources_for_exploration
+        self.resources_for_training = resources_for_training
 
         self.min_fitness = 1.0
         self.fitness_threshold = fitness_threshold
@@ -188,12 +193,16 @@ class ExploreExploitOneGoal(TestHeuristic):
         self.stop_condition.start()
 
     def select_and_train_generator(self):
-        if self.stop_condition.remaining() > 1 - self.budget_for_exploration:
+        resources_remaining = self.stop_condition.resources_remaining()
+        use_explore_generator = resources_remaining > 1 - self.resources_for_exploration
+        train_generator = resources_remaining > 1 - self.resources_for_training
+
+        if use_explore_generator:
             generator = self.explore_generator
         else:
             generator = self.exploit_generator
-            if self.stop_condition.remaining() > 1 - self.budget_for_training:
-                generator.train_on_search_space(budget_remaining=self.stop_condition.resources_remaining())
+            if train_generator:
+                generator.train_on_search_space(remaining=resources_remaining)
         return generator
 
     def step(self):
@@ -202,7 +211,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         generator = self.select_and_train_generator()
 
         resources_remaining = self.stop_condition.remaining()
-        input_fv, robustness_estimation = generator.generate_next(budget_remaining=resources_remaining)
+        input_fv, robustness_estimation = generator.generate_next(remaining=resources_remaining)
         output_fv = self.sut.execute_test_fv(input_fv)
         self.stop_condition.add("executed_tests")
 
@@ -223,7 +232,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
             generator = self.explore_generator
         else:
             generator = self.exploit_generator
-            generator.train_on_search_space(stop_condition=self.stop_condition)
+            generator.train_on_search_space(remaining=self.stop_condition.resources_remaining())
 
         return generator
 
