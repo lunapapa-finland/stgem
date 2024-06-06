@@ -3,7 +3,8 @@ import time
 
 from stgem import config
 
-class StopCondition:
+
+class Limit:
     """Class for keeping track of quantities that represent available resources
     or achievement of goals. The assumption is that each quantity is initially
     0 and it has a positive upper limit. A quantity is updated by adding to its
@@ -18,7 +19,7 @@ class StopCondition:
         # Setup the quantities and their initial values.
         self.quantities = {q: 0 for q in self.default_quantities}
         # Setup default quantity limits to be from 0 to infinity.
-        self.limits = {q:math.inf for q in self.quantities}
+        self.limits = {q: math.inf for q in self.quantities}
 
         # Setup default reporting functions. These functions can be used to
         # compute more complex relations than just returning the quantity
@@ -26,25 +27,26 @@ class StopCondition:
         def make_func(q):
             # This is to work around Python variable scoping.
             return lambda quantities: quantities[q]
-        self.report = {q:make_func(q) for q in self.quantities}
+
+        self.report = {q: make_func(q) for q in self.quantities}
 
         # Set up the limits if available.
         if limits is not None:
             self.update_limits(limits)
 
     def __and__(self, other):
-        if isinstance(other, CombinedStopCondition):
-            stop_conditions = [self] + other.get_stop_conditions()
-        elif isinstance(other, StopCondition):
-            stop_conditions = [self] + [other]
+        if isinstance(other, CombinedLimit):
+            limits = [self] + other.get_limits()
+        elif isinstance(other, Limit):
+            limits = [self] + [other]
         else:
             raise ValueError("Unsupported type '{}' to be combined with a StopCondition.".format(type(other)))
 
-        return CombinedStopCondition(stop_conditions)
+        return CombinedLimit(limits)
 
     def start(self):
         pass
-        
+
     def update_limits(self, limits: dict[str, float | int]):
         # Force a configured upper limit if configured. This is useful for
         # faster debunning.
@@ -55,7 +57,9 @@ class StopCondition:
 
         for quantity, limit in limits.items():
             if quantity in self.quantities and limit < self.quantities[quantity]:
-                raise ValueError("Cannot update quantity limit from '{}' to '{}' since it is below the current value '{}'.".format(quantity, limit, self.quantities[quantity]))
+                raise ValueError(
+                    "Cannot update quantity limit from '{}' to '{}' since it is below the current value '{}'.".format(
+                        quantity, limit, self.quantities[quantity]))
 
             # If the quantity does not exist, we add it here. This can thus be
             # used to add new quantities on top of the default ones.
@@ -111,7 +115,7 @@ class StopCondition:
         return self.remaining() == 0
 
 
-class Resource(StopCondition):
+class ResourceLimit(Limit):
     """Class for keeping track of available resources for test heuristics. A
     resource must either be consumed by an external call or it is consumed
     automatically.
@@ -128,8 +132,8 @@ class Resource(StopCondition):
 
     wall_time: How much wall time has passed since the method start was called?"""
 
-
-    default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time", "wall_time"]
+    default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time",
+                          "wall_time"]
 
     def __init__(self, limits: dict[str, float | int] = None):
         super().__init__(limits)
@@ -137,17 +141,18 @@ class Resource(StopCondition):
         # Set up (automatic) wall time reporting. We start automatic wall time
         # consumption only when the start method has been called.
         self.initial_wall_time = None
-        self.report["wall_time"] = lambda quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
+        self.report["wall_time"] = lambda \
+            quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
 
     def start(self):
         if self.initial_wall_time is None:
             self.initial_wall_time = time.perf_counter()
- 
+
     def resources_remaining(self):
         return self.remaining()
 
 
-class Goal(StopCondition):
+class GoalLimit(Limit):
     """TODO"""
 
     default_quantities = ["critical_test_count"]
@@ -156,56 +161,56 @@ class Goal(StopCondition):
         return self.remaining()
 
 
-class CombinedStopCondition(StopCondition):
-    """This class merely combines together several StopCondition objects that
-    result when the &-operation is used. This class ensures that Resource
-    objects and Goal objects are kept separate so that their remaining
+class CombinedLimit(Limit):
+    """This class  combines together several Limit objects that
+    result when the &-operation is used. This class ensures that ResourceLimit
+    objects and GoalLimit objects are kept separate so that their remaining
     quantities can separately be queried using the methods resources_remaining
     and goals_remaining."""
 
-    def __init__(self, stop_conditions: list):
-        if len(stop_conditions) == 0:
+    def __init__(self, limits: list):
+        if len(limits) == 0:
             raise ValueError("No StopCondition objects specified.")
 
         self.resources = []
         self.goals = []
-        for stop_condition in stop_conditions:
-            if isinstance(stop_condition, Resource):
-                self.resources.append(stop_condition)
-            elif isinstance(stop_condition, Goal):
-                self.goals.append(stop_condition)
+        for limit in limits:
+            if isinstance(limit, ResourceLimit):
+                self.resources.append(limit)
+            elif isinstance(limit, GoalLimit):
+                self.goals.append(limit)
             else:
                 raise ValueError("Combined stop conditions can only be Resource objects or Goal objects.")
 
     def __and__(self, other):
-        if isinstance(other, CombinedStopCondition):
-            stop_conditions = self.get_stop_conditions() + other.get_stop_conditions()
-        elif isinstance(other, StopCondition):
-            stop_conditions = self.get_stop_conditions() + [other]
+        if isinstance(other, CombinedLimit):
+            limits = self.get_limits() + other.get_limits()
+        elif isinstance(other, Limit):
+            limits = self.get_limits() + [other]
         else:
             raise ValueError("Unsupported type '{}' to be combined with a StopCondition.".format(type(other)))
 
-        return CombinedStopCondition(stop_conditions)
+        return CombinedLimit(limits)
 
     def start(self):
-        for stop_condition in self.resources + self.goals:
-            stop_condition.start()
- 
-    def update_limits(self, limits: dict[str, float | int]):
-        for stop_condition in self.resources + self.goals:
-            stop_condition.update_limits(limits)
+        for limit in self.resources + self.goals:
+            limit.start()
 
-    def get_stop_conditions(self):
+    def update_limits(self, limits: dict[str, float | int]):
+        for limit in self.resources + self.goals:
+            limit.update_limits(limits)
+
+    def get_limits(self):
         return self.resources + self.goals
 
     def add(self, quantity: str, amount: float | int = 1):
-        for stop_condition in self.resources + self.goals:
-            stop_condition.add(quantity, amount)
+        for limit in self.resources + self.goals:
+            limit.add(quantity, amount)
 
-    def _used(self, stop_conditions):
+    def _used(self, limits):
         result = {}
-        for stop_condition in stop_conditions:
-            u = stop_condition.used()
+        for limit in limits:
+            u = limit.used()
             for q in u:
                 if q in result:
                     result[q] = max(result[q], u[q])
@@ -226,22 +231,21 @@ class CombinedStopCondition(StopCondition):
         return 1 - max(self._used(self.goals).values())
 
 
-def ExecutionCount(n: int) -> Resource:
+def ExecutionCount(n: int) -> ResourceLimit:
     assert n > 0
-    return Resource({"executed_tests": n})
+    return ResourceLimit({"executed_tests": n})
 
 
-def TestCount(n: int) -> Resource:
+def TestCount(n: int) -> ResourceLimit:
     assert n > 0
-    return Resource({"generated_tests": n})
+    return ResourceLimit({"generated_tests": n})
 
 
-def CriticalTestCount(n: int) -> Goal:
+def CriticalTestCount(n: int) -> GoalLimit:
     assert n > 0
-    return Goal({"critical_test_count": n})
+    return GoalLimit({"critical_test_count": n})
 
 
-def WallTime(seconds: float) -> Resource:
+def WallTime(seconds: float) -> ResourceLimit:
     assert seconds > 0
-    return Resource({"wall_time": seconds})
-
+    return ResourceLimit({"wall_time": seconds})

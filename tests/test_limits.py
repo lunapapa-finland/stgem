@@ -1,8 +1,9 @@
 from time import sleep
 
-from stgem.stop_conditions import *
+from stgem.limit import *
 
 eps = 1e-5
+
 
 def test_resources():
     # Test resources.
@@ -20,7 +21,7 @@ def test_resources():
     limits = {
         "training_time": 5
     }
-    resource = Resource(limits)
+    resource = ResourceLimit(limits)
     resource.start()
     assert not resource.finished()
     resource.add("training_time", 2.5)
@@ -36,6 +37,7 @@ def test_resources():
     sleep(3)
     assert resource.finished()
 
+
 def test_goals():
     # Test goals.
     goal = CriticalTestCount(5)
@@ -50,6 +52,7 @@ def test_goals():
     assert abs(goal.remaining() - 0.2) < eps
     goal.add("critical_test_count", 1)
     assert goal.finished()
+
 
 def test_limits():
     # Test limits.
@@ -72,27 +75,27 @@ def test_limits():
     resource.add("executed_tests", 3)
     assert resource.finished()
 
-def test_combined_stop_conditions():
+
+def test_combined_limits():
     # Test combined stop conditions.
     resource = ExecutionCount(5)
     goal = CriticalTestCount(2)
-    stop_condition = resource & goal
-    stop_condition.start()
+    limit = resource & goal
+    limit.start()
 
-    assert isinstance(stop_condition, CombinedStopCondition)
+    assert isinstance(limit, CombinedLimit)
 
-    stop_condition.add("executed_tests", 1)
-    stop_condition.add("critical_test_count", 1)
-    assert not stop_condition.finished()
-    assert abs(stop_condition.remaining() - 0.5) < eps
-    assert abs(stop_condition.resources_remaining() - 0.8) < eps
-    assert abs(stop_condition.goals_remaining() - 0.5) < eps
+    limit.add("executed_tests", 1)
+    limit.add("critical_test_count", 1)
+    assert not limit.finished()
+    assert abs(limit.remaining() - 0.5) < eps
+    assert abs(limit.resources_remaining() - 0.8) < eps
+    assert abs(limit.goals_remaining() - 0.5) < eps
 
-    stop_condition = WallTime(10) & ExecutionCount(2)
-    stop_condition.start()
-    assert not stop_condition.finished()
-    stop_condition.add("executed_tests")
-    assert not stop_condition.finished()
-    stop_condition.add("executed_tests")
-    assert stop_condition.finished()
-
+    limit = WallTime(10) & ExecutionCount(2)
+    limit.start()
+    assert not limit.finished()
+    limit.add("executed_tests")
+    assert not limit.finished()
+    limit.add("executed_tests")
+    assert limit.finished()

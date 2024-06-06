@@ -1,18 +1,18 @@
 import time
-from typing import Union
 
 import pandas as pd
 
-from stgem.stop_conditions import CriticalTestCount, ExecutionCount, TestCount, StopCondition
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator
 from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
+from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
+
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
 # TODO: Parameter naming exploit_generator vs. generator in falsify and generate_critical_tests.
@@ -39,37 +39,37 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
 def falsify(sut,
             formula: str | STLRobustness,
             n: int = 0,
-            stop_condition: StopCondition = None,
+            limit: Limit = None,
             exploit_generator: str | ZeroLevelGenerator = "OGAN",
             robustness_threshold: float = 0.0):
     """Attempts to falsify an STL formula for a given system under test. The
     stop condition can be specified by either a StopCondition object or by the
     number of executions n."""
 
-    if n > 0 and stop_condition is not None:
+    if n > 0 and limit is not None:
         raise ValueError("Specify either the number of executions or a StopCondition object.")
 
     if n > 0:
-        stop_condition = ExecutionCount(n)
+        limit = ExecutionCount(n)
 
     # We stop when the first critical test has been found.
-    stop_condition = stop_condition & CriticalTestCount(1)
+    limit = limit & CriticalTestCount(1)
 
-    return generate_critical_tests(sut, formula, stop_condition=stop_condition, generator=exploit_generator,
+    return generate_critical_tests(sut, formula, limit=limit, generator=exploit_generator,
                                    robustness_threshold=robustness_threshold)
+
 
 def generate_critical_tests(sut,
                             formula: str | STLRobustness,
                             n: int = 0,
-                            stop_condition: StopCondition = None,
+                            limit: Limit = None,
                             generator: str | ZeroLevelGenerator = "WOGAN",
                             robustness_threshold: float = 0):
-
-    if n > 0 and stop_condition is not None:
+    if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a StopCondition object.")
 
     if n > 0:
-        stop_condition = CriticalTestCount(n)
+        limit = CriticalTestCount(n)
 
     exploit_generator = as_ZeroLevelGenerator(generator)
     resources_for_exploration = 0.2 if exploit_generator else 1
@@ -80,7 +80,7 @@ def generate_critical_tests(sut,
         goal=as_robustness_monitor(formula),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
-        stop_condition=stop_condition,
+        limit=limit,
         resources_for_exploration=resources_for_exploration,
         resources_for_training=1.0,
         fitness_threshold=robustness_threshold
@@ -117,12 +117,12 @@ def generate_critical_tests(sut,
     return critical_results, results, tester
 
 
-def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", stop_condition: StopCondition = None):
-    if n > 0 and stop_condition is not None:
+def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
+    if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a StopCondition object.")
 
     if n > 0:
-        stop_condition = TestCount(n)
+        limit = TestCount(n)
 
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
@@ -142,7 +142,7 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", stop_con
     tester = OfflineTestGeneration(
         sut=as_SystemUnderTest(sut),
         generator=generator,
-        stop_condition=stop_condition
+        limit=limit
     )
     results = tester.run()
     end = time.time()
@@ -157,4 +157,3 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", stop_con
     print("All tests:")
     print(results)
     return results
-
