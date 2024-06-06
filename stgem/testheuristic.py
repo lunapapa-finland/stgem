@@ -47,8 +47,8 @@ class TestHeuristic():
 
     def run(self, quiet=False):
         """Run the test heuristic by calling the method step repeatedly until
-        the stopping condition is satisfied. Returns the collected data as a
-        data frame."""
+        the stopping condition defined by a Limit object is satisfied. Returns
+        the collected data as a data frame."""
 
         data = pd.DataFrame()
         self.setup()
@@ -189,7 +189,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         if self.exploit_generator:
             self.exploit_generator.setup(search_space=self.ss)
 
-        # Start the stop condition (in case of wall time etc.).
+        # Start the limit  tracking (in case of wall time etc.).
         self.limit.start()
 
     def select_and_train_generator(self):

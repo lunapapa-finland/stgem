@@ -1,6 +1,6 @@
 import math
 
-from stgem.budget import ExecutionCount
+from stgem.limit import ExecutionCount
 from stgem.features import Real
 from stgem.task import falsify
 
@@ -14,4 +14,4 @@ def f1(
     return result
 
 
-falsify(f1, "result>0", stop_condition=ExecutionCount(1000))
+falsify(f1, "result>0", limit=ExecutionCount(1000))

@@ -77,7 +77,7 @@ def test_limits():
 
 
 def test_combined_limits():
-    # Test combined stop conditions.
+    # Test combined limits.
     resource = ExecutionCount(5)
     goal = CriticalTestCount(2)
     limit = resource & goal

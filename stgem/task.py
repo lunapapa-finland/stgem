@@ -16,7 +16,7 @@ from stgem.testheuristic import OfflineTestGeneration
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
 # TODO: Parameter naming exploit_generator vs. generator in falsify and generate_critical_tests.
-# TODO: generate_critical_tests is weirldy named if StopCondition is specified as then it might not look for critical tests at all...
+# TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
 # TODO: Check also when n < 0 for safety.
 
 
@@ -43,11 +43,11 @@ def falsify(sut,
             exploit_generator: str | ZeroLevelGenerator = "OGAN",
             robustness_threshold: float = 0.0):
     """Attempts to falsify an STL formula for a given system under test. The
-    stop condition can be specified by either a StopCondition object or by the
-    number of executions n."""
+    limit can be specified by either a Limit object or by the number of
+    executions n."""
 
     if n > 0 and limit is not None:
-        raise ValueError("Specify either the number of executions or a StopCondition object.")
+        raise ValueError("Specify either the number of executions or a Limit object.")
 
     if n > 0:
         limit = ExecutionCount(n)
@@ -66,7 +66,7 @@ def generate_critical_tests(sut,
                             generator: str | ZeroLevelGenerator = "WOGAN",
                             robustness_threshold: float = 0):
     if n > 0 and limit is not None:
-        raise ValueError("Specify either the number of critical tests or a StopCondition object.")
+        raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if n > 0:
         limit = CriticalTestCount(n)
@@ -119,7 +119,7 @@ def generate_critical_tests(sut,
 
 def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
     if n > 0 and limit is not None:
-        raise ValueError("Specify either the number of critical tests or a StopCondition object.")
+        raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if n > 0:
         limit = TestCount(n)

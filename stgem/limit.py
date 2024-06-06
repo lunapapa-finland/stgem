@@ -40,7 +40,7 @@ class Limit:
         elif isinstance(other, Limit):
             limits = [self] + [other]
         else:
-            raise ValueError("Unsupported type '{}' to be combined with a StopCondition.".format(type(other)))
+            raise ValueError("Unsupported type '{}' to be combined with a Limit.".format(type(other)))
 
         return CombinedLimit(limits)
 
@@ -153,7 +153,12 @@ class ResourceLimit(Limit):
 
 
 class GoalLimit(Limit):
-    """TODO"""
+    """Class for keeping track if goals have been achieved or not.
+
+    The following goals need to be tracked by an external call:
+
+    critical_test_count: How many critical tests have been encountered so
+    far?."""
 
     default_quantities = ["critical_test_count"]
 
@@ -170,7 +175,7 @@ class CombinedLimit(Limit):
 
     def __init__(self, limits: list):
         if len(limits) == 0:
-            raise ValueError("No StopCondition objects specified.")
+            raise ValueError("No Limit objects specified.")
 
         self.resources = []
         self.goals = []
@@ -180,7 +185,7 @@ class CombinedLimit(Limit):
             elif isinstance(limit, GoalLimit):
                 self.goals.append(limit)
             else:
-                raise ValueError("Combined stop conditions can only be Resource objects or Goal objects.")
+                raise ValueError("Combined limits can only be Resource objects or Goal objects.")
 
     def __and__(self, other):
         if isinstance(other, CombinedLimit):
@@ -188,7 +193,7 @@ class CombinedLimit(Limit):
         elif isinstance(other, Limit):
             limits = self.get_limits() + [other]
         else:
-            raise ValueError("Unsupported type '{}' to be combined with a StopCondition.".format(type(other)))
+            raise ValueError("Unsupported type '{}' to be combined with a Limit.".format(type(other)))
 
         return CombinedLimit(limits)
 
