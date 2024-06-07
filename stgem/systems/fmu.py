@@ -87,8 +87,7 @@ class FMU(SystemUnderTest):
 
     def reset(self):
         self.model.terminate()
-        if self.version == 2:
-            self.model.setupExperiment(startTime=0)
+        self.setupExperiment()
         self.model.enterInitializationMode()
         self.model.exitInitializationMode()
 
@@ -150,6 +149,10 @@ class FMU(SystemUnderTest):
             results.append((time, *values))
 
         return np.asarray(results).T
+
+    def setupExperiment(self, start_time = 0):
+        if self.version == 2:
+            self.model.setupExperiment(startTime=start_time)
 
     # 64-bit float is probably the safest to use here without getting too convoluted
     # with types
