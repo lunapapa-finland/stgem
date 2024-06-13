@@ -52,7 +52,3 @@ def test_s6():
         return [np.array(x) * 2, np.array(x * 3)]
 
     f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
-
-
-if __name__ == "__main__":
-    test_falsify()
