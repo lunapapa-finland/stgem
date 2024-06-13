@@ -16,15 +16,15 @@ except:
     print('Compiling gRPC components as they are missing')
     # Library includes for compiling
     proto_include = str((resources.files('grpc_tools') / '_proto').resolve())
-    protoc.main(['-Istgem/systems', '--python_out=stgem/systems', '--grpc_python_out=stgem/systems', 'stgem/systems/apros.py'])
+    protoc.main(['-Istgem/systems', f'I{proto_include}', '--python_out=stgem/systems', '--grpc_python_out=stgem/systems', 'stgem/systems/apros.py'])
     from stgem.systems import apros_pb2_grpc
     from stgem.systems import apros_pb2 as sc
-    pass
 
 
 class _AprosError(Exception):
     pass
 
+# Keys for property names used in gRPC with Apros
 _DataTypeDouble = 'double'
 _DataTypeFloat = 'float'
 _DataTypeInteger = 'integer'
@@ -52,20 +52,21 @@ def _asValuePair(name, dataType, value):
 def _createInputEntry(name, dataType, value):
     return {_DataKeyName: name, _DataKeyType: dataType, _DataKeyValue: value}
 
+# Backend code modified from example implementation file provided by Semantum OY
 class _AprosBackend():
     def __init__(self, stub):
         self.stub = stub
         self.ioset_filename = None
 
 
-    def upload_model(self, model_chunks):
-        result = self.stub.UploadModel(model_chunks)
-        print('UploadModel result: {}'.format(result))
-        if result.reply != 'Upload completed':
-            raise _AprosError('Uploading model failed: {}'.format(result))
+    # def upload_model(self, model_chunks):
+    #     result = self.stub.UploadModel(model_chunks)
+    #     print('UploadModel result: {}'.format(result))
+    #     if result.reply != 'Upload completed':
+    #         raise _AprosError('Uploading model failed: {}'.format(result))
 
-    def set_ioset_filename(self, filename):
-        self.ioset_filename = filename
+    # def set_ioset_filename(self, filename):
+    #     self.ioset_filename = filename
 
     def poll_until_wakeup(self, n: int):
         success = False
@@ -147,15 +148,15 @@ class _AprosBackend():
                     raise _AprosError(
                         'gRPC error in Execute("{}"): {}'.format(command, str(err))) from err
 
-    def monitor_simulation_time(self, future):
-        '''Monitor the simulation time until the future is done.'''
-        def monitor_till_completion():
-            while not future.done():
-                time.sleep(0.1)
-                yield sc.Empty()
-        for msg in self.stub.MonitorSimulationTime(monitor_till_completion()):
-            print("Simulation time: {}".format(msg.timestamp))
-        print("Finished monitoring simulation time")
+    # def monitor_simulation_time(self, future):
+    #     '''Monitor the simulation time until the future is done.'''
+    #     def monitor_till_completion():
+    #         while not future.done():
+    #             time.sleep(0.1)
+    #             yield sc.Empty()
+    #     for msg in self.stub.MonitorSimulationTime(monitor_till_completion()):
+    #         print("Simulation time: {}".format(msg.timestamp))
+    #     print("Finished monitoring simulation time")
 
     def simulate(self, duration):
         try:
@@ -192,7 +193,6 @@ class _AprosBackend():
         except RpcError as err:
             raise _AprosError(f'gRPC error in Write: {str(err)}') from err
 
-        return []
     def clean_up(self, exitCommands):
         try:
             if exitCommands:
@@ -207,7 +207,7 @@ class _AprosBackend():
         except RpcError as err:
             raise _AprosError(f'gRPC error in FlushExperiment {str(err)}') from err
 
-_sep = '.'
+_sep = '#'
 class Apros(SystemUnderTest):
     def __init__(self,
                  inputs:FeatureVector=None,
@@ -316,9 +316,6 @@ class Apros(SystemUnderTest):
 
 
 if __name__ == '__main__':
-    import sys
-    print(sys.argv)
-    exit()
     inputs = FeatureVector(features=[
         PiecewiseConstantSignal(name='PO08#PO11_TEMPERATURE', min_value=50, max_value=100, piece_durations=[5]*4, sampling_period=1),
         PiecewiseConstantSignal(name='PO08#PO11_PRESSURE', min_value=0, max_value=10, piece_durations=[5]*4, sampling_period=1),
