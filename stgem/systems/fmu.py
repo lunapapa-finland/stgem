@@ -100,7 +100,10 @@ class FMU(SystemUnderTest):
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
         for feature in input_fv:
-            inputs.append(feature.synthesize_signal())
+            if isinstance(feature, PiecewiseConstantSignal):
+                inputs.append(feature.synthesize_signal())
+            else:
+                inputs.append(feature.get())
 
         timestamps = inputs[0][0]
         values = [input[1] for input in inputs]
@@ -139,7 +142,8 @@ class FMU(SystemUnderTest):
         results.append((time, *values))
 
         while time < stop_time:
-            real = [i[idx] for i in inputs]
+            # Allow input to be a single value or an element in a list
+            real = [i[idx] if type(i)==list else i for i in inputs]
             self.setReal(input_vrs, real)
             self.model.doStep(currentCommunicationPoint=time, communicationStepSize=step)
             time += step
