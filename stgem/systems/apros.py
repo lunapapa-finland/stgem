@@ -53,7 +53,7 @@ def _asValuePair(name, dataType, value):
 def _createInputEntry(name, dataType, value):
     return {_DataKeyName: name, _DataKeyType: dataType, _DataKeyValue: value}
 
-# Backend code modified from example implementation file provided by Semantum OY
+# Backend code modified from example implementation file provided by Semantum OY, with permission
 class _AprosBackend():
     def __init__(self, stub):
         self.stub = stub
