@@ -10,6 +10,10 @@ import asyncio
 import inspect
 
 def sync(future):
+    """
+    If the input is an awaitable, runs it until complete and returns the result.
+    Otherwise, returns the input directly.
+    """
     if not inspect.isawaitable(future):
         return future
     return asyncio.get_event_loop().run_until_complete(future)
@@ -50,8 +54,15 @@ class SystemUnderTest:
 
 
 class PythonFunctionSystemUnderTest(SystemUnderTest):
-
+    """
+    SystemUnderTest implementation for a Python function.
+    """
     def __init__(self, function: types.FunctionType):
+        """ To convert a Python function into a standardized SystemUnderTest (SUT) 
+        by mapping the function's annotations to input and output features. 
+        This allows the function to be used within a testing framework 
+        that expects a specific interface.
+        """
         SystemUnderTest.__init__(self)
 
         self.input_features = []

@@ -17,6 +17,10 @@ from stgem.sut import SystemUnderTest
 # able to call the run several times without side effects?
 
 class TestHeuristic():
+    """
+    Abstract base class for test heuristics. Defines the basic interface and common functionality
+    for running test heuristics with a limit on resources or test executions.
+    """
 
     def __init__(self, limit: Limit):
         self.limit = limit
@@ -34,6 +38,16 @@ class TestHeuristic():
         pass
 
     def _append_data(self, data: pd.DataFrame, step_result: dict):
+        """
+        Appends the results of a step to the collected data.
+        
+        Parameters:
+        data (pd.DataFrame): The dataframe containing all collected data.
+        step_result (dict): The results of the current step.
+        
+        Returns:
+        pd.DataFrame: Updated dataframe with the new step results.
+        """
         i = data.shape[0] + 1
         new_data = pd.DataFrame(columns=step_result.keys(), index=[i])
         # convert columns containing numpy arrays to object
@@ -72,6 +86,18 @@ class TestHeuristic():
 
     @classmethod
     def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1):
+        """
+        Runs multiple replicas of the test heuristic in parallel.
+        
+        Parameters:
+        n_replicas (int): Number of replicas to run.
+        seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
+        done (list, optional): A list of completed replicas. Default is None.
+        n_workers (int, optional): Number of parallel workers. Default is 1 (no multiprocessing).
+        
+        Returns:
+        tuple: A tuple containing the results dataframe and the list of completed replicas.
+        """
         if seed_factory is None:
             seed_iterator = iter(range(1, n_replicas + 1))
             seed_factory = (lambda: next(seed_iterator))
@@ -133,6 +159,9 @@ class TestHeuristic():
 
 
 class OfflineTestGeneration(TestHeuristic):
+    """
+    Implements a test heuristic for offline test generation using a specified generator.
+    """
 
     def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, limit: Limit):
         super().__init__(limit)
@@ -153,7 +182,9 @@ class OfflineTestGeneration(TestHeuristic):
 
 
 class ExploreExploitOneGoal(TestHeuristic):
-
+    """
+    Implements a test heuristic that explores and exploits to achieve a single goal.
+    """
     def __init__(self,
                  sut: SystemUnderTest,
                  explore_generator: ZeroLevelGenerator,
@@ -224,6 +255,9 @@ class ExploreExploitOneGoal(TestHeuristic):
 
 
 class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
+    """
+    Extends ExploreExploitOneGoal by introducing a probabilistic selection mechanism for the generator.    
+    """
 
     def select_and_train_generator(self):
         if self.ss.rng.rand() < self.min_fitness + 0.05:

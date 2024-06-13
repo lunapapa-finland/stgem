@@ -6,6 +6,7 @@ from stgem.exceptions import FeatureNotFoundError
 
 
 class Feature:
+    """Base class for the feature."""
 
     def __init__(self, name=""):
         self._name = name
@@ -13,10 +14,12 @@ class Feature:
 
     @property
     def dimension(self):
+        """Return the dimension of the feature. This can be extended in more specific subclasses."""
         return 1
 
     @property
     def range(self):
+        """Return the range of the feature. This can be extended in more specific subclasses."""
         return None
 
     def pack(self):
@@ -32,21 +35,31 @@ class Feature:
         raise NotImplementedError
 
     def set(self, value):
+        """
+        Set the value of the feature. 
+
+        This method must be specifically implemented in more concrete subclasses 
+        depending on the structure of the feature.
+        """
         raise NotImplementedError
 
     def get(self):
+        """Get the value of the feature."""
         return self._value
 
     @property
     def name(self):
+        """Return the name of the feature."""
         return self._name
 
 
 class FeatureVector(Feature):
+    """A collection of features"""
 
     def __init__(self, name="", values=None, features=None):
         super().__init__(name)
 
+        # Ensure features are provided and they are instances of Feature class
         assert features is not None
         assert all([isinstance(f, Feature) for f in features]), "Incorrect feature type"
         assert len(features) == len(set([f._name for f in features])), "Feature names should be unique"
@@ -59,6 +72,7 @@ class FeatureVector(Feature):
 
     @property
     def features(self):
+        """Return a list of feature objects from self"""
         return self._features
 
     @property
@@ -85,6 +99,7 @@ class FeatureVector(Feature):
 
     @property
     def ranges(self):
+        """Return the ranges of all features as a dictionary."""
         return {f._name: f.range for f in self._features}
 
     @property
@@ -94,16 +109,19 @@ class FeatureVector(Feature):
         return sum([c.dimension for c in self._features])
 
     def __len__(self):
+        """Return the number of features."""
         return len(self._features)
 
     def __iter__(self):
+        """Return an iterator over the features."""
         return iter(self._features)
 
     def __str__(self):
+        """Return a string representation of the feature vector."""
         return "FeatureVector(\'{}\', ".format(self._name) + ", ".join(str(f) for f in self._features) + ")"
 
     def __call__(self, name=""):
-        """Return a copy of the current feature vector without values."""
+        """Return a copy of the current feature vector"""
 
         return FeatureVector(name=name, features=copy.deepcopy(self._features))
 
@@ -202,6 +220,7 @@ class FeatureVector(Feature):
             raise KeyError(key)
 
     def set(self, values):
+        """Set the values for each feature in the feature vector."""
         try:
             iter(values)
         except TypeError:
@@ -216,9 +235,11 @@ class FeatureVector(Feature):
         return self
 
     def get(self):
+        """Get features in list format."""
         return self.to_list()
 
     def set_packed(self, values):
+
         self.unpack(values)
 
     def to_dict(self):
@@ -258,6 +279,8 @@ class FeatureVector(Feature):
         return FeatureVector(name=self._name, features=features)
 
     def pack(self):
+        """Pack the feature vector into a single flattened array of values, 
+        with each value from origianl ones to normalized one [-1, 1]."""
         r = np.zeros(self.dimension)
         i = 0
         for f in self._features:
@@ -267,6 +290,8 @@ class FeatureVector(Feature):
         return r
 
     def unpack(self, nv):
+        """Unpack the feature vector into a single flattened array of values, 
+        with each value from normalized one [-1, 1] to origianl ones."""
         i = 0
         for f in self._features:
             if f.dimension == 1:
@@ -279,6 +304,7 @@ class FeatureVector(Feature):
 
 
 class RealVector(Feature):
+    """A feature that is a vector of real numbers."""
 
     def __init__(self, dimension, min_value=None, max_value=None, name="", clip=True):
         super().__init__(name)
@@ -295,20 +321,25 @@ class RealVector(Feature):
                 "The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     def __str__(self):
+        """Return a string representation of the real vector."""       
         return "RealVector(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
 
     @property
     def dimension(self):
+        """Return the dimension of the real vector."""
         return self._dimension
 
     @property
     def range(self):
+        """Return the range of the real vector."""
         if self._has_range:
             return [self._min_value, self._max_value]
         else:
             return None
 
     def pack(self):
+        """Pack the real vector into a flattened array of values in the interval [-1, 1]."""
+
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
 
@@ -321,6 +352,8 @@ class RealVector(Feature):
         return 2 * ((x - m) / (M - m)) - 1
 
     def unpack(self, x):
+        """Unpack a flattened array of values in the interval [-1, 1] into the real vector."""
+
         if not self._has_range:
             raise Exception("Cannot unpack without value range information.")
 
@@ -332,6 +365,9 @@ class RealVector(Feature):
         self._value = 0.5 * ((M - m) * x + M + m)
 
     def set(self, value):
+        """Set the value of the real vector,
+         by default, clip is true and it will make sure the values are in the range of the real vector"""
+
         try:
             iter(value)
         except TypeError:
@@ -366,14 +402,20 @@ class Signal(Feature):
         self._sampling_period = sampling_period
 
     def __str__(self):
+        """Return a string representation of the signal."""
+
         return "Signal(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
     @property
     def dimension(self):
+        """Return the dimension of the signal, which is 2 (timestamps and values)."""
+
         return 2
 
     @property
     def range(self):
+        """Return the range of the signal."""
+
         if self._has_range:
             return [self._min_value, self._max_value]
         else:
@@ -389,8 +431,23 @@ class Signal(Feature):
         raise Exception("A raw signal cannot be unpacked.")
 
     def set(self, values):
+        """Set the value of the signal and can deal with two scenarios1
+        1. Setting values with a single list:
+
+        values = [12, 5, 8, 3, -2]
+        signal.set(values)
+
+        2. Setting values with a list of timestamps and values:
+
+        timestamps_and_values = [np.arange(5), [12, 5, 8, 3, -2]]
+        signal.set(timestamps_and_values)
+        """
         # Convert timestamps.
         if np.isscalar(values[0]):
+            # TODO the condition is not robust if calling like 
+            # values = [1, [12, 5, 8, 3, -2]], 1 could be the starting point of the timestamp
+            # signal.set(values), i.e. only checking the values[0] is not enough
+
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
             t = self._sampling_period * np.arange(len(values))
@@ -452,6 +509,8 @@ class PiecewiseConstantSignal(SignalRepresentation):
         self._round_duration = round_duration
 
     def __str__(self):
+        """Return a string representation of the piecewise constant signal."""
+
         duration = sum(self._piece_durations)
         if self._round_duration:
             duration = round(duration, 0)
@@ -460,7 +519,13 @@ class PiecewiseConstantSignal(SignalRepresentation):
             self._sampling_period)
 
     def synthesize_signal(self):
-        """Synthesize a raw signal (timestamps and values) from the control points."""
+        """Synthesize a piecewise constant signal (timestamps and values) from the control points.
+
+        Returns:
+            list: A list containing two numpy arrays:
+                - Timestamps: Array of timestamps corresponding to the start of each piece.
+                - Values: Array of values for each piece in the signal.
+        """
 
         control_points = self._value
 
@@ -518,15 +583,21 @@ class Real(Feature):
 
     @property
     def range(self):
+        """Return the range of the real value."""
+
         if self._has_range:
             return [self._min_value, self._max_value]
         else:
             return None
 
     def __str__(self):
+        """Return a string representation of the real value."""
+
         return "Real(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
 
     def pack(self):
+        """Pack the real value into the interval [-1, 1]."""
+
         if not self._has_range:
             raise Exception("Cannot pack without value range information.")
 
@@ -538,6 +609,8 @@ class Real(Feature):
         return 2 * ((self._value - m) / (M - m)) - 1
 
     def unpack(self, x):
+        """Unpack a value from the interval [-1, 1] to the real value range."""
+
         if not self._has_range:
             raise Exception("Cannot unpack without value range information.")
 
@@ -546,6 +619,8 @@ class Real(Feature):
         self._value = 0.5 * ((M - m) * x + M + m)
 
     def set(self, value):
+        """Set the value of the real number."""
+
         value = float(value)
         if self._has_range and self._clip:
             value = min(self._max_value, max(self._min_value, value))
