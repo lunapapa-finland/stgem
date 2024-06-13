@@ -72,7 +72,7 @@ class _AprosBackend():
     def poll_until_wakeup(self, n: int):
         success = False
         count = 0
-        while success is False and count < n:
+        while not success and count < n:
             try:
                 result = self.stub.HealthCheck(sc.RequestMsg(request=''))
                 # print(f'HealthCheck: {result.reply} \t Attempt {count}')
@@ -82,8 +82,8 @@ class _AprosBackend():
                 time.sleep(0.5)
                 count += 1
 
-        if success is False:
-            print('Could not connect to gRPC server')
+        if not success:
+            # print('Could not connect to gRPC server')
             raise _AprosError(f'HealthCheck got no response in {n} tries')
 
 
@@ -96,11 +96,11 @@ class _AprosBackend():
         count = 1
         while result.statusCode == 1 and count < 20:
             count += 1
-            print('HealthCheck: {}\nAttempt {}'.format(result, count))
+            # print('HealthCheck: {}\nAttempt {}'.format(result, count))
             time.sleep(0.5)
             result = self.stub.HealthCheck(sc.RequestMsg(request=''))
 
-        print('HealthCheck: {}'.format(result))
+        # print('HealthCheck: {}'.format(result))
 
         if result.statusCode != 0:
             raise _AprosError('HealthCheck returned error code {}: {}'
@@ -177,8 +177,8 @@ class _AprosBackend():
                 for v in _asValuePair(entry[_DataKeyName], entry[_DataKeyType], entry[_DataKeyValue])
                 ]
 
-            print("Writing inputs...")
-            print(str(inputsAsValuePairs))
+            # print("Writing inputs...")
+            # print(str(inputsAsValuePairs))
             self.stub.Write(sc.WriteMsg(
                 values=inputsAsValuePairs))
         except RpcError as err:
@@ -210,6 +210,18 @@ class _AprosBackend():
 
 _sep = '#'
 class Apros(SystemUnderTest):
+    """Test adapter for Apros Thermal using gRPC for communication
+
+    Args:
+        inputs (FeatureVector, optional): A FeatureVector describing the inputs to the model.. Defaults to None.
+        outputs (FeatureVector, optional): A FeatureVector describing the outputs from the model.. Defaults to None.
+        apros_grpc_address (str, optional): Address to the Apros instance. Defaults to os.getenv('APROS_GRPC_ADDRESS', 'localhost:11111').
+        model (str, optional): Model name, must match the name of the model in Apros. Defaults to 'Model'.
+        initial_condition (str, optional): Name of the Initial Condition used for testing. Defaults to 'Initial Condition'.
+
+    Raises:
+        Exception: Raised if any necessary arguments are missing or if the model failed to initialise.
+    """
     def __init__(self,
                  inputs:FeatureVector=None,
                  outputs:FeatureVector=None,
@@ -236,8 +248,9 @@ class Apros(SystemUnderTest):
 
         grpc_client = apros_pb2_grpc.SimulationStepManagerStub(self.channel)
         self.apros = _AprosBackend(grpc_client)
-        # Try polling 20 times
+        # Try polling max 20 times, throws an error if unable to communicate
         self.apros.poll_until_wakeup(20)
+
         self.initial_condition = initial_condition
         self.model = model
 
@@ -273,7 +286,6 @@ class Apros(SystemUnderTest):
             toSet.append([timestamps, entry])
 
         fv.set(toSet)
-        print(fv)
         return fv
 
     def new_ifv(self) -> FeatureVector:
@@ -286,29 +298,38 @@ class Apros(SystemUnderTest):
         results = []
         idx = 0
 
-        print(f'Executing test: {test_input}')
         timestamps, inputs = test_input
         start_time = timestamps[0]
         stop_time = timestamps[-1]
         step = timestamps[1] - start_time
-        time = start_time
+        current_time = start_time
 
         self.reset()
 
         outputs = self.apros.get_outputs(self.output_keys)
         values = [o.valueFloat for o in outputs]
-        results.append((time, *values))
+        results.append((current_time, *values))
 
-        while time < stop_time:
+        while current_time < stop_time:
             values = [_createInputEntry(key, _DataTypeFloat,inputs[key][idx]) for key in inputs]
             self.apros.send_inputs(values)
-            self.apros.simulate(step)
-            time += step
+            future = self.apros.simulate(step)
+            # Simulations are real-time on apros
+            # Even though there's an option to increase the simulation speed,
+            # there is no guarantee that the simulation will run at that speed
+            time.sleep(step)
+
+            # Sometimes the simulation will not be done exactly in time,
+            # could be due to overhead or speed, so we wait a bit more
+            while not future.done():
+                time.sleep(0.1)
+
+            current_time += step
             idx += 1
 
             outputs = self.apros.get_outputs(self.output_keys)
             values = [o.valueFloat for o in outputs]
-            results.append((time, *values))
+            results.append((current_time, *values))
 
         return np.asarray(results).T
 
