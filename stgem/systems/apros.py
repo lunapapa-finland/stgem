@@ -311,7 +311,14 @@ class Apros(SystemUnderTest):
         results.append((current_time, *values))
 
         while current_time < stop_time:
-            values = [_createInputEntry(key, _DataTypeFloat,inputs[key][idx]) for key in inputs]
+            values = [
+                _createInputEntry(
+                    key,
+                    _DataTypeFloat,
+                    inputs[key][idx] if type(inputs[key]) == list else inputs[key]
+                )
+                for key in inputs
+            ]
             self.apros.send_inputs(values)
             future = self.apros.simulate(step)
             # Simulations are real-time on apros
