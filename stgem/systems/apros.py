@@ -270,7 +270,7 @@ class Apros(SystemUnderTest):
             name = ' '.join(feature.name.split(_sep))
             if isinstance(feature, PiecewiseConstantSignal):
                 synth = feature.synthesize_signal()
-                inputs[name] = synth[1]
+                inputs[name] = list(synth[1])
                 timestamps = synth[0]
             else:
                 inputs[name] = feature.get()
