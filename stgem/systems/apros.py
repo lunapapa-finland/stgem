@@ -1,5 +1,6 @@
 from importlib import resources
 import time
+import os
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.sut import SystemUnderTest
@@ -212,7 +213,7 @@ class Apros(SystemUnderTest):
     def __init__(self,
                  inputs:FeatureVector=None,
                  outputs:FeatureVector=None,
-                 apros_grpc_address='localhost:11111',
+                 apros_grpc_address=os.getenv('APROS_GRPC_ADDRESS', 'localhost:11111'),
                  model:str='Model',
                  initial_condition='Initial Condition',
                  ) -> None:
