@@ -99,15 +99,15 @@ class FMU(SystemUnderTest):
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
+        timestamps = None
         for feature in input_fv:
             if isinstance(feature, PiecewiseConstantSignal):
-                inputs.append(feature.synthesize_signal())
+                timestamps, values = feature.synthesize_signal()
+                inputs.append(list(values))
             else:
                 inputs.append(feature.get())
 
-        timestamps = inputs[0][0]
-        values = [input[1] for input in inputs]
-        return (timestamps, values)
+        return (timestamps, inputs)
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         fv = self.new_ofv()
