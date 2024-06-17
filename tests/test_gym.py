@@ -10,7 +10,7 @@ def test_gym():
     inputs, outputs = extract_gym_features(env_name)
 
     sut = GYM(env_name=env_name,
-              env_params={'render_mode': 'human'},
+              env_params={'render_mode': 'None'},
               inputs=inputs,
               outputs=outputs,
               )
@@ -21,9 +21,6 @@ def test_gym():
         limit=ExecutionCount(10),
         generator='Random'
     )
-
-    print(all)
-
 
 if __name__ == '__main__':
     test_gym()

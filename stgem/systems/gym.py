@@ -44,12 +44,11 @@ class GYM(SystemUnderTest):
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
         for feature in input_fv:
-            print(feature)
             inputs.append(feature.synthesize_signal())
 
         timestamps = inputs[0][0]
         if type(self.env.action_space) == gymnasium.spaces.discrete.Discrete:
-            values = [np.round(input[1], 0) for input in inputs]
+            values = np.int64([np.round(input[1], 0) for input in inputs])
         else:
             values = [input[1] for input in inputs]
 
@@ -81,7 +80,9 @@ class GYM(SystemUnderTest):
         results.append((time, *obs))
 
         while time < stop_time:
-            action = int([i[idx] for i in inputs][0])
+
+            action = ([i[idx] for i in inputs][0])
+
             obs, reward, terminated, truncated, info = self.env.step(action)
 
             time += step
@@ -122,9 +123,9 @@ def extract_gym_features(env_name: str) -> FeatureVector:
     """
     if type(env.action_space) == gymnasium.spaces.discrete.Discrete:
         input_features.append(PiecewiseConstantSignal(name=f'action',
-                                                      piece_durations=[5] * 5,  # Arbitrary
+                                                      piece_durations=[1] * 1,  # Arbitrary
                                                       min_value=0,
-                                                      max_value=env.action_space.n))
+                                                      max_value=env.action_space.n-1))
 
     # TODO: add support for more action spaces
 
