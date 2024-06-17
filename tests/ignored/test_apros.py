@@ -14,10 +14,10 @@ def test_apros():
     ])
     sut = Apros(inputs=inputs, outputs=outputs,model='Engine Cooling', apros_grpc_address='itlab07.abo.fi:11111')
 
-    ce, all, tester = generate_critical_tests(
+    critical_tests, all_tests, tester = generate_critical_tests(
         sut=sut,
         formula='PO05#PO11_TEMPERATURE < 100',
-        limit=ExecutionCount(1),
+        limit=ExecutionCount(10),
         generator='Random'
     )
 
