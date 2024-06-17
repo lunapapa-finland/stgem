@@ -8,26 +8,39 @@ import numpy as np
 
 
 class GYM(SystemUnderTest):
-    """Description here
+    """Class for testing Gymnasium environments.
+
+        Args:
+            env (str): The name of the Gymnasium environment.
+            env_params: Parameters for the Gymnasium environment.
+            inputs (FeatureVector): A FeatureVector describing the inputs to the model.
+            outputs (FeatureVector): A FeatureVector describing the outputs from the model.
+
+        Raises:
+            Exception: Environment name not a string or not a valid Gymnasium environment.
+            TypeError: Inputs and outputs not of the type FeatureVector.
+
     """
 
-    def __init__(self, env_name: str, env_params: {}, inputs: FeatureVector, outputs: FeatureVector) -> None:
+    def __init__(self, env: str, env_params: {}, inputs: FeatureVector, outputs: FeatureVector) -> None:
         super().__init__()
 
-        if type(env_name) != str:
+        if type(env) != str:
             raise Exception("Environment name must be a string.")
 
-        # if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
-        #    raise TypeError('Inputs and outputs must be of type FeatureVector')
+        if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
+            raise TypeError('Inputs and outputs must be of type FeatureVector')
 
-        self.env_name = env_name
-        if env_params == {}:
-            self.env = gym.make(env_name)
+        self.env = env
+
+        if hasattr(gym.make(self.env), 'continuous'):
+            self.env = gym.make(self.env, render_mode=env_params['render_mode'], continuous=env_params['continuous'])
+
         else:
-            self.env = gym.make(env_name, render_mode=env_params['render_mode'])
+            self.env = gym.make(self.env, render_mode=env_params['render_mode'])
 
         if not hasattr(self.env, 'reset') or not hasattr(self.env, 'step'):
-            raise Exception(f"The environment {env_name} is not a valid Gymnasium environment.")
+            raise Exception(f"The environment {self.env} is not a valid Gymnasium environment.")
 
         self.inputs = inputs
         self.outputs = outputs
@@ -52,7 +65,7 @@ class GYM(SystemUnderTest):
         else:
             values = [input[1] for input in inputs]
 
-        return (timestamps, values)
+        return timestamps, np.array(values)
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         fv = self.new_ofv()
@@ -73,69 +86,93 @@ class GYM(SystemUnderTest):
         timestamps, inputs = test_input
         start_time = timestamps[0]
         stop_time = timestamps[-1]
-        step = timestamps[1] - start_time
+        step = 1
         time = start_time
 
-        obs, info = self.reset()
-        results.append((time, *obs))
+        observation, info = self.reset()
+        results.append((time, *observation))
 
+        if type(self.env.action_space) == gym.spaces.box.Box:
+            inputs = inputs[..., np.newaxis]
+
+        # TODO: currently generates n (number of inputs) amount of the same input
         while time < stop_time:
 
-            action = ([i[idx] for i in inputs][0])
+            action = ([i[idx] for i in inputs]) if inputs.shape[0] > 1 else ([i[idx] for i in inputs])[0]
 
-            obs, reward, terminated, truncated, info = self.env.step(action)
+            print(f"Action(s) taken {action}")
+
+            observation, reward, terminated, truncated, info = self.env.step(action)
 
             time += step
             idx += 1
 
-            results.append((time, *obs))
-
             if terminated or truncated:
-                obs, info = self.reset()
+                observation, info = self.reset()
+
+            results.append((time, *observation))
 
         self.env.close()
 
         return np.asarray(results).T
 
 
-def extract_gym_features(env_name: str) -> FeatureVector:
+def extract_gym_features(env: str, env_params: dict, time_steps: int) -> FeatureVector:
     """Creates feature vectors for the Gymnasium environment based on the action and observation space.
 
     Args:
-        env_name (str): Name of the Gymnasium environment.
+        env (str): The Gymnasium environment.
+        env_params (dict): Environment parameters, such as continuous action space (True/False).
+        time_steps (int): Amount of time steps that the agent can take through the environment.
 
     Raises:
-        Exception: If the environment doesn't exist
+        Exception: If the environment doesn't exist.
+
+    Allowed action spaces:
+        Discrete:
+            This class represents a finite subset of integers, more specifically a set of the form.
+            {a, a+1,...,a+n-1}
+        Box:
+            Box represents the Cartesian product of n closed intervals. Each interval has the form of one of
+            [a,b], (-inf, b], [a, inf) or (-inf, inf)
+
+    Allowed Observation spaces:
+        Box:
+            Box represents the Cartesian product of n closed intervals. Each interval has the form of one of
+            [a,b], (-inf, b], [a, inf) or (-inf, inf)
 
     Returns:
         FeatureVector: input and output feature vectors, in that order.
     """
 
-    env = gym.make(env_name)
+    # Check if the environment has the parameter "continuous" (some have both discrete and continuous action spaces.)
+    if hasattr(gym.make(env), 'continuous'):
+        env = gym.make(env, continuous=env_params['continuous'])
+    else:
+        env = gym.make(env)
 
     input_features = []
     output_features = []
 
-    """Discrete Action space
-    This class represents a finite subset of integers, more specifically a set of the form.
-        {a, a+1,...,a+n-1}
-    Starts at 0, unless specified otherwise (with start=1).
-    """
+    # Input is usually of the type Discrete or Box
     if type(env.action_space) == gymnasium.spaces.discrete.Discrete:
         input_features.append(PiecewiseConstantSignal(name=f'action',
-                                                      piece_durations=[1] * 1,  # Arbitrary
+                                                      piece_durations=[time_steps],
                                                       min_value=0,
-                                                      max_value=env.action_space.n-1))
+                                                      max_value=env.action_space.n - 1))
 
-    # TODO: add support for more action spaces
+    elif type(env.action_space) == gymnasium.spaces.box.Box:
+        for i in range(env.action_space.shape[0]):
+            input_features.append(PiecewiseConstantSignal(name=f'action_{i}',
+                                                          piece_durations=[time_steps],
+                                                          min_value=env.action_space.low[i],
+                                                          max_value=env.action_space.high[i]))
 
     # Output is usually of the type Box
     for i in range(env.observation_space.shape[0]):
         output_features.append(Signal(name=f'observation_{i}',
                                       min_value=env.observation_space.low[i],
                                       max_value=env.observation_space.high[i]))
-
-    # TODO: add support for more observation spaces
 
     input_fv = FeatureVector(name='inputs', features=input_features)
     output_fv = FeatureVector(name='outputs', features=output_features)
