@@ -14,3 +14,4 @@ seaborn
 jupyter
 sphinx
 fmpy
+gymnasium
