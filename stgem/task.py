@@ -29,6 +29,9 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     
     Returns:
     ZeroLevelGenerator: The corresponding generator object or None if specified.
+
+    Raises:
+    Exception: If an unknown generator string is provided.
     """
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
@@ -57,7 +60,7 @@ def falsify(sut,
     executions n.
     
     Parameters:
-    sut: The system under test.
+    sut(SystemUnderTest): The system under test.
     formula (str | STLRobustness): The STL formula to be falsified.
     n (int): Number of test executions (optional if limit is provided).
     limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
@@ -66,6 +69,9 @@ def falsify(sut,
     
     Returns:
     Results of generate_critical_tests() with limit = 1, i.e. one critical test result.
+
+    Raises:
+    ValueError: If both n and limit are specified.
     """
 
     if n > 0 and limit is not None:
@@ -91,7 +97,7 @@ def generate_critical_tests(sut,
     Generates critical tests for a given system under test (SUT) and STL formula.
     
     Parameters:
-    sut: The system under test.
+    sut(SystemUnderTest): The system under test.
     formula (str | STLRobustness): The STL formula to be tested.
     n (int): Number of critical tests to generate (optional if limit is provided).
     limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
@@ -100,6 +106,9 @@ def generate_critical_tests(sut,
     
     Returns:
     Tuple containing critical results, all results, and the tester object.
+    
+    Raises:
+    ValueError: If both n and limit are specified.
     """
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
@@ -164,7 +173,12 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: L
     limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
     
     Returns:
-    DataFrame containing the results of the test generation process.
+    pd.DataFrame: DataFrame containing the results of the test generation process.
+    
+    Raises:
+    ValueError: If both n and limit are specified.
+    AssertionError: If LHS sampling plan is used without specifying the number of tests.
+    Exception: If an unknown generator string is provided.
     """
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")

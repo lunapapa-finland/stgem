@@ -119,6 +119,9 @@ class SearchSpace:
         Parameters:
         input (np.array): The normalized input.
         output (Union[np.array, float]): The normalized output.
+        
+        Raises:
+        AssertionError: If the inputs are not in the range [-1, 1] or outputs are not in the range [0, 1].
         """
         if __debug__:
             def _min(x):
