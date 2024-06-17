@@ -75,15 +75,12 @@ class _AprosBackend():
         while not success and count < n:
             try:
                 result = self.stub.HealthCheck(sc.RequestMsg(request=''))
-                # print(f'HealthCheck: {result.reply} \t Attempt {count}')
                 success = True
             except RpcError:
-                # print(f'HealthCheck caused RpcError at attemp: {count}')
                 time.sleep(0.5)
                 count += 1
 
         if not success:
-            # print('Could not connect to gRPC server')
             raise _AprosError(f'HealthCheck got no response in {n} tries')
 
 
@@ -96,11 +93,8 @@ class _AprosBackend():
         count = 1
         while result.statusCode == 1 and count < 20:
             count += 1
-            # print('HealthCheck: {}\nAttempt {}'.format(result, count))
             time.sleep(0.5)
             result = self.stub.HealthCheck(sc.RequestMsg(request=''))
-
-        # print('HealthCheck: {}'.format(result))
 
         if result.statusCode != 0:
             raise _AprosError('HealthCheck returned error code {}: {}'
@@ -177,8 +171,6 @@ class _AprosBackend():
                 for v in _asValuePair(entry[_DataKeyName], entry[_DataKeyType], entry[_DataKeyValue])
                 ]
 
-            # print("Writing inputs...")
-            # print(str(inputsAsValuePairs))
             self.stub.Write(sc.WriteMsg(
                 values=inputsAsValuePairs))
         except RpcError as err:
@@ -295,6 +287,11 @@ class Apros(SystemUnderTest):
         return self.outputs()
 
     def execute_test(self, test_input: dict):
+        """Runs the simulation on Apros step by step.
+        The simulation runs in real-time, i.e. a second in the simulation is a real-world second.
+        Even though Apros supports speeding up the simulation, there is no guarantee that it
+        runs at the given speed, especially for more complex models.
+        """
         results = []
         idx = 0
 
@@ -342,16 +339,3 @@ class Apros(SystemUnderTest):
 
     def reset(self):
         self.apros.load_ic(self.initial_condition)
-
-
-if __name__ == '__main__':
-    inputs = FeatureVector(features=[
-        PiecewiseConstantSignal(name='PO08#PO11_TEMPERATURE', min_value=50, max_value=100, piece_durations=[5]*4, sampling_period=1),
-        PiecewiseConstantSignal(name='PO08#PO11_PRESSURE', min_value=0, max_value=10, piece_durations=[5]*4, sampling_period=1),
-    ])
-    outputs = FeatureVector(features=[
-        Signal(name='PO07#PO11_TEMPERATURE'),
-        Signal(name='PO07#PO11_PRESSURE'),
-    ])
-    Apros(inputs=inputs, outputs=outputs, model='Engine Cooling', apros_grpc_address='itlab07.abo.fi:11111')
-    print('Apros ready')
