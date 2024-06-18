@@ -1,6 +1,6 @@
 import gymnasium
 
-from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal, SignalRepresentation
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.sut import SystemUnderTest
 import gymnasium as gym
 
@@ -19,7 +19,6 @@ class GYM(SystemUnderTest):
         Raises:
             Exception: Environment name not a string or not a valid Gymnasium environment.
             TypeError: Inputs and outputs not of the type FeatureVector.
-
     """
 
     def __init__(self, env: str, env_params: {}, inputs: FeatureVector, outputs: FeatureVector) -> None:
@@ -78,11 +77,11 @@ class GYM(SystemUnderTest):
         timestamps = output[0]
         values = output[1:]
 
-        toSet = []
+        to_set = []
         for entry in values:
-            toSet.append([timestamps, entry])
+            to_set.append([timestamps, entry])
 
-        fv.set(toSet)
+        fv.set(to_set)
         return fv
 
     def execute_test(self, test_input):
@@ -109,8 +108,6 @@ class GYM(SystemUnderTest):
 
             time += step
             idx += 1
-
-            # print(reward)
 
             if terminated or truncated:
                 observation, info = self.reset()

@@ -1,5 +1,4 @@
 from stgem.systems.gym import GYM, extract_gym_features
-from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.task import generate_critical_tests
 from stgem.limit import ExecutionCount
 
