@@ -1,4 +1,5 @@
 import gymnasium
+import pygame
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal, SignalRepresentation
 from stgem.sut import SystemUnderTest
@@ -47,6 +48,9 @@ class GYM(SystemUnderTest):
 
     def reset(self):
         return self.env.reset()
+
+    def close(self):
+        return self.env.close()
 
     def new_ifv(self) -> FeatureVector:
         return self.inputs
@@ -98,21 +102,29 @@ class GYM(SystemUnderTest):
         # TODO: currently generates n (number of inputs) amount of the same input
         while time < stop_time:
 
+            # Does not work as intended, as per the above TODO
+            # Preferably it should work the same as action_space.sample() which picks at random
+            # a sample from the action space.
             action = ([i[idx] for i in inputs]) if inputs.shape[0] > 1 else ([i[idx] for i in inputs])[0]
 
+            # action = self.env.action_space.sample()
             print(f"Action(s) taken {action}")
 
+            # So far only the time and observations are returned as results
+            # At some point the reward should be tied to stgem somehow
             observation, reward, terminated, truncated, info = self.env.step(action)
 
             time += step
             idx += 1
+
+            # print(reward)
 
             if terminated or truncated:
                 observation, info = self.reset()
 
             results.append((time, *observation))
 
-        self.env.close()
+        self.close()
 
         return np.asarray(results).T
 

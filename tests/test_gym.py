@@ -3,14 +3,13 @@ from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.task import generate_critical_tests
 from stgem.limit import ExecutionCount
 
-
-# TODO: check min, max values, piece_duration????, sampling_period (depends on env)
+# Time steps does not work as intended, limitation with stgem?
 def test_gym():
     # env = 'LunarLander-v2'
     # env = 'MountainCar-v0'
     env = 'MountainCarContinuous-v0'
     env_params = {'render_mode': None, 'continuous': True}
-    inputs, outputs = extract_gym_features(env=env, env_params=env_params, time_steps=5)
+    inputs, outputs = extract_gym_features(env=env, env_params=env_params, time_steps=20)
 
     sut = GYM(env=env,
               env_params=env_params,
