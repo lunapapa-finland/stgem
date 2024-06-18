@@ -1,5 +1,4 @@
 import gymnasium
-import pygame
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal, SignalRepresentation
 from stgem.sut import SystemUnderTest
