@@ -184,28 +184,23 @@ class OGAN_Model(Model):
         self._initialize(hard_reset=True)
 
     def train_with_batch(self, dataX, dataY, train_settings=None):
-        """Train the OGAN with a batch of training data.
+        """
+        Train the OGAN with a batch of training data.
 
         Args:
-          dataX (np.ndarray): Array of tests of shape
-                              (N, self.input_dimension).
-          dataY (np.ndarray): Array of test outputs of shape (N, 1).
-          train_settings (dict): A dictionary setting up the number of training
-                                 epochs for various parts of the model. The
-                                 keys are as follows:
-
-                                   discriminator_epochs: How many times the
-                                   discriminator is trained per call.
-
-                                   generator_batch_size: How large batches of
-                                   noise are used at a training step.
-
-                                 The default for each missing key is 1. Keys
-                                 not found above are ignored.
+            dataX (np.ndarray): Array of tests of shape (N, self.input_dimension).
+            dataY (np.ndarray): Array of test outputs of shape (N, 1).
+            train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
+                                The keys are as follows:
+                                  discriminator_epochs (int): How many times the discriminator is trained per call.
+                                  generator_batch_size (int): How large batches of noise are used at a training step.
+                                The default for each missing key is 1. Keys not found above are ignored.
 
         Returns:
-            D_losses (list): List of discriminator losses observed.
-            G_losses (list): List of generator losses observed."""
+            tuple: Contains lists of discriminator losses and generator losses.
+
+        """
+
 
         if self.modelG is None or self.modelD is None:
             raise Exception("No machine learning models available. Has the model been setup correctly?")

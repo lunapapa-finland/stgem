@@ -1,4 +1,4 @@
-### Goal
+# Todo
 
 What:
 
@@ -9,14 +9,14 @@ Why:
 - We may want to change the other stgem modules in the future. I have some ideas but they require time.
 - There are other frameworks. We or others could use https://ax.dev/ , for example
 
-### Overview of refactoring
+## Overview of refactoring
 
 stgem contains an implementation of random, ogan and wogan without any dependency to other stgem modules.
 
 The random, ogan, wogan code in stgem.algorithm use the implementation to stgem. In this way, stgem.algorithm.ogan
 becomes a proxy class for stgem.ogan
 
-## To Do
+## ToDo
 
 - [X] Refactor ModelSkeleton
 - [X] Refactor logger
