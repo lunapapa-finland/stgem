@@ -98,19 +98,10 @@ class GYM(SystemUnderTest):
         if type(self.env.action_space) == gym.spaces.box.Box:
             inputs = inputs[..., np.newaxis]
 
-        # TODO: currently generates n (number of inputs) amount of the same input
         while time < stop_time:
 
-            # Does not work as intended, as per the above TODO
-            # Preferably it should work the same as action_space.sample() which picks at random
-            # a sample from the action space.
             action = ([i[idx] for i in inputs]) if inputs.shape[0] > 1 else ([i[idx] for i in inputs])[0]
 
-            # action = self.env.action_space.sample()
-            print(f"Action(s) taken {action}")
-
-            # So far only the time and observations are returned as results
-            # At some point the reward should be tied to stgem somehow
             observation, reward, terminated, truncated, info = self.env.step(action)
 
             time += step
@@ -168,14 +159,14 @@ def extract_gym_features(env: str, env_params: dict, time_steps: int) -> Feature
     # Input is usually of the type Discrete or Box
     if type(env.action_space) == gymnasium.spaces.discrete.Discrete:
         input_features.append(PiecewiseConstantSignal(name=f'action',
-                                                      piece_durations=[time_steps],
+                                                      piece_durations=[1] * time_steps,
                                                       min_value=0,
                                                       max_value=env.action_space.n - 1))
 
     elif type(env.action_space) == gymnasium.spaces.box.Box:
         for i in range(env.action_space.shape[0]):
             input_features.append(PiecewiseConstantSignal(name=f'action_{i}',
-                                                          piece_durations=[time_steps],
+                                                          piece_durations=[1] * time_steps,
                                                           min_value=env.action_space.low[i],
                                                           max_value=env.action_space.high[i]))
 
