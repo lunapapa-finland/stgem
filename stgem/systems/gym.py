@@ -33,6 +33,9 @@ class GYM(SystemUnderTest):
 
         self.env = env
 
+        if env_params['render_mode'].lower() == 'none':
+            env_params['render_mode'] = None
+
         if hasattr(gym.make(self.env), 'continuous'):
             self.env = gym.make(self.env, render_mode=env_params['render_mode'], continuous=env_params['continuous'])
 
