@@ -12,24 +12,27 @@ def test_apros():
         return
 
     inputs = FeatureVector(features=[
-        PiecewiseConstantSignal(name='PO08#PO11_TEMPERATURE', min_value=50, max_value=100, piece_durations=[5] * 4,
+        PiecewiseConstantSignal(name='PO08#PO11_TEMPERATURE', min_value=50, max_value=100,
+                                piece_durations=[6] * 5,
                                 sampling_period=1),
-        PiecewiseConstantSignal(name='PO08#PO11_PRESSURE', min_value=0, max_value=1, piece_durations=[5] * 4,
+        PiecewiseConstantSignal(name='PO08#PO11_PRESSURE', min_value=0.2, max_value=0.8,
+                                piece_durations=[6] * 5,
                                 sampling_period=1),
     ])
     outputs = FeatureVector(features=[
         Signal(name='PO05#PO11_TEMPERATURE', min_value=0, max_value=150),
         Signal(name='PO05#PO11_PRESSURE', min_value=0, max_value=10),
     ])
-    sut = Apros(inputs=inputs, outputs=outputs, model='Engine Cooling')
+    sut = Apros(inputs=inputs, outputs=outputs, model='Engine Cooling', apros_grpc_address='itlab07.abo.fi:11111')
 
     critical_tests, all_tests, tester = generate_critical_tests(
         sut=sut,
-        formula='PO05#PO11_TEMPERATURE < 100',
+        formula='always[0, 25] (eventually[0,5] (PO05#PO11_TEMPERATURE < 65))',
         limit=ExecutionCount(10),
-        generator='Random'
+        generator='WOGAN'
     )
 
+    print(all_tests)
 
 if __name__ == '__main__':
     test_apros()
