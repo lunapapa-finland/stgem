@@ -15,7 +15,6 @@ Welcome to STGEM's documentation!
     files/Examples
     files/Concepts
     ../../CONTRIBUTING
-    ../../stgem/TODO
 
 .. toctree::
     :caption: Structure
