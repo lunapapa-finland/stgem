@@ -9,5 +9,8 @@ These are the classes of stgem
 
    generator
    monitor
-   systems
+   system
    features
+   limit
+   searchspace
+   testheuristic
