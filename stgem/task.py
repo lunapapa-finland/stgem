@@ -22,14 +22,14 @@ from stgem.testheuristic import OfflineTestGeneration
 
 def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     if not isinstance(generator, ZeroLevelGenerator):
-        match generator:
-            case None | "None":
+        match generator.lower():
+            case None | "none":
                 generator = None
-            case "Random":
+            case "random":
                 generator = RandomGenerator()
-            case "OGAN":
+            case "ogan":
                 generator = OGAN()
-            case "WOGAN":
+            case "wogan":
                 generator = WOGAN()
             case _:
                 raise Exception("Unknown generator")
