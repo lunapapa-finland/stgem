@@ -21,7 +21,7 @@ class TestHeuristic():
     Abstract base class for test heuristics. Defines the basic interface and common functionality
     for running test heuristics with a limit on resources or test executions.
     
-    Attributes:
+    Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
     """
 
@@ -184,7 +184,7 @@ class OfflineTestGeneration(TestHeuristic):
     """
     Implements a test heuristic for offline test generation using a specified generator.
     
-    Attributes:
+    Parameters:
         sut (SystemUnderTest): The system under test.
         generator (ZeroLevelGenerator): The generator used for test generation.
         ss (SearchSpace, optional): The search space. Defaults to None.
@@ -232,7 +232,7 @@ class ExploreExploitOneGoal(TestHeuristic):
     """
     Implements a test heuristic that explores and exploits to achieve a single goal.
     
-    Attributes:
+    Parameters:
         sut (SystemUnderTest): The system under test.
         explore_generator (ZeroLevelGenerator): The generator used for exploration.
         exploit_generator (ZeroLevelGenerator): The generator used for exploitation.
