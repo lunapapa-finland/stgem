@@ -35,11 +35,16 @@ class GYM(SystemUnderTest):
         if env_params['render_mode'].lower() == 'none':
             env_params['render_mode'] = None
 
+        render_mode = env_params['render_mode']
+
         if hasattr(gym.make(self.env), 'continuous'):
-            self.env = gym.make(self.env, render_mode=env_params['render_mode'], continuous=env_params['continuous'])
+            self.env = gym.make(self.env, render_mode, continuous=env_params['continuous'])
 
         else:
-            self.env = gym.make(self.env, render_mode=env_params['render_mode'])
+            self.env = gym.make(self.env, render_mode)
+
+        self.env.action_space.seed(env_params['seed'])
+        self.env.observation_space.seed(env_params['seed'])
 
         if not hasattr(self.env, 'reset') or not hasattr(self.env, 'step'):
             raise Exception(f"The environment {self.env} is not a valid Gymnasium environment.")
@@ -111,12 +116,14 @@ class GYM(SystemUnderTest):
             time += step
             idx += 1
 
-            if terminated or truncated:
-                observation, info = self.reset()
-
             results.append((time, *observation))
 
-        self.close()
+            if terminated or truncated:
+                break
+
+        if time < stop_time-1:
+            time_remaining = stop_time - time
+            results += [(time + i, *observation) for i in range(time_remaining)]
 
         return np.asarray(results).T
 
