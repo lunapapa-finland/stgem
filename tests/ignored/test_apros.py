@@ -23,7 +23,7 @@ def test_apros():
         Signal(name='PO05#PO11_TEMPERATURE', min_value=0, max_value=150),
         Signal(name='PO05#PO11_PRESSURE', min_value=0, max_value=10),
     ])
-    sut = Apros(inputs=inputs, outputs=outputs, model='Engine Cooling', apros_grpc_address='itlab07.abo.fi:11111')
+    sut = Apros(inputs=inputs, outputs=outputs, model='Engine Cooling')
 
     critical_tests, all_tests, tester = generate_critical_tests(
         sut=sut,
