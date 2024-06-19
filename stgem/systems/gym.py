@@ -84,6 +84,8 @@ class GYM(SystemUnderTest):
         fv.set(to_set)
         return fv
 
+    # TODO: Make use of the reward as a fitness function
+    # TODO: Make a custom reward function (multi-req)
     def execute_test(self, test_input):
         results = []
         idx = 0
