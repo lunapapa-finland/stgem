@@ -61,7 +61,6 @@ exclude_patterns = [
     'build',
     'prj',
     '.pytest*',
-    'TODO.md'
 ]
 
 import commonmark
