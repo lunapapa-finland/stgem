@@ -44,9 +44,9 @@ rm -rf docs/build
 
 
 # Create .rst files for whole project
-SPHINX_APIDOC_OPTIONS=members,show-inheritance # Automodule options
-export SPHINX_APIDOC_OPTIONS
-sphinx-apidoc -f -o docs/source -T .
+# SPHINX_APIDOC_OPTIONS=members,show-inheritance # Automodule options
+# export SPHINX_APIDOC_OPTIONS
+# sphinx-apidoc -f -o docs/source -T .
 
 # Build html files using the rst. files
 python -m sphinx -a -b html -c docs/source . docs/build/html
