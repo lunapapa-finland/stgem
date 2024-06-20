@@ -22,14 +22,14 @@ def test_gym(seed=0):
         sut=sut,
         formula=f'always[0, {str(time_steps-2)}] (eventually[0, 1] (observation_0 <= 0.45) )',
         limit=ExecutionCount(20),
-        generator='ogan'
+        generator='OGAN'
     )
 
     print(critical_tests)
 
 
 if __name__ == '__main__':
-    for i in range(50):
-        set_seed(i)
-        print(f'Seed: {i}')
-        test_gym(i)
+    for replica in range(50):
+        set_seed(replica)
+        print(f'Seed: {replica}')
+        test_gym(replica)
