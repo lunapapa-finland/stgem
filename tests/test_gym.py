@@ -3,16 +3,16 @@ from stgem.task import generate_critical_tests
 from stgem.limit import ExecutionCount
 from stgem.config import set_seed
 
+import gymnasium as gym
+
 def test_gym(seed=0):
-    env = 'MountainCarContinuous-v0'
-    env_params = {'render_mode': 'none', 'continuous': False, 'seed': seed}
+    env = gym.make('MountainCarContinuous-v0', render_mode=None)
     time_steps = 1000
 
-    inputs, outputs = extract_gym_features(env=env, env_params=env_params, time_steps=time_steps)
+    inputs, outputs = extract_gym_features(env=env, time_steps=time_steps)
 
     sut = GYM(
         env=env,
-        env_params=env_params,
         inputs=inputs,
         outputs=outputs,
     )
@@ -25,7 +25,6 @@ def test_gym(seed=0):
         generator='OGAN'
     )
 
-    print(critical_tests)
 
 
 if __name__ == '__main__':
