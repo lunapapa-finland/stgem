@@ -10,7 +10,7 @@ from stgem.features import *
 from stgem.task import falsify, generate_critical_tests
 ```
 
-The following is an example of how a python function is defined as the SUT. Here, the argument annotations are used as a way for defining the input and output features (see [features](./Features.md)).
+The following is an example of how a python function is defined as the SUT. Here, the argument annotations are used as a way for defining the input and output features (see [features](./files/Feature.md)).
 
 
 ```python
@@ -228,7 +228,7 @@ plt.scatter(range(len(all)), all['fitness'])
 
 
     
-![png](Examples_files/Examples_10_1.png)
+![png](files/Examples_files/Examples_10_1.png)
     
 
 

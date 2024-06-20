@@ -5,7 +5,7 @@ Classes
 These are the classes of stgem
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 3
 
    generator
    monitor

@@ -1,6 +1,6 @@
-=======
-Test
-=======
+==========
+Usage
+==========
 
 These are the Tests of stgem
 
@@ -8,3 +8,4 @@ These are the Tests of stgem
    :maxdepth: 2
 
    task
+   examples

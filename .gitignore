@@ -24,16 +24,3 @@ dist
 
 # Documentation
 docs/build
-docs/source/*.rst
-!docs/source/conf.py
-!docs/source/index.rst
-!docs/source/classes.rst
-!docs/source/generator.rst
-!docs/source/monitor.rst
-!docs/source/system.rst
-!docs/source/features.rst
-!docs/source/limit.rst
-!docs/source/searchspace.rst
-!docs/source/task.rst
-!docs/source/testheuristic.rst
-!docs/source/tests.rst

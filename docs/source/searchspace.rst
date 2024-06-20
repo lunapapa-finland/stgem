@@ -1,13 +1,12 @@
 ============
-SearchSpace
+Search Space
 ============
 
 .. include:: files/SearchSpace.md
    :parser: myst_parser.sphinx_
 
-stgem.search package
+stgem.search Module
 ----------------------
 .. automodule:: stgem.search
    :members:
    :show-inheritance:
-   :no-index:

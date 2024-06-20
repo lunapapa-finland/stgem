@@ -5,8 +5,15 @@ System Unser Test
 .. include:: files/Systems.md
    :parser: myst_parser.sphinx_
 
-stgem.systems package
+stgem.systems Package
 =====================
+
+stgem.sut module
+---------------------------
+
+.. automodule:: stgem.sut
+   :members:
+   :show-inheritance:
 
 stgem.systems.matlab module
 ---------------------------

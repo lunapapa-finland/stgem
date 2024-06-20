@@ -12,13 +12,12 @@ Welcome to STGEM's documentation!
 
     ../../README
     ../../INSTALLATION
-    files/Examples
     files/Concepts
     ../../CONTRIBUTING
 
 .. toctree::
     :caption: Structure
-    :maxdepth: 2
+    :maxdepth: 3
 
     classes
     tests

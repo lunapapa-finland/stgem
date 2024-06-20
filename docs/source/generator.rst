@@ -2,7 +2,15 @@
 Generator
 =========
 
-.. include:: files/Generator.md
-   :parser: myst_parser.sphinx_
+stgem.generator Package
+==========================
 
-.. include:: stgem.generator.rst
+.. toctree::
+   :maxdepth: 3
+   
+   model
+   zerogenerator
+   ogan
+   wogan
+   random
+
