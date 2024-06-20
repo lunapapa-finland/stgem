@@ -39,7 +39,10 @@ dependencies = [
     "scipy",
     "alive_progress",
     "seaborn",
-    'fmpy'
+    'fmpy',
+    "grpcio",
+    "grpcio_tools",
+    "protobuf",
 ]
 
 [project.urls]

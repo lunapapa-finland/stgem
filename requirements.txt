@@ -15,3 +15,6 @@ jupyter
 sphinx
 fmpy
 gymnasium
+grpcio
+grpcio_tools
+protobuf

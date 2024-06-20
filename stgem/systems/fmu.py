@@ -44,15 +44,18 @@ class FMU(SystemUnderTest):
         # The model class is used for model exchange FMUs, while the slave class
         # is used for cosimulation FMUs.
         # See https://modelon.com/blog/fmi-functional-mock-up-unit-types/
-        if version == '1.0':
+        if version.startswith('1.'):
             from fmpy.fmi1 import FMU1Model, FMU1Slave
             Model = FMU1Slave if description.coSimulation else FMU1Model
-        elif version == '2.0':
+            self.version = 1
+        elif version.startswith('2.'):
             from fmpy.fmi2 import FMU2Model, FMU2Slave
             Model = FMU2Slave if description.coSimulation else FMU2Model
+            self.version = 2
         elif version.startswith('3.'):
             from fmpy.fmi3 import FMU3Model, FMU3Slave
             Model = FMU3Slave if description.coSimulation else FMU3Model
+            self.version = 3
         else:
             raise Exception('Invalid FMU version')
 
@@ -84,7 +87,7 @@ class FMU(SystemUnderTest):
 
     def reset(self):
         self.model.terminate()
-        self.model.setupExperiment(startTime=0)
+        self.setupExperiment()
         self.model.enterInitializationMode()
         self.model.exitInitializationMode()
 
@@ -96,12 +99,15 @@ class FMU(SystemUnderTest):
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
         inputs = []
+        timestamps = None
         for feature in input_fv:
-            inputs.append(feature.synthesize_signal())
+            if isinstance(feature, PiecewiseConstantSignal):
+                timestamps, values = feature.synthesize_signal()
+                inputs.append(list(values))
+            else:
+                inputs.append(feature.get())
 
-        timestamps = inputs[0][0]
-        values = [input[1] for input in inputs]
-        return (timestamps, values)
+        return (timestamps, inputs)
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
         fv = self.new_ofv()
@@ -132,20 +138,39 @@ class FMU(SystemUnderTest):
         self.reset()
 
         # Get initial state at time 0
-        values = self.model.getReal(output_vrs)
+        values = self.getReal(output_vrs)
         results.append((time, *values))
 
         while time < stop_time:
-            real = [i[idx] for i in inputs]
-            self.model.setReal(input_vrs, real)
+            # Allow input to be a single value or an element in a list
+            real = [i[idx] if type(i)==list else i for i in inputs]
+            self.setReal(input_vrs, real)
             self.model.doStep(currentCommunicationPoint=time, communicationStepSize=step)
             time += step
             idx += 1
 
-            values = self.model.getReal(output_vrs)
+            values = self.getReal(output_vrs)
             results.append((time, *values))
 
         return np.asarray(results).T
+
+    def setupExperiment(self, start_time = 0):
+        if self.version == 2:
+            self.model.setupExperiment(startTime=start_time)
+
+    # 64-bit float is probably the safest to use here without getting too convoluted
+    # with types
+    def setReal(self, vrs, values):
+        if self.version == 3:
+            self.model.setFloat64(vrs, values)
+        else:
+            self.model.setReal(vrs, values)
+
+    def getReal(self, vrs):
+        if self.version == 3:
+            return self.model.getFloat64(vrs)
+        else:
+            return self.model.getReal(vrs)
 
     def __del__(self):
         # Free the model resources
