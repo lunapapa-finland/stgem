@@ -14,7 +14,7 @@ STGEM is under development, and we are adding new algorithms and features. So fa
     - Related presentation videos [here](https://youtu.be/Vwxu6TtzBYs?t=8349) ([slides](www/talks/sbst2022_talk.pdf)) and [here](https://youtu.be/Vwxu6TtzBYs?t=24952) ([slides](www/talks/sbst2022_tool_talk.pdf)).
 
 - J. Winsten, I. Porres. WOGAN at the SBFT 2023 tool competition - Cyber-physical systems track. The 16th Intl. Workshop on Search-Based and Fuzz Testing, SBFT 2023. [Preprint available here](www/articles/wogan-sbft2023-competition-preprint.pdf).
-    - Related presentation video [here](https://www.youtube.com/watch?v=EF13eiidhA0) ([slides](www/talks/sbft2023_tool_talk.pdf)).
+    - Related presentation video [here](https://www.youtube.com/watch?v=EF13eiidhA0) ([slides](www/talks/sbft2023_tool_talk.pdf)).**Cannot find**
 
 - J. Peltomäki, I. Porres. Requirement falsification for cyber-physical systems using generative models. Preprint arXiv 2023. [Preprint available here](https://arxiv.org/abs/2310.20493). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/ogan).
 
@@ -22,7 +22,7 @@ STGEM is under development, and we are adding new algorithms and features. So fa
 
 - J. Winsten, V. Soloviev, J. Peltomäki, I. Porres. Adaptive test generation for unmanned aerial vehicles using WOGAN-UAV. [Available here](https://doi.org/10.1145/3643659.3648603). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/wogan-uav).
 
-- J. Peltomäki, J. Winsten, M. Methais, I. Porres. Testing cyber-physical systems with explicit output coverage. [Preprint available here](www/articles/EOC-ITEQS2024-preprint.pdf).
+- J. Peltomäki, J. Winsten, M. Methais, I. Porres. Testing cyber-physical systems with explicit output coverage. [Preprint available here](www/articles/EOC-ITEQS2024-preprint.pdf).**Cannot find**
 
 Read the [CONTRIBUTING.md](CONTRIBUTING.md) file to learn how to set up stgem.
 

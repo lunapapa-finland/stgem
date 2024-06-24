@@ -10,6 +10,16 @@ import asyncio
 import inspect
 
 def sync(future):
+    """
+    If the input is an awaitable, runs it until complete and returns the result.
+    Otherwise, returns the input directly.
+    
+    Parameters:
+    future: An awaitable object or a direct value.
+    
+    Returns:
+    The result of the future if it's awaitable, or the input value itself.
+    """
     if not inspect.isawaitable(future):
         return future
     return asyncio.get_event_loop().run_until_complete(future)
@@ -21,24 +31,86 @@ class SystemUnderTest:
     """
 
     def new_ifv(self) -> FeatureVector:
+        """
+        Creates a new input feature vector which contains the same features as the calling instance.
+        
+        Returns:
+            FeatureVector: A new input feature vector.
+
+        Raises:
+            NotImplementedError: If the subclass does not implement this method.
+        """
         raise NotImplementedError
 
     def new_ofv(self) -> FeatureVector:
+        """
+        Creates a new output feature vector which contains the same features as the calling instance.
+        
+        Returns:
+            FeatureVector: A new output feature vector.
+
+        Raises:
+            NotImplementedError: If the subclass does not implement this method.
+        """
         raise NotImplementedError
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
+        """
+        Converts an input feature vector to a test input.
+        
+        Parameters:
+            input_fv (FeatureVector): The input feature vector.
+        
+        Returns:
+            The converted test input.
+
+        Raises:
+            NotImplementedError: If the subclass does not implement this method.
+        """
         raise NotImplementedError
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
+        """
+        Converts a test output to an output feature vector.
+        
+        Parameters:
+        output: The test output.
+        
+        Returns:
+            FeatureVector: The output feature vector.
+        Raises:
+            NotImplementedError: If the subclass does not implement this method.
+        """
         raise NotImplementedError
 
     def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
+        """
+        Executes a test using the input feature vector and returns the output feature vector.
+        
+        Parameters:
+        input_fv (FeatureVector): The input feature vector.
+        
+        Returns:
+        FeatureVector: The output feature vector.
+        """
         test_input = self.from_ifv_to_testinput(input_fv)
         test_output = sync(self.execute_test(test_input))
         output_fv = self.from_testouput_to_ofv(test_output)
         return output_fv
 
     def execute_test(self, test_input):
+        """
+        Executes the test with the given input.
+        
+        Parameters:
+        test_input: The test input.
+        
+        Returns:
+        The test output.
+
+        Raises:
+            NotImplementedError: If the subclass does not implement this method.
+        """
         raise NotImplementedError
 
     # TODO add episodic interface
@@ -50,8 +122,24 @@ class SystemUnderTest:
 
 
 class PythonFunctionSystemUnderTest(SystemUnderTest):
-
+    """
+    SystemUnderTest implementation for a Python function.
+    """
     def __init__(self, function: types.FunctionType):
+        """
+        Convert a Python function into a standardized SystemUnderTest (SUT) 
+        by mapping the function's annotations to input and output features. 
+        This allows the function to be used within a testing framework 
+        that expects a specific interface.
+
+        Args:
+            function (types.FunctionType): The Python function to be tested. The function's annotations are used 
+                to determine the input and output features.
+
+        Raises:
+            AssertionError: If an input annotation is not a Feature or if a return value is not a Feature or a list/tuple of Features.
+            ValueError: If not all input values are annotated or if no annotation is specified for the return value.
+        """
         SystemUnderTest.__init__(self)
 
         self.input_features = []
@@ -114,7 +202,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
 
 
 def as_SystemUnderTest(sut_or_function: Union[SystemUnderTest, types.FunctionType]) -> SystemUnderTest:
-    """Given a SystemUnderTest, returns the same object unchanged. Given a
+    """Given a System Under Test, returns the same object unchanged. Given a
     Python function, returns a SystemUnderTest object that wraps this
     function."""
 

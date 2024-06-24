@@ -3,13 +3,14 @@ This document provides a few examples on how to use this library
 
 
 ```python
+import math
 from matplotlib import pyplot as plt
-from stgem.budget import WallTime, Executions
+from stgem.limit import WallTime, ExecutionCount
 from stgem.features import *
 from stgem.task import falsify, generate_critical_tests
 ```
 
-The following is an example of how a python function is defined as the SUT. Here, the argument annotations are used as a way for defining the input and output features (see [features](./Features.md)).
+The following is an example of how a python function is defined as the SUT. Here, the argument annotations are used as a way for defining the input and output features (see [features](./files/Feature.md)).
 
 
 ```python
@@ -26,18 +27,23 @@ Here, we use the task falsify to find a counterexample for the formula `result >
 
 
 ```python
-critical, all, tester = falsify(f1, "result>0", budget=WallTime(10) & Executions(250))
+critical, all, tester = falsify(f1, "result>0", limit=WallTime(10) & ExecutionCount(250))
+
 ```
 
     
-    Generating tests such not(result>0) using OGAN 
+    Generating tests for not(result>0) using ExploreExploitOneGoal(Random ZeroLevelGenerator,OGAN ZeroLevelGenerator) 
 
 
-    |████████████████████████████████████████| 100% in 7.2s (0.14%/s) 
-    98 tests executed in 7.21 seconds, 13.59 tests/s.
+    |████████████████████████████████████████| 100% in 4.1s (0.24%/s) 
+
+    
+
+
+    82 tests executed in 4.51 seconds, 18.20 tests/s.
     Found 1 counterexample for formula result>0.
        generator  fitness        x1        x2        x3    result
-    98      OGAN      0.0  1.542746  0.737062  0.497784 -2.185954
+    82      OGAN      0.0  1.640278  3.980349  0.524535 -2.181323
 
 
 The return parameters contain the results and the test heuristic used. The first parameter cotains the critical tests, i.e. the counterexamples. The second one contains all tests, and the third the heuristic used.
@@ -81,45 +87,45 @@ all
       <th>1</th>
       <td>Random</td>
       <td>1.000000</td>
-      <td>5.175483</td>
-      <td>6.040056</td>
-      <td>3.627944</td>
+      <td>5.033192</td>
+      <td>1.326353</td>
+      <td>3.430521</td>
       <td>300.000000</td>
     </tr>
     <tr>
       <th>2</th>
       <td>Random</td>
-      <td>0.271474</td>
-      <td>2.055143</td>
-      <td>4.542088</td>
-      <td>4.601224</td>
-      <td>81.442237</td>
+      <td>0.989244</td>
+      <td>4.716575</td>
+      <td>4.242745</td>
+      <td>0.971618</td>
+      <td>296.773299</td>
     </tr>
     <tr>
       <th>3</th>
       <td>Random</td>
       <td>1.000000</td>
-      <td>5.247979</td>
-      <td>4.791768</td>
-      <td>1.827440</td>
+      <td>5.227065</td>
+      <td>3.195734</td>
+      <td>3.850213</td>
       <td>300.000000</td>
     </tr>
     <tr>
       <th>4</th>
       <td>Random</td>
-      <td>0.493863</td>
-      <td>1.601533</td>
-      <td>1.726332</td>
-      <td>0.314676</td>
-      <td>148.158920</td>
+      <td>0.754013</td>
+      <td>2.104632</td>
+      <td>0.297576</td>
+      <td>6.028968</td>
+      <td>226.203836</td>
     </tr>
     <tr>
       <th>5</th>
       <td>Random</td>
       <td>1.000000</td>
-      <td>2.201438</td>
-      <td>0.052606</td>
-      <td>5.832690</td>
+      <td>4.377077</td>
+      <td>4.957028</td>
+      <td>5.773708</td>
       <td>300.000000</td>
     </tr>
     <tr>
@@ -132,53 +138,53 @@ all
       <td>...</td>
     </tr>
     <tr>
-      <th>94</th>
+      <th>78</th>
       <td>OGAN</td>
-      <td>0.026017</td>
-      <td>2.036593</td>
-      <td>0.770907</td>
-      <td>0.526010</td>
-      <td>7.805177</td>
+      <td>0.189793</td>
+      <td>1.220558</td>
+      <td>3.972624</td>
+      <td>0.883562</td>
+      <td>56.938000</td>
     </tr>
     <tr>
-      <th>95</th>
+      <th>79</th>
       <td>OGAN</td>
-      <td>0.040126</td>
-      <td>1.020604</td>
-      <td>0.763844</td>
-      <td>0.514374</td>
-      <td>12.037670</td>
+      <td>0.369687</td>
+      <td>1.887247</td>
+      <td>3.386497</td>
+      <td>0.891081</td>
+      <td>110.906002</td>
     </tr>
     <tr>
-      <th>96</th>
+      <th>80</th>
       <td>OGAN</td>
-      <td>0.100930</td>
-      <td>1.378558</td>
-      <td>0.616395</td>
-      <td>0.280433</td>
-      <td>30.278949</td>
+      <td>0.026092</td>
+      <td>1.545023</td>
+      <td>4.125335</td>
+      <td>0.604373</td>
+      <td>7.827565</td>
     </tr>
     <tr>
-      <th>97</th>
+      <th>81</th>
       <td>OGAN</td>
-      <td>0.024469</td>
-      <td>1.981449</td>
-      <td>0.862487</td>
-      <td>0.564124</td>
-      <td>7.340662</td>
+      <td>0.044046</td>
+      <td>1.576362</td>
+      <td>4.168709</td>
+      <td>0.422192</td>
+      <td>13.213770</td>
     </tr>
     <tr>
-      <th>98</th>
+      <th>82</th>
       <td>OGAN</td>
       <td>0.000000</td>
-      <td>1.542746</td>
-      <td>0.737062</td>
-      <td>0.497784</td>
-      <td>-2.185954</td>
+      <td>1.640278</td>
+      <td>3.980349</td>
+      <td>0.524535</td>
+      <td>-2.181323</td>
     </tr>
   </tbody>
 </table>
-<p>98 rows × 6 columns</p>
+<p>82 rows × 6 columns</p>
 </div>
 
 
@@ -187,20 +193,25 @@ If we want to generate as many critical tests as possible, the function we shoul
 
 
 ```python
-critical, all, tester = generate_critical_tests(f1, "result>0", budget=WallTime(20) & Executions(1000))
+critical, all, tester = generate_critical_tests(f1, "result>0",  limit=WallTime(20) & ExecutionCount(1000))
 ```
 
     
-    Generating tests such not(result>0) using WOGAN 
+    Generating tests for not(result>0) using ExploreExploitOneGoal(Random ZeroLevelGenerator,WOGAN ZeroLevelGenerator) 
 
 
-    |████████████████████████████████████████| 100% in 20.0s (0.05%/s) 
-    915 tests executed in 20.01 seconds, 45.72 tests/s.
-    Found 3 counterexamples for formula result>0, 0.33% of all executed tests
+    |████████████████████████████████████████| 100% in 18.6s (0.05%/s) 
+
+    
+
+
+    1000 tests executed in 18.62 seconds, 53.70 tests/s.
+    Found 4 counterexamples for formula result>0, 0.40% of all executed tests
         generator  fitness        x1        x2        x3    result
-    539     WOGAN      0.0  1.623397  0.715261  0.499128 -1.596209
-    563     WOGAN      0.0  1.604353  0.768597  0.530167 -2.866521
-    777     WOGAN      0.0  1.670579  0.873157  0.506442 -0.812122
+    710     WOGAN      0.0  1.610890  0.699874  2.572457 -0.503921
+    799     WOGAN      0.0  1.583482  0.706854  0.559600 -1.159756
+    838     WOGAN      0.0  1.567339  0.762239  0.513974 -2.848979
+    969     WOGAN      0.0  1.510320  0.786961  0.505842 -2.671584
 
 
 
@@ -211,13 +222,13 @@ plt.scatter(range(len(all)), all['fitness'])
 
 
 
-    <matplotlib.collections.PathCollection at 0x7c94dbde5a50>
+    <matplotlib.collections.PathCollection at 0x7f4440741570>
 
 
 
 
     
-![png](Examples_files/Examples_10_1.png)
+![png](files/Examples_files/Examples_10_1.png)
     
 
 

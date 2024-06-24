@@ -229,6 +229,21 @@ default = None
 
 
 def robustness(obj, formula, strict_horizon_check=True, scale=default):
+    """
+    Evaluate the robustness of an STL formula on a feature vector or dictionary.
+
+    Args:
+        obj (FeatureVector | dict): The input feature vector or dictionary.
+        formula (str): The STL formula as a string.
+        strict_horizon_check (bool, optional): Whether to strictly check the horizon. Default is True.
+        scale (bool, optional): Whether to scale the robustness value. Default is None.
+
+    Returns:
+        float: The evaluated robustness value.
+
+    Raises:
+        ValueError: If the input object type is unknown.
+    """
     if isinstance(obj, FeatureVector):
         if scale is default:
             scale = True
@@ -248,6 +263,17 @@ robustness_monitor = STLRobustness
 
 
 def as_robustness_monitor(formula: Union[str, STLRobustness], scale=True, strict_horizon_check=True) -> STLRobustness:
+    """
+    Create an STLRobustness monitor from a formula.
+
+    Args:
+        formula (Union[str, STLRobustness]): The STL formula as a string or STLRobustness object.
+        scale (bool, optional): Whether to scale the robustness value. Default is True.
+        strict_horizon_check (bool, optional): Whether to strictly check the horizon. Default is True.
+
+    Returns:
+        STLRobustness: The STLRobustness monitor.
+    """
     if type(formula) is str:
         return STLRobustness(formula, default_scale=scale, default_strict_horizon_check=strict_horizon_check)
     else:

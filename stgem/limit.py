@@ -16,6 +16,13 @@ class Limit:
     default_quantities = []
 
     def __init__(self, limits: dict[str, float | int] = None):
+        """
+        Initialize the Limit object.
+
+        Args:
+            limits (dict[str, float | int], optional): A dictionary specifying the upper limits for each quantity.
+                The keys are quantity names and the values are the corresponding upper limits. Default is None.
+        """
         # Setup the quantities and their initial values.
         self.quantities = {q: 0 for q in self.default_quantities}
         # Setup default quantity limits to be from 0 to infinity.
@@ -35,6 +42,18 @@ class Limit:
             self.update_limits(limits)
 
     def __and__(self, other):
+        """
+        Combines the current Limit instance with another Limit instance to create a CombinedLimit.
+
+        Args:
+            other (Limit or CombinedLimit): Another Limit instance to combine with.
+
+        Returns:
+            CombinedLimit: A new CombinedLimit instance combining the two limits.
+
+        Raises:
+            ValueError: If the other object is not a Limit or CombinedLimit instance.
+        """
         if isinstance(other, CombinedLimit):
             limits = [self] + other.get_limits()
         elif isinstance(other, Limit):
@@ -45,9 +64,20 @@ class Limit:
         return CombinedLimit(limits)
 
     def start(self):
+        """ Placeholder method to be overridden by subclasses"""
         pass
 
     def update_limits(self, limits: dict[str, float | int]):
+        """
+        Updates the limits for the quantities.
+
+        Args:
+            limits (dict[str, float | int]): A dictionary specifying the new upper limits for each quantity.
+                The keys are quantity names and the values are the corresponding upper limits.
+
+        Raises:
+            ValueError: If the new limit is below the current value.
+        """
         # Force a configured upper limit if configured. This is useful for
         # faster debunning.
         if __debug__ and config.force_maximum_limit > 0:
@@ -69,6 +99,16 @@ class Limit:
             self.limits[quantity] = limit
 
     def add(self, quantity: str, amount: float | int = 1):
+        """
+        Adds an amount to the specified quantity.
+
+        Args:
+            quantity (str): The name of the quantity to be updated.
+            amount (float | int, optional): The amount to be added to the quantity. Default is 1.
+
+        Raises:
+            ValueError: If the addition makes the quantity value negative.
+        """
         # We do not want to check here that amount is positive as decrementing
         # by allowing the addition of a negative allows some flexibility for
         # the user. The method used returns reasonable values even in the
@@ -80,8 +120,12 @@ class Limit:
             self.quantities[quantity] = new_value
 
     def used(self):
-        """Return for each quantity a number in [0,1] indicating how much of the
-        quantity has been used."""
+        """
+        Return the usage ratio of each quantity as a number in [0,1].
+
+        Returns:
+            dict: A dictionary with quantity names as keys and their used ratio as values.
+        """
 
         result = {}
         for quantity in self.quantities:
@@ -98,19 +142,40 @@ class Limit:
         return result
 
     def remaining(self):
-        """Return the minimum amount of quantity remaining among all quantities
-        as a number in [0,1]."""
+        """
+        Return the minimum remaining quantity among all quantities as a number in [0,1].
+
+        Returns:
+            float: The minimum remaining quantity.
+        """
 
         return 1 - max(self.used().values())
 
     def resources_remaining(self):
+        """
+        Placeholder method to return the remaining resources. To be overridden by subclasses.
+
+        Returns:
+            float: Default is 1.0.
+        """
         return 1.0
 
     def goals_remaining(self):
+        """
+        Placeholder method to return the remaining goals. To be overridden by subclasses.
+
+        Returns:
+            float: Default is 1.0.
+        """
         return 1.0
 
     def finished(self):
-        """Returns True if any of the quantities is used up."""
+        """
+        Check if any of the quantities is used up.
+
+        Returns:
+            bool: True if any quantity is used up, otherwise False.
+        """
 
         return self.remaining() == 0
 
@@ -130,13 +195,19 @@ class ResourceLimit(Limit):
 
     The following quantity is automatically consumed:
 
-    wall_time: How much wall time has passed since the method start was called?"""
+    wall_time: How much wall time has passed since the method start was called"""
 
     default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time",
                           "wall_time"]
 
     def __init__(self, limits: dict[str, float | int] = None):
         super().__init__(limits)
+        """
+        Initialize the ResourceLimit object.
+
+        Args:
+            limits (dict[str, float | int], optional): A dictionary specifying the upper limits for each resource. Default is None.
+        """
 
         # Set up (automatic) wall time reporting. We start automatic wall time
         # consumption only when the start method has been called.
@@ -145,21 +216,27 @@ class ResourceLimit(Limit):
             quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
 
     def start(self):
+        """Starts the wall time measurement"""
         if self.initial_wall_time is None:
             self.initial_wall_time = time.perf_counter()
 
     def resources_remaining(self):
+        """
+        Returns the remaining resources as a fraction of the limit.
+
+        Returns:
+            float: The remaining resources.
+        """
         return self.remaining()
 
 
 class GoalLimit(Limit):
-    """Class for keeping track if goals have been achieved or not.
+    """
+    Class for keeping track if goals have been achieved or not.
 
     The following goals need to be tracked by an external call:
-
-    critical_test_count: How many critical tests have been encountered so
-    far?."""
-
+    - critical_test_count: How many critical tests have been encountered so far
+    """
     default_quantities = ["critical_test_count"]
 
     def goals_remaining(self):
@@ -167,13 +244,21 @@ class GoalLimit(Limit):
 
 
 class CombinedLimit(Limit):
-    """This class  combines together several Limit objects that
-    result when the &-operation is used. This class ensures that ResourceLimit
-    objects and GoalLimit objects are kept separate so that their remaining
-    quantities can separately be queried using the methods resources_remaining
-    and goals_remaining."""
+    """
+    This class combines several Limit objects that result when the & operation is used.
+    This class ensures that ResourceLimit objects and GoalLimit objects are kept separate so that their remaining quantities can separately be queried using the methods resources_remaining and goals_remaining.
+    """
 
     def __init__(self, limits: list):
+        """
+        Initialize the CombinedLimit object.
+
+        Args:
+            limits (list): A list of Limit objects to combine. The list must contain at least one Limit object.
+
+        Raises:
+            ValueError: If no Limit objects are specified or if an object in the list is not a ResourceLimit or GoalLimit.
+        """
         if len(limits) == 0:
             raise ValueError("No Limit objects specified.")
 
@@ -188,6 +273,18 @@ class CombinedLimit(Limit):
                 raise ValueError("Combined limits can only be Resource objects or Goal objects.")
 
     def __and__(self, other):
+        """
+        Combines the current CombinedLimit instance with another Limit or CombinedLimit instance.
+
+        Args:
+            other (Limit or CombinedLimit): Another Limit or CombinedLimit instance to combine with.
+
+        Returns:
+            CombinedLimit: A new CombinedLimit instance combining the two limits.
+
+        Raises:
+            ValueError: If the other object is not a Limit or CombinedLimit instance.
+        """
         if isinstance(other, CombinedLimit):
             limits = self.get_limits() + other.get_limits()
         elif isinstance(other, Limit):
@@ -198,21 +295,44 @@ class CombinedLimit(Limit):
         return CombinedLimit(limits)
 
     def start(self):
+        """ Starts all the limits in resources and goals."""
         for limit in self.resources + self.goals:
             limit.start()
 
     def update_limits(self, limits: dict[str, float | int]):
+        """
+        Updates the limits for all the Limit objects in resources and goals.
+
+        Args:
+            limits (dict[str, float | int]): A dictionary specifying the new upper limits for each quantity.
+        """
         for limit in self.resources + self.goals:
             limit.update_limits(limits)
 
     def get_limits(self):
+        """
+        Returns the combined list of ResourceLimit and GoalLimit objects.
+
+        Returns:
+            list: The combined list of Limit objects.
+        """
         return self.resources + self.goals
 
     def add(self, quantity: str, amount: float | int = 1):
+        """Adds an amount to a specified quantity in all the Limit objects."""
         for limit in self.resources + self.goals:
             limit.add(quantity, amount)
 
     def _used(self, limits):
+        """
+        Returns the used quantities for all the specified Limit objects.
+
+        Args:
+            limits (list): The list of Limit objects.
+
+        Returns:
+            dict: A dictionary with quantity names as keys and their used ratio as values.
+        """
         result = {}
         for limit in limits:
             u = limit.used()
@@ -224,15 +344,19 @@ class CombinedLimit(Limit):
         return result
 
     def used(self):
+        """ Returns the used quantities for all the Limit objects."""
         return self._used(self.resources + self.goals)
 
     def remaining(self):
+        """ Returns the minimum remaining quantity among all the Limit objects."""
         return 1 - max(self.used().values())
 
     def resources_remaining(self):
+        """resources_remaining(self): Returns the minimum remaining resource quantity."""
         return 1 - max(self._used(self.resources).values())
 
     def goals_remaining(self):
+        """ Returns the minimum remaining goal quantity."""
         return 1 - max(self._used(self.goals).values())
 
 
