@@ -33,11 +33,7 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    ## Where is the epsilon??
-
-    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None,
-                 default_strict_horizon_check=True,
-                 default_scale=False):
+    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None, default_strict_horizon_check=True, default_scale=False):
         super().__init__()
 
         self.default_scale = default_scale
@@ -118,7 +114,6 @@ class STLRobustness(Monitor):
     def _evaluate_signal_fv(self, fv: FeatureVector, strict_horizon_check: bool = True, scale: bool = False) -> float:
         ranges = fv.ranges
 
-        # TODO: Is it necessary that a feature vector has ranges?
         # TODO: Do signals and scalars work well when mixed?
 
         # Create a suitable dictionary to be passed to _evaluate_signal_dict.
@@ -126,6 +121,8 @@ class STLRobustness(Monitor):
         for var in self.formula_variables:
             if not var in fv:
                 raise ValueError("Variable '{}' not found in the given feature vector.".format(var))
+            if scale and ranges[var] is None:
+                raise ValueError("STL robustness scaling is enabled but no range is provided for variable '{}'.".format(var))
 
             if isinstance(fv.feature(var), Signal):
                 timestamps = fv[var][0]
@@ -138,6 +135,7 @@ class STLRobustness(Monitor):
                 values = [fv[var]]
             else:
                 raise ValueError("Unsupported feature vector feature value.")
+
             args[var] = [timestamps, values, ranges[var]]
 
         return self._evaluate_signal_dict(args, strict_horizon_check=strict_horizon_check, scale=scale)
