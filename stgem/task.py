@@ -3,15 +3,18 @@ import time
 import pandas as pd
 
 from stgem.generator import ZeroLevelGenerator
-from stgem.generator.ogan import OGAN
+from stgem.generator.ogan import OGAN, OGAN_Model,ogan_parameters, ogan_model_parameters
 from stgem.generator.random import RandomGenerator
 from stgem.generator.random.model import Uniform, LHS, Halton
-from stgem.generator.wogan import WOGAN
+from stgem.generator.wogan import WOGAN, WOGAN_Model, wogan_parameters, wogan_model_parameters
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
+from stgem.features import PiecewiseConstantSignal
+
+
 
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
@@ -20,19 +23,41 @@ from stgem.testheuristic import OfflineTestGeneration
 # TODO: Check also when n < 0 for safety.
 
 
-def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
+def as_ZeroLevelGenerator(generator, sut) -> ZeroLevelGenerator:
     if not isinstance(generator, ZeroLevelGenerator):
-        match generator:
-            case None | "None":
-                generator = None
-            case "Random":
-                generator = RandomGenerator()
-            case "OGAN":
-                generator = OGAN()
-            case "WOGAN":
-                generator = WOGAN()
-            case _:
-                raise Exception("Unknown generator")
+
+        is_input_signal = True  # Start with the assumption that all features in fv are signal
+
+        for feature in sut.new_ifv().flatten_to_list():
+            if not isinstance(feature, PiecewiseConstantSignal):
+                is_input_signal = False
+                break  # Exit the loop as soon as we find an invalid feature
+
+        
+        if is_input_signal:
+            match generator:
+                case None | "None":
+                    generator = None
+                case "Random":
+                    generator = RandomGenerator()
+                case "OGAN":
+                    generator = OGAN(model=OGAN_Model(), parameters=ogan_parameters["signal"], model_parameters=ogan_model_parameters["signal"]["convolution"])
+                case "WOGAN":
+                    generator = WOGAN(model=WOGAN_Model(), parameters=wogan_parameters["signal"], model_parameters=wogan_model_parameters["signal"])
+                case _:
+                    raise Exception("Unknown generator")
+        else: 
+            match generator:
+                case None | "None":
+                    generator = None
+                case "Random":
+                    generator = RandomGenerator()
+                case "OGAN":
+                    generator = OGAN(model=OGAN_Model(), parameters=ogan_parameters["nonsignal"],model_parameters=ogan_model_parameters["nonsignal"]["dense"])
+                case "WOGAN":
+                    generator = WOGAN(model=WOGAN_Model(), parameters=wogan_parameters["nonsignal"],model_parameters=wogan_model_parameters["nonsignal"])
+                case _:
+                    raise Exception("Unknown generator")        
     return generator
 
 
@@ -71,12 +96,13 @@ def generate_critical_tests(sut,
     if n > 0:
         limit = CriticalTestCount(n)
 
-    exploit_generator = as_ZeroLevelGenerator(generator)
+    sut=as_SystemUnderTest(sut)
+    exploit_generator = as_ZeroLevelGenerator(generator, sut)
     resources_for_exploration = 0.2 if exploit_generator else 1
 
     start = time.time()
     tester = ExploreExploitOneGoal(
-        sut=as_SystemUnderTest(sut),
+        sut=sut,
         goal=as_robustness_monitor(formula),
         explore_generator=RandomGenerator(),
         exploit_generator=exploit_generator,
