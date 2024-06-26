@@ -1,13 +1,12 @@
 =========
-Features
+Feature
 =========
 
-.. include:: files/Features.md
+.. include:: files/Feature.md
    :parser: myst_parser.sphinx_
 
-stgem.features package
+stgem.features Module
 ----------------------
 .. automodule:: stgem.features
    :members:
    :show-inheritance:
-   :no-index:

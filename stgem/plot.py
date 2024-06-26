@@ -5,6 +5,18 @@ from stgem.features import FeatureVector
 
 
 def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
+    """
+    Plot multiple scatter plots of test results.
+
+    Parameters:
+    fv (FeatureVector): A feature vector containing the features to plot.
+    title (str): The title of the overall figure.
+    test_names (list of str): A list of names for each test.
+    tests (list of dict): A list of dictionaries where each dictionary contains test results for features.
+
+    The function creates scatter plots for each pair of features across multiple tests and displays them in a grid.
+    """
+    
     nv = len(fv._features) - 1
     nt = len(tests)
 

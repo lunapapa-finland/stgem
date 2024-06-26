@@ -14,6 +14,10 @@ seaborn
 jupyter
 sphinx
 fmpy
+gymnasium
 grpcio
 grpcio_tools
 protobuf
+commonmark
+myst-parser
+sphinx_rtd_theme

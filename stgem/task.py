@@ -67,9 +67,25 @@ def falsify(sut,
             limit: Limit = None,
             exploit_generator: str | ZeroLevelGenerator = "OGAN",
             robustness_threshold: float = 0.0):
-    """Attempts to falsify an STL formula for a given system under test. The
+    """
+    Attempts to falsify an STL formula for a given system under test. The
     limit can be specified by either a Limit object or by the number of
-    executions n."""
+    executions n.
+    
+    Parameters:
+        sut(SystemUnderTest): The system under test.
+        formula (str | STLRobustness): The STL formula to be falsified.
+        n (int): Number of test executions (optional if limit is provided).
+        limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
+        exploit_generator (str | ZeroLevelGenerator): The generator to be used for exploitation phase. Default is "OGAN".
+        robustness_threshold (float): Threshold for determining robustness. Default is 0.0.
+    
+    Returns:
+        Results of generate_critical_tests() with limit = 1, i.e. one critical test result.
+
+    Raises:
+        ValueError: If both n and limit are specified.
+    """
 
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of executions or a Limit object.")
@@ -90,6 +106,23 @@ def generate_critical_tests(sut,
                             limit: Limit = None,
                             generator: str | ZeroLevelGenerator = "WOGAN",
                             robustness_threshold: float = 0):
+    """
+    Generates critical tests for a given system under test (SUT) and STL formula.
+    
+    Parameters:
+        sut(SystemUnderTest): The system under test.
+        formula (str | STLRobustness): The STL formula to be tested.
+        n (int): Number of critical tests to generate (optional if limit is provided).
+        limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
+        generator (str | ZeroLevelGenerator): The generator to be used for test generation. Default is "WOGAN".
+        robustness_threshold (float): Threshold for determining robustness. Default is 0.0.
+    
+    Returns:
+        Tuple containing critical results, all results, and the tester object. 
+    
+    Raises:
+        ValueError: If both n and limit are specified.
+    """
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
@@ -144,6 +177,23 @@ def generate_critical_tests(sut,
 
 
 def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
+    """
+    Generates tests offline for a given system under test (SUT).
+    
+    Parameters:
+        sut: The system under test.
+        n (int): Number of tests to generate (optional if limit is provided).
+        generator (str): The generator to be used for test generation. Default is "Uniform".
+        limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
+    
+    Returns:
+        pd.DataFrame: DataFrame containing the results of the test generation process.
+    
+    Raises:
+        ValueError: If both n and limit are specified.
+        AssertionError: If LHS sampling plan is used without specifying the number of tests.
+        Exception: If an unknown generator string is provided.
+    """
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 

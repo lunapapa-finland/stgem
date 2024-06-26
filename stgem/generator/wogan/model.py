@@ -11,7 +11,15 @@ from stgem.util import filter_arguments
 
 
 class WOGAN_Model(Model):
+    """
+    Implements a Wasserstein Online GAN model variant (WOGAN) for test generation and objective prediction,
+    utilizing a triad of models (Analyzer, Generator, and Critic).
 
+    Attributes:
+        modelA (Model): An instance of an Analyzer model, predicts objective function values.
+        modelG (Model): An instance of a Generator model, generates test data.
+        modelC (Model): An instance of a Critic model, differentiates between real and generated data.
+    """
     def __init__(self, parameters=None):
         super().__init__(parameters)
         self.modelA = None
@@ -161,24 +169,20 @@ class WOGAN_Model(Model):
                                                  **filter_arguments(critic_parameters, critic_optimizer_class))
 
     def train_analyzer_with_batch(self, data_X, data_Y, train_settings):
-        """Train the analyzer part of the model with a batch of training data.
+        """
+        Train the analyzer part of the model with a batch of training data.
 
         Args:
-          data_X (np.ndarray):   Array of tests of shape
-                                 (N, self.input_dimensions).
-          data_Y (np.ndarray):   Array of test outputs of shape (N, 1).
-          train_settings (dict): A dictionary setting up the number of training
-                                 epochs for various parts of the model. The
-                                 keys are as follows:
-
-                                   analyzer_epochs: How many total runs are
-                                   made with the given training data.
-
-                                 The default for each missing key is 1. Keys
-                                 not found above are ignored.
+            data_X (np.ndarray): Array of tests of shape (N, self.input_dimensions).
+            data_Y (np.ndarray): Array of test outputs of shape (N, 1).
+            train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
+                                   The keys are as follows: 
+                                   analyzer_epochs: How many total runs are made with the given training data.
+                                   The default for each missing key is 1. Keys not found above are ignored.
 
         Returns:
-            losses (list): List of analyzer losses observed."""
+            list: List of analyzer losses observed.
+        """
 
         losses = []
         for _ in range(train_settings["analyzer_epochs"]):
@@ -193,29 +197,20 @@ class WOGAN_Model(Model):
         return losses
 
     def train_with_batch(self, data_X, train_settings=None):
-        """Train the WGAN with a batch of training data.
+        """
+        Train the WGAN with a batch of training data.
 
         Args:
-          data_X (np.ndarray):   Array of tests of shape
-                                 (M, self.input_dimensions).
-          train_settings (dict): A dictionary setting up the number of training
-                                 epochs for various parts of the model. The
-                                 keys are as follows:
-
-                                   critic_steps: How many times the critic is
-                                   trained per epoch.
-
-                                   generator_steps: How many times the
-                                   generator is trained per epoch.
-
-                                 The default for each missing key is 1. Keys
-                                 not found above are ignored.
+            data_X (np.ndarray): Array of tests of shape (M, self.input_dimensions).
+            train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
+                                   The keys are as follows:
+                                     critic_steps: How many times the critic is trained per epoch.
+                                     generator_steps: How many times the generator is trained per epoch.
+                                   The default for each missing key is 1. Keys not found above are ignored.
 
         Returns:
-            C_losses (list):            List of critic losses observed.
-            G_losses (list):            List of generator losses observed.
-            gradient_penalties: (list): List of gradient penalties critic
-                                        losses observed."""
+            tuple: Contains lists of critic losses, generator losses, and gradient penalties observed.
+        """
 
         if train_settings is None:
             train_settings = self.default_parameters["train_settings"]
