@@ -35,29 +35,23 @@ def as_ZeroLevelGenerator(generator, sut) -> ZeroLevelGenerator:
 
         
         if is_input_signal:
-            match generator:
-                case None | "None":
-                    generator = None
-                case "Random":
-                    generator = RandomGenerator()
-                case "OGAN":
-                    generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters["signal"]["convolution"]), parameters=ogan_parameters["signal"])
-                case "WOGAN":
-                    generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters["signal"]), parameters=wogan_parameters["signal"])
-                case _:
-                    raise Exception("Unknown generator")
+            generator_params = 'signal'
+            model_params = 'convolution'
         else: 
-            match generator:
-                case None | "None":
-                    generator = None
-                case "Random":
-                    generator = RandomGenerator()
-                case "OGAN":
-                    generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters["nonsignal"]["dense"]), parameters=ogan_parameters["nonsignal"])
-                case "WOGAN":
-                    generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters["nonsignal"]), parameters=wogan_parameters["nonsignal"])
-                case _:
-                    raise Exception("Unknown generator")        
+            generator_params = 'nonsignal'
+            model_params = 'dense'
+            
+        match generator:
+            case None | "None":
+                generator = None
+            case "Random":
+                generator = RandomGenerator()
+            case "OGAN":
+                generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters[generator_params][model_params]), parameters=ogan_parameters[generator_params])
+            case "WOGAN":
+                generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters[generator_params]), parameters=wogan_parameters[generator_params])
+            case _:
+                raise Exception("Unknown generator")        
     return generator
 
 
