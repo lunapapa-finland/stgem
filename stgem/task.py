@@ -26,13 +26,12 @@ from stgem.features import PiecewiseConstantSignal
 def as_ZeroLevelGenerator(generator, sut) -> ZeroLevelGenerator:
     if not isinstance(generator, ZeroLevelGenerator):
 
-        is_input_signal = True  # Start with the assumption that all features in fv are signal
+        is_input_signal = False  # Start with the assumption that all features in fv are nonsignal
 
         for feature in sut.new_ifv().flatten_to_list():
-            if not isinstance(feature, PiecewiseConstantSignal):
-                is_input_signal = False
-                break  # Exit the loop as soon as we find an invalid feature
-
+            if isinstance(feature, PiecewiseConstantSignal):
+                is_input_signal = True
+                break  # Exit the loop as soon as we find an signal feature
         
         if is_input_signal:
             generator_params = 'signal'

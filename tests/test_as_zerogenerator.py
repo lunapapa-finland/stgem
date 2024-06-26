@@ -74,11 +74,11 @@ def test_case_mixed():
     generator_ogan = 'OGAN'
     generator_ogan = as_ZeroLevelGenerator(generator_ogan, sut)
 
-    assert generator_ogan.parameters == merge_dictionary(ogan_parameters["nonsignal"], OGAN.default_parameters), "Parameters do not match"
-    assert generator_ogan.models[0].parameters == merge_dictionary(ogan_model_parameters["nonsignal"]["dense"], OGAN_Model.default_parameters), "Parameters do not match"
+    assert generator_ogan.parameters == merge_dictionary(ogan_parameters["signal"], OGAN.default_parameters), "Parameters do not match"
+    assert generator_ogan.models[0].parameters == merge_dictionary(ogan_model_parameters["signal"]["convolution"], OGAN_Model.default_parameters), "Parameters do not match"
 
     generator_wogan = 'WOGAN'
     generator_wogan = as_ZeroLevelGenerator(generator_wogan, sut)
 
-    assert generator_wogan.parameters == merge_dictionary(wogan_parameters["nonsignal"], WOGAN.default_parameters), "Parameters do not match"
-    assert generator_wogan.models[0].parameters == merge_dictionary(wogan_model_parameters["nonsignal"], WOGAN_Model.default_parameters), "Parameters do not match"
+    assert generator_wogan.parameters == merge_dictionary(wogan_parameters["signal"], WOGAN.default_parameters), "Parameters do not match"
+    assert generator_wogan.models[0].parameters == merge_dictionary(wogan_model_parameters["signal"], WOGAN_Model.default_parameters), "Parameters do not match"
