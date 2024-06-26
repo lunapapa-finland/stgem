@@ -41,9 +41,9 @@ def as_ZeroLevelGenerator(generator, sut) -> ZeroLevelGenerator:
                 case "Random":
                     generator = RandomGenerator()
                 case "OGAN":
-                    generator = OGAN(model=OGAN_Model(), parameters=ogan_parameters["signal"], model_parameters=ogan_model_parameters["signal"]["convolution"])
+                    generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters["signal"]["convolution"]), parameters=ogan_parameters["signal"])
                 case "WOGAN":
-                    generator = WOGAN(model=WOGAN_Model(), parameters=wogan_parameters["signal"], model_parameters=wogan_model_parameters["signal"])
+                    generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters["signal"]), parameters=wogan_parameters["signal"])
                 case _:
                     raise Exception("Unknown generator")
         else: 
@@ -53,9 +53,9 @@ def as_ZeroLevelGenerator(generator, sut) -> ZeroLevelGenerator:
                 case "Random":
                     generator = RandomGenerator()
                 case "OGAN":
-                    generator = OGAN(model=OGAN_Model(), parameters=ogan_parameters["nonsignal"],model_parameters=ogan_model_parameters["nonsignal"]["dense"])
+                    generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters["nonsignal"]["dense"]), parameters=ogan_parameters["nonsignal"])
                 case "WOGAN":
-                    generator = WOGAN(model=WOGAN_Model(), parameters=wogan_parameters["nonsignal"],model_parameters=wogan_model_parameters["nonsignal"])
+                    generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters["nonsignal"]), parameters=wogan_parameters["nonsignal"])
                 case _:
                     raise Exception("Unknown generator")        
     return generator
