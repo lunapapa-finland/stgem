@@ -48,7 +48,7 @@ class TestSTL(unittest.TestCase):
         try:
             monitor(d, scale=True) == 5.0
         except Exception as E:
-            if not E.args[0] == "Scaling of robustness values requested but no scale available.":
+            if E.args[0] != "Scaling of robustness values requested but no scale available.":
                 traceback.print_exc()
                 raise
 
