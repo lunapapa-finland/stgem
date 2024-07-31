@@ -1,20 +1,22 @@
 from typing import Union
 
 import numpy as np
-import torch
 
 from stgem.features import FeatureVector
-
+from stgem.rng import RandomNumberGenerator
 
 class SearchSpace:
     """
     Represents an n-dimensional search space
     Every input (decision variable) is normalized in the interval [-1,1]
-    The output (objective) is normalized in the interval [0,1]
-    """
+    The output (objective) is normalized in the interval [0,1]"""
 
-    def __init__(self, input_vector: FeatureVector = None, input_dimension: int = 0, output_dimension: int = 1,
-                 constraint=None, seed: int = None):
+    def __init__(self,
+                 input_vector: FeatureVector = None,
+                 input_dimension: int = 0,
+                 output_dimension: int = 1,
+                 constraint=None,
+                 rng: RandomNumberGenerator = None):
         """
         Initializes the SearchSpace object.
 
@@ -23,7 +25,7 @@ class SearchSpace:
         input_dimension (int): The dimension of the input space.
         output_dimension (int): The dimension of the output space.
         constraint (function): A function to constrain valid inputs.
-        seed (int): The seed for random number generation.
+        rng (RandomNumberGenerator): A random number generator.
         """
 
         assert not (input_vector and input_dimension > 0)
@@ -38,34 +40,15 @@ class SearchSpace:
         self.output_dimension = output_dimension
         self.O = np.empty((0, self.output_dimension))
 
-        if seed is None:
-            self.rng = np.random.RandomState()
+        if rng is None:
+            self.rng = RandomNumberGenerator(seed=None)
         else:
-            self.rng = np.random.RandomState(seed=seed)
-            torch.manual_seed(seed)
+            self.rng = rng
 
         self.constraint = constraint
-
-    @property
-    def rng_state(self) -> dict:
-        """
-        Gets the current state of the random number generators.
-
-        Returns:
-        dict: The state of numpy and torch random number generators.
-        """
-        return {"numpy": self.rng, "torch.random": torch.random.get_rng_state()}
-
-    @rng_state.setter
-    def rng_state(self, value: dict):
-        """
-        Sets the state of the random number generators.
-
-        Parameters:
-        value (dict): The state to set for numpy and torch random number generators.
-        """
-        self.rng = value["numpy"]
-        torch.random.set_rng_state(value["torch.random"])
+    
+    def get_rng(self, rng_id):
+        return self.rng.get_rng(rng_id)
 
     def new_ifv(self):
         """
@@ -106,10 +89,13 @@ class SearchSpace:
         Raises:
         Exception: If a valid input cannot be found within max_trials.
         """
-        for i in range(max_trials):
-            candidate = self.rng.uniform(-1, 1, size=self.input_dimension)
+
+        rng = self.rng.get_rng("numpy")
+        for _ in range(max_trials):
+            candidate = rng.uniform(-1, 1, size=self.input_dimension)
             if self.is_valid(candidate):
                 return candidate
+
         raise Exception("sample_input_space: max_trials exceeded")
 
     def record_normalized(self, input: np.array, output: Union[np.array, float]):

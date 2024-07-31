@@ -40,6 +40,7 @@ class SystemUnderTest:
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
+
         raise NotImplementedError
 
     def new_ofv(self) -> FeatureVector:
@@ -52,6 +53,7 @@ class SystemUnderTest:
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
+
         raise NotImplementedError
 
     def from_ifv_to_testinput(self, input_fv: FeatureVector):
@@ -67,6 +69,7 @@ class SystemUnderTest:
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
+
         raise NotImplementedError
 
     def from_testouput_to_ofv(self, output) -> FeatureVector:
@@ -81,6 +84,7 @@ class SystemUnderTest:
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
+
         raise NotImplementedError
 
     def execute_test_fv(self, input_fv: FeatureVector) -> FeatureVector:
@@ -93,10 +97,11 @@ class SystemUnderTest:
         Returns:
         FeatureVector: The output feature vector.
         """
+
         test_input = self.from_ifv_to_testinput(input_fv)
-        test_output = sync(self.execute_test(test_input))
+        test_output, features = sync(self.execute_test(test_input))
         output_fv = self.from_testouput_to_ofv(test_output)
-        return output_fv
+        return output_fv, features
 
     def execute_test(self, test_input):
         """
@@ -111,6 +116,7 @@ class SystemUnderTest:
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
+
         raise NotImplementedError
 
     # TODO add episodic interface
@@ -125,6 +131,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
     """
     SystemUnderTest implementation for a Python function.
     """
+
     def __init__(self, function: types.FunctionType):
         """
         Convert a Python function into a standardized SystemUnderTest (SUT) 

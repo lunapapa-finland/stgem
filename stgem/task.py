@@ -9,16 +9,16 @@ from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
+from stgem.rng import RandomNumberGenerator
 from stgem.sut import as_SystemUnderTest
+from stgem.testheuristic import TestHeuristic
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
-
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
 # TODO: Parameter naming exploit_generator vs. generator in falsify and generate_critical_tests.
 # TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
 # TODO: Check also when n < 0 for safety.
-
 
 def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     """
@@ -33,6 +33,7 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     Raises:
         Exception: If an unknown generator string is provided.
     """
+
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
             case None | "None":
@@ -47,25 +48,29 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
                 raise Exception("Unknown generator")
     return generator
 
-
 def falsify(sut,
             formula: str | STLRobustness,
             n: int = 0,
             limit: Limit = None,
-            exploit_generator: str | ZeroLevelGenerator = "OGAN",
-            robustness_threshold: float = 0.0):
-    """
-    Attempts to falsify an STL formula for a given system under test. The
+            exploit_generator: str | ZeroLevelGenerator = None,
+            test_heuristic: TestHeuristic = None,
+            test_heuristic_parameters: dict = None,
+            objective_threshold: float = 0.0,
+            seed: int = None,
+            rng: RandomGenerator = None):
+    """Attempts to falsify an STL formula for a given system under test. The
     limit can be specified by either a Limit object or by the number of
     executions n.
     
     Parameters:
-        sut(SystemUnderTest): The system under test.
+        sut (SystemUnderTest): The system under test.
         formula (str | STLRobustness): The STL formula to be falsified.
         n (int): Number of test executions (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
         exploit_generator (str | ZeroLevelGenerator): The generator to be used for exploitation phase. Default is "OGAN".
         robustness_threshold (float): Threshold for determining robustness. Default is 0.0.
+        seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
+        rng (RandomNumberGenerator): The random number generator used in the falsification.
     
     Returns:
         Results of generate_critical_tests() with limit = 1, i.e. one critical test result.
@@ -76,33 +81,45 @@ def falsify(sut,
 
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of executions or a Limit object.")
-
+    
     if n > 0:
         limit = ExecutionCount(n)
 
     # We stop when the first critical test has been found.
     limit = limit & CriticalTestCount(1)
 
-    return generate_critical_tests(sut, formula, limit=limit, generator=exploit_generator,
-                                   robustness_threshold=robustness_threshold)
-
+    return generate_critical_tests(
+        sut=sut,
+        formula=formula,
+        limit=limit,
+        generator=exploit_generator,
+        test_heuristic=test_heuristic,
+        test_heuristic_parameters=test_heuristic_parameters,
+        objective_threshold=objective_threshold,
+        seed=seed,
+        rng=rng
+    )
 
 def generate_critical_tests(sut,
                             formula: str | STLRobustness,
                             n: int = 0,
                             limit: Limit = None,
-                            generator: str | ZeroLevelGenerator = "WOGAN",
-                            robustness_threshold: float = 0):
-    """
-    Generates critical tests for a given system under test (SUT) and STL formula.
+                            generator: str | ZeroLevelGenerator = None,
+                            test_heuristic: TestHeuristic = None,
+                            test_heuristic_parameters: dict = None,
+                            objective_threshold: float = 0,
+                            seed: int = None,
+                            rng: RandomGenerator = None):
+    """Generates critical tests for a given system under test and STL formula.
     
     Parameters:
-        sut(SystemUnderTest): The system under test.
+        sut (SystemUnderTest): The system under test.
         formula (str | STLRobustness): The STL formula to be tested.
         n (int): Number of critical tests to generate (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
         generator (str | ZeroLevelGenerator): The generator to be used for test generation. Default is "WOGAN".
-        robustness_threshold (float): Threshold for determining robustness. Default is 0.0.
+        objective_threshold (float): Threshold for determining objective. Default is 0.0.
+        rng (RandomNumberGenerator): The random number generator used in the falsification.
     
     Returns:
         Tuple containing critical results, all results, and the tester object. 
@@ -110,35 +127,48 @@ def generate_critical_tests(sut,
     Raises:
         ValueError: If both n and limit are specified.
     """
+
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if n > 0:
         limit = CriticalTestCount(n)
 
-    exploit_generator = as_ZeroLevelGenerator(generator)
-    resources_for_exploration = 0.2 if exploit_generator else 1
+    if generator is not None and test_heuristic is not None:
+        raise ValueError("Specify either a generator or a test heuristic.")
+    
+    if generator is not None:
+        exploit_generator = as_ZeroLevelGenerator(generator)
+        resources_for_exploration = 0.2 if exploit_generator else 1
+        tester = ExploreExploitOneGoal(
+            sut=as_SystemUnderTest(sut),
+            goal=as_robustness_monitor(formula),
+            explore_generator=RandomGenerator(),
+            exploit_generator=exploit_generator,
+            limit=limit,
+            resources_for_exploration=resources_for_exploration,
+            resources_for_training=1.0,
+            objective_threshold=objective_threshold
+        )
+    else:
+        tester = test_heuristic(
+            sut=as_SystemUnderTest(sut),
+            goal=as_robustness_monitor(formula),
+            limit=limit,
+            parameters=test_heuristic_parameters if test_heuristic_parameters is not None else {},
+        )
+
+    tester.setup(seed=seed, rng=rng)
 
     start = time.time()
-    tester = ExploreExploitOneGoal(
-        sut=as_SystemUnderTest(sut),
-        goal=as_robustness_monitor(formula),
-        explore_generator=RandomGenerator(),
-        exploit_generator=exploit_generator,
-        limit=limit,
-        resources_for_exploration=resources_for_exploration,
-        resources_for_training=1.0,
-        fitness_threshold=robustness_threshold
-    )
-    print("\nGenerating tests for not({}) using {} ".format(formula, tester))
+    print("\nGenerating to falsify {} using {} ".format(formula, tester))
     results = tester.run()
     end = time.time()
 
-    print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
-                                                                        len(results) / (end - start)))
+    print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
 
-    critical_results = results[results["fitness"] <= robustness_threshold]
-    if robustness_threshold == 0:
+    critical_results = results[results["objective"] <= objective_threshold]
+    if objective_threshold == 0:
         what = "counterexample"
     else:
         what = "critical test"
@@ -156,9 +186,10 @@ def generate_critical_tests(sut,
 
     if len(critical_results) > 0:
         if robustness_threshold > 0:
-            print(critical_results.sort_values(by='fitness', ascending=True))
+            print(critical_results.sort_values(by="objective", ascending=True))
         else:
             print(critical_results)
+
     return critical_results, results, tester
 
 

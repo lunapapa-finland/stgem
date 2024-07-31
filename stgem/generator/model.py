@@ -1,17 +1,16 @@
 from stgem import SearchSpace
 from stgem.util import merge_dictionary
 
-
 class Model:
     """Base class for a model"""
 
     default_parameters = {}
-    search_space: SearchSpace
 
     def __init__(self, parameters: dict = None):
         if parameters is None:
             parameters = {}
         self.parameters = merge_dictionary(parameters, self.default_parameters)
+        self.search_space = None
 
     def __getattr__(self, name):
         if "parameters" in self.__dict__ and name in self.parameters:
@@ -50,4 +49,3 @@ class Model:
 
     def train_with_batch(self, dataX, dataY):
         pass
-

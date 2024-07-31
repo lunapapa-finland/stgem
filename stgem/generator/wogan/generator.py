@@ -74,7 +74,7 @@ class WOGAN(ZeroLevelGenerator):
         self.performance[-1]["gradient_penalty"] = gradient_penalties
 
         # Currently we support only a single WOGAN model.
-        model = self.get_models(0)[0]
+        model = self.get_models()[0]
 
         # Take into account how many tests have been generated so far.
         tests_generated = len(I)
@@ -139,7 +139,7 @@ class WOGAN(ZeroLevelGenerator):
         logging.debug("Generating a test using the WOGAN model.")
 
         # Currently we support only a single WOGAN model.
-        model = self.get_models(0)[0]
+        model = self.get_models()[0]
 
         # Performance information for the current test.
         self.performance.append({})
