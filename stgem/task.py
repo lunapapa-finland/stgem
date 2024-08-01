@@ -228,7 +228,7 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: L
                 mo = Halton()
             case _:
                 raise "Unknown generator"
-        generator = RandomGenerator(model=mo)
+        generator = RandomGenerator(models=mo)
 
     print("\nGenerating tests using {}".format(generator.__class__.__name__))
     start = time.time()

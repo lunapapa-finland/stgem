@@ -12,15 +12,18 @@ class ZeroLevelGenerator:
     default_parameters = {}
 
     def __init__(self,
-                 models: List[Model] = None,
-                 parameters: dict = None,
-                 input_dimension: int = 0):
+                 models: List[Model] | Model = None,
+                 parameters: dict = None):
         self.performance = []
 
         if models is None:
             self.models = []
         else:
-            self.models = models
+            try:
+                l = len(models)
+                self.models = models
+            except TypeError:
+                self.models = [models]
 
         if parameters is None:
             parameters = {}
@@ -31,21 +34,23 @@ class ZeroLevelGenerator:
         self.search_space = None
         self.setup_done = False
 
-        if input_dimension > 0:
-            search_space = SearchSpace(input_dimension=input_dimension)
-            self.setup(search_space)
-
     def __str__(self):
         return self.__class__.__name__ + " ZeroLevelGenerator"
 
-    def setup(self, search_space: SearchSpace):
+    def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
         """Set up a generator. Consequent calls to this function do nothing.
 
         Args:
-            search_space (SearchSpace): The search space for the generator.
+            search_space (SearchSpace): The search space for the generator. Optional if input_dimension defined. Defaults to None.
+            input_dimension (int): Specifies the input dimension when a search space is not defined. Defaults to 0.
         """
         
         if self.setup_done: return
+        
+        if search_space is None:
+            if input_dimension == 0:
+                raise ValueError("If no search space is defined, input dimension must be given.")
+            search_space = SearchSpace(input_dimension=input_dimension)
 
         self.search_space = search_space
 
@@ -81,4 +86,3 @@ class ZeroLevelGenerator:
         v.set_packed(nv)
 
         return v, estimate, performance
-

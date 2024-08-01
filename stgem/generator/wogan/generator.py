@@ -10,7 +10,6 @@ from stgem.generator.model import Model
 from stgem.generator.wogan.model import WOGAN_Model
 from stgem.generator.wogan.sampler import Sampler
 
-
 class WOGAN(ZeroLevelGenerator):
     """Implements the test suite generation based on online Wasserstein
     generative adversarial networks."""
@@ -30,26 +29,16 @@ class WOGAN(ZeroLevelGenerator):
         }
     }
 
-    sampler: Sampler
-    objective_idx: int
-    model_trained: int
-    first_training: bool
-
     def __init__(self,
-                 model: Model = None,
+                 models: Model = None,
                  parameters: dict = None,
-                 model_parameters: dict = None,
-                 input_dimension: int = 0):
-        if model is None:
-            models = [WOGAN_Model(parameters=model_parameters)]
-        elif isinstance(model, Model):
-            models = [model]
-        else:
-            models = model
-        super().__init__(models, parameters, input_dimension)
+                 model_parameters: dict = None):
+        super().__init__(models, parameters)
+        if len(self.models) == 0:
+            self.models = [WOGAN_Model(parameters=model_parameters)]
 
-    def setup(self, search_space: SearchSpace):
-        super().setup(search_space)
+    def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
+        super().setup(search_space=search_space, input_dimension=input_dimension)
 
         # Load the sampler.
         module = importlib.import_module("stgem.generator.wogan.sampler")

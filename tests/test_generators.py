@@ -13,7 +13,7 @@ def test_ogan(plot=False):
         return max(0, min(h1 / 300, 1))
 
     ss = SearchSpace(input_dimension=3)
-    random = RandomGenerator(model=Uniform())
+    random = RandomGenerator(models=Uniform())
     random.setup(ss)
     ogan = OGANGenerator()
     ogan.setup(ss)
@@ -45,8 +45,10 @@ def test_wogan(plot=False):
         return max(0, min(h1 / 300, 1))
 
     ss = SearchSpace(input_dimension=3)
-    random = RandomGenerator(model=Uniform(), input_dimension=3)
-    wogan = WOGAN(input_dimension=3)
+    random = RandomGenerator(models=Uniform())
+    random.setup(input_dimension=3)
+    wogan = WOGAN()
+    wogan.setup(input_dimension=3)
 
     for n in range(100):
         if n < 25:
@@ -66,3 +68,6 @@ def test_wogan(plot=False):
         ax.vlines(x=25, ymin=0, ymax=1, colors='r')
         plt.title("WOGAN")
         plt.show()
+
+if __name__ == "__main__":
+    test_wogan()

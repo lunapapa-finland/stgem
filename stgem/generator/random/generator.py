@@ -11,16 +11,11 @@ class Random(ZeroLevelGenerator):
     sampling is uniform random search on the search space."""
 
     def __init__(self,
-                 model: List[Model] | Model = None,
-                 parameters: dict = None,
-                 input_dimension: int = 0):
-        if model is None:
+                 models: List[Model] | Model = None,
+                 parameters: dict = None):
+        super().__init__(models, parameters)
+        if len(self.models) == 0:
             models = [Uniform()]
-        elif isinstance(model, Model):
-            models = [model]
-        else:
-            models = model
-        super().__init__(models, parameters, input_dimension)
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0) -> dict:
         return {"training_time": 0}

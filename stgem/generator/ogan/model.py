@@ -10,7 +10,6 @@ from stgem import logging
 from stgem.exceptions import AlgorithmException
 from stgem.generator.model import Model
 
-
 class OGAN_Model(Model):
     default_parameters = {
         "optimizer": "Adam",

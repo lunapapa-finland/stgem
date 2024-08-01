@@ -15,7 +15,7 @@ class SearchSpace:
                  input_vector: FeatureVector = None,
                  input_dimension: int = 0,
                  output_dimension: int = 1,
-                 constraint=None,
+                 constraint = None,
                  rng: RandomNumberGenerator = None):
         """
         Initializes the SearchSpace object.

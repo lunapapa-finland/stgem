@@ -135,14 +135,13 @@ class TestHeuristic():
         # stopping condition is eventually satisfied.
         logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
         with logging_display as bar:
-            while True:
+            while not self.limit.finished:
                 step_result = self.step()
+                # TODO: Is this the right place?
                 self.limit.add("generated_tests")
                 data = self._append_data(data, step_result)
                 self.finalize_step(data, step_result)
                 bar(1 - self.limit.remaining())
-                if self.limit.finished():
-                    break
             bar(1)
         self.finalize_run(data)
         data = data.infer_objects()
