@@ -50,7 +50,7 @@ class TestHeuristic():
         else:
             raise AttributeError(name)
 
-    def setup(self, seed: int =None, rng: RandomNumberGenerator =None):
+    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
         if self.setup_done: return
         
         # Setup the random number generator. Either use the provided RNG or
@@ -135,7 +135,7 @@ class TestHeuristic():
         # stopping condition is eventually satisfied.
         logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
         with logging_display as bar:
-            while not self.limit.finished:
+            while not self.limit.finished():
                 step_result = self.step()
                 # TODO: Is this the right place?
                 self.limit.add("generated_tests")
@@ -308,7 +308,7 @@ class ExploreExploitOneGoal(TestHeuristic):
             resources_for_training (float, optional): Proportion of resources allocated for training. Defaults to 0.8.
             objective_threshold (float, optional): Threshold for objective to be considered critical. Defaults to 0.0.
         """
-        super().__init__(sut, limit)
+        super().__init__(sut=sut, limit=limit)
 
         self.explore_generator = explore_generator
         self.exploit_generator = exploit_generator
@@ -342,25 +342,33 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         # Start the limit tracking (in case of wall time etc.).
         self.limit.start()
+    
+    def select_generator(self):
+        """Selects an appropriate generator based on the used resources.
 
-    def select_and_train_generator(self):
-        """
-        Selects and trains the appropriate generator based on the remaining resources.
-        
         Returns:
-            ZeroLevelGenerator: The selected generator (explore or exploit).
+            ZeroLevelGenerator: The selected generator.
         """
+        
         resources_remaining = self.limit.resources_remaining()
         use_explore_generator = resources_remaining > 1 - self.resources_for_exploration
-        train_generator = resources_remaining > 1 - self.resources_for_training
 
         if use_explore_generator:
-            generator = self.explore_generator
+            return self.explore_generator
         else:
-            generator = self.exploit_generator
-            if train_generator:
-                generator.train_on_search_space(remaining=resources_remaining)
-        return generator
+            return self.exploit_generator
+    
+    def train_generator(self, generator):
+        """Trains the given generator if training resources allow it."""
+
+        resources_remaining = self.limit.resources_remaining()
+        train_generator = resources_remaining > 1 - self.resources_for_training
+        if train_generator:
+            training_performance = generator.train_on_search_space(remaining=resources_remaining)
+        else:
+            training_performance = {}
+
+        return training_performance
 
     def step(self):
         """
@@ -370,22 +378,33 @@ class ExploreExploitOneGoal(TestHeuristic):
             dict: The result of the step, including generator used, objective, input and output feature vectors.
         """
 
-        generator = self.select_and_train_generator()
+        # Select the generator to be trained and which is to be used to
+        # generate a test with.
+        generator = self.select_generator()
+        
+        # Train the generator.
+        training_performance = self.train_generator(generator)
+        if "training_time" in training_performance:
+            self.limit.add("training_time", training_performance["training_time"])
 
+        # Generate a test.
         resources_remaining = self.limit.remaining()
-
-        # This assumes that the user has set a limit to test generation.
-        # Otherwise an infinite loop might be encountered.
         input_fv, objective_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
+        if "generation_time" in generation_performance:
+            self.limit.add("generation_time", generation_performance["generation_time"])
+        
+        # Execute a test.
         output_fv, output_features = self.sut.execute_test_fv(input_fv)
         self.limit.add("executed_tests")
         if "execution_time" in output_features:
             self.limit.add("execution_time", output_features["execution_time"])
 
+        # Find objective for the system trace.
         objective = self.goal(input_fv | output_fv)
         if objective <= self.objective_threshold:
             self.limit.add("critical_test_count")
         self.min_objective = min(objective, self.min_objective)
+
         self.search_space.record(input_fv, objective)
 
         r = {

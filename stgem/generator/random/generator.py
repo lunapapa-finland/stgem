@@ -15,7 +15,7 @@ class Random(ZeroLevelGenerator):
                  parameters: dict = None):
         super().__init__(models, parameters)
         if len(self.models) == 0:
-            models = [Uniform()]
+            self.models = [Uniform()]
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0) -> dict:
         return {"training_time": 0}

@@ -4,8 +4,7 @@ import pandas as pd
 
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan import OGAN
-from stgem.generator.random import RandomGenerator
-from stgem.generator.random.model import Uniform, LHS, Halton
+from stgem.generator.random import RandomGenerator, Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor

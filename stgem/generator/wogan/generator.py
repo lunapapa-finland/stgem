@@ -1,5 +1,4 @@
-import heapq
-import importlib
+import heapq, importlib, time
 
 import numpy as np
 
@@ -11,13 +10,12 @@ from stgem.generator.wogan.model import WOGAN_Model
 from stgem.generator.wogan.sampler import Sampler
 
 class WOGAN(ZeroLevelGenerator):
-    """Implements the test suite generation based on online Wasserstein
-    generative adversarial networks."""
+    """A test generator based on training and sampling a Wasserstein generative
+    adversarial network."""
 
     default_parameters = {
         "wgan_batch_size": 32,
-        "fitness_coef": 0.95,
-        "train_delay": 3,
+        "objective_coef": 0.95,
         "N_candidate_tests": 1,
         "invalid_threshold": 100,
         "sampler_id": "SBST_Sampler",
@@ -25,6 +23,11 @@ class WOGAN(ZeroLevelGenerator):
             "shift_function": "linear",
             "bins": 10,
             "sampling_bins": 10,
+            "sample_with_replacement": False,
+            "omit_initial_empty": False,
+            "quantile_start": 1/3,
+            "quantile_end": 1/3,
+            "zero_minimum": True,
             "shift_function_parameters": {"initial": 0, "final": 3}
         }
     }
@@ -36,6 +39,8 @@ class WOGAN(ZeroLevelGenerator):
         super().__init__(models, parameters)
         if len(self.models) == 0:
             self.models = [WOGAN_Model(parameters=model_parameters)]
+        
+        self.first_training = True
 
     def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
         super().setup(search_space=search_space, input_dimension=input_dimension)
@@ -45,79 +50,70 @@ class WOGAN(ZeroLevelGenerator):
         sampler_class = getattr(module, self.sampler_id)
         self.sampler = sampler_class(parameters=self.sampler_parameters)
 
-        self.initialize()
-
-    def initialize(self):
         self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
-        self.first_training = True
         self.objective_idx = 0  # WOGAN only supports one objective
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
         self.performance.append({})
 
+        performance = {}
         analyzer_losses = []
         critic_losses = []
         generator_losses = []
         gradient_penalties = []
-
-        self.performance[-1]["analyzer_loss"] = analyzer_losses
-        self.performance[-1]["critic_loss"] = critic_losses
-        self.performance[-1]["generator_loss"] = generator_losses
-        self.performance[-1]["gradient_penalty"] = gradient_penalties
+        performance["analyzer_loss"] = analyzer_losses
+        performance["critic_loss"] = critic_losses
+        performance["generator_loss"] = generator_losses
+        performance["gradient_penalty"] = gradient_penalties
 
         # Currently we support only a single WOGAN model.
         model = self.get_models()[0]
 
-        # Take into account how many tests have been generated so far.
-        tests_generated = len(I)
+        time_start = time.perf_counter()
+        
+        # Latest tests (indices) recorded to the search space since previous training.
+        latest = kwargs["latest"] if "latest" in kwargs else []
+        
+        BS = min(self.wgan_batch_size, len(O))
 
-        # We train only if there has been enough delay since the last training.
-        # During the first training, we ignore the delay.1
-        if self.first_training or tests_generated - self.model_trained >= self.train_delay:
+        if len(O) < 2:
+            raise Exception("WOGAN needs at least two training data samples to train.")
 
-            objectives_idx = list(range(tests_generated))
-            latest = [tests_generated - 1 - i for i in
-                      range(self.train_delay)] if not self.first_training else []
+        # Train the analyzer and the WGAN.
+        # -----------------------------------------------------------------
+        epochs = model.train_settings_init["epochs"] if self.first_training else model.train_settings["epochs"]
+        train_settings = model.train_settings_init if self.first_training else model.train_settings
+        for _ in range(epochs):
+            # Train the analyzer.
+            logging.debug("Training analyzer...")
+            losses = model.train_analyzer_with_batch(I,
+                                                     O,
+                                                     train_settings=train_settings
+                                                     )
+            analyzer_losses.append(losses)
 
-            BS = min(self.wgan_batch_size, len(O))
+            # Train the WGAN.
+            logging.debug("Training the WGAN model...")
+            sample_idx = self.sampler(BS, O.flatten(), remaining, new=latest)
+            train_X = np.array([I[i] for i in sample_idx])
+            C_losses, G_losses, gps = model.train_with_batch(train_X,
+                                                             train_settings=train_settings
+                                                             )
+            critic_losses.append(C_losses)
+            generator_losses.append(G_losses)
+            gradient_penalties.append(gps)
 
-            if len(O) < 2:
-                raise Exception("WOGAN needs at least two training data samples to train.")
-
-            # Train the analyzer and the WGAN.
-            # -----------------------------------------------------------------
-            epochs = model.train_settings_init["epochs"] if self.first_training else model.train_settings["epochs"]
-            train_settings = model.train_settings_init if self.first_training else model.train_settings
-            for _ in range(epochs):
-                # Train the analyzer.
-                logging.debug("Training analyzer...")
-                losses = model.train_analyzer_with_batch(I,
-                                                         O,
-                                                         train_settings=train_settings
-                                                         )
-                analyzer_losses.append(losses)
-
-                # Train the WGAN.
-                logging.debug("Training the WGAN model...")
-                sample_idx = self.sampler(BS, O.flatten(), remaining, new=latest)
-                train_X = np.array([I[i] for i in sample_idx])
-                C_losses, G_losses, gps = model.train_with_batch(train_X,
-                                                                 train_settings=train_settings
-                                                                 )
-                critic_losses.append(C_losses)
-                generator_losses.append(G_losses)
-                gradient_penalties.append(gps)
-
-            self.model_trained = tests_generated
-
+        performance["training_time"] = time.perf_counter() - time_start
         self.first_training = False
+
+        return performance
 
     def generate_next_normalized(self, remaining: float = 1.0):
         performance = {}
         # We generate a new valid test as follows. For each active model, we
         # generate new tests using the model, discard invalid tests, and
         # estimate the corresponding objective function values. The test
-        # closest to target fitness 0 (minimization) is treated as the
+        # closest to target objective 0 (minimization) is treated as the
         # candidate, and the candidate is accepted if the estimate exceeds the
         # current target threshold. The target threshold is changed on each
         # loop execution in order to make acceptance easier. We use a priority
@@ -125,7 +121,7 @@ class WOGAN(ZeroLevelGenerator):
         # generated just before the target threshold was changed enough for it
         # to be selected.
         heap = []
-        target_fitness = 0
+        target_objective = 0
         entry_count = 0  # this is to avoid comparing tests when two tests added to the heap have the same predicted objective
         N_generated = 0
         N_invalid = 0
@@ -172,13 +168,13 @@ class WOGAN(ZeroLevelGenerator):
 
                 break
 
-            # We go up from 0 like we would go down from 1 when multiplied by self.fitness_coef.
-            target_fitness = 1 - self.fitness_coef * (1 - target_fitness)
+            # We go up from 0 like we would go down from 1 when multiplied by self.objective_coef.
+            target_objective = 1 - self.objective_coef * (1 - target_objective)
 
             # Check if the best predicted test is good enough.
             # Without eps we could get stuck if prediction is always 1.0.
             eps = 1e-4
-            if heap[0][0] - eps <= target_fitness: break
+            if heap[0][0] - eps <= target_objective: break
 
         # Save information on how many tests needed to be generated etc.
         # -----------------------------------------------------------------

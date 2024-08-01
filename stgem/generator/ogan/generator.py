@@ -1,89 +1,73 @@
-import heapq
+from typing import List
+import heapq, time
 
-from stgem import logging, SearchSpace
+from stgem import logging
 from stgem.exceptions import GenerationException
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.ogan.model import Model, OGAN_Model
 
-
 class OGAN(ZeroLevelGenerator):
-    """Implements the online generative adversarial network algorithm."""
+    """Implements the test generator for the online generative adversarial
+    network (OGAN) algorithm."""
 
-    # Do not change the defaults
     default_parameters = {
-        "fitness_coef": 0.95,
-        "train_delay": 1,
+        "objective_coef": 0.95,
         "N_candidate_tests": 1,
-        "invalid_threshold": 100,
-        "reset_each_training": False
+        "invalid_threshold": 100
     }
 
-    def __init__(self, model: Model = None, parameters: dict = None, model_parameters: dict = None,
-                 input_dimension: int = 0, search_space: SearchSpace = None):
-        if model is None:
-            models = [OGAN_Model(parameters=model_parameters)]
-        elif isinstance(model, Model):
-            models = [model]
-        else:
-            models = model
-        super().__init__(models, parameters, input_dimension, search_space)
-
-    def setup(self, search_space):
-        super().setup(search_space)
-        self.first_training = True
-        self.model_trained = 0  # keeps track how many tests were generated when a model was previously trained
+    def __init__(self,
+                 models: List[Model] | Model = None,
+                 parameters: dict = None,
+                 model_parameters: dict = None):
+        super().__init__(models, parameters)
+        if len(self.models) > 1:
+            raise NotImplementedError("The OGAN generator currently supports only one model.")
+        if len(self.models) == 0:
+            self.models = [OGAN_Model(parameters=model_parameters)]
 
     def train(self, I, O, remaining=1.0):
-
-        self.performance.append({})
+        performance = {}
         discriminator_losses = []
         generator_losses = []
-        self.performance[-1]["discriminator_loss"] = discriminator_losses
-        self.performance[-1]["generator_loss"] = generator_losses
-
+        performance["discriminator_losses"] = discriminator_losses
+        performance["generator_losses"] = generator_losses
+        
         # Currently we support only a single OGAN model.
-        model = self.get_models(0)[0]
-
-        # Take into account how many tests a previous step (usually random
-        # search) has generated.
-        self.tests_generated = len(I)
-
+        model = self.get_models()[0]
+        
         # TODO: Check that we have previously generated at least a couple of
         #       tests. Otherwise we get a cryptic error.
-
-        # Train the model with the initial tests.
-        # ---------------------------------------------------------------------
-        if self.first_training or self.tests_generated - self.model_trained >= self.train_delay:
-            logging.debug("Training the OGAN model...")
-            if not self.first_training and self.reset_each_training:
-                # Reset the model.
-                model.reset()
-            epochs = model.train_settings["epochs"] if not self.first_training else model.train_settings_init["epochs"]
-            train_settings = model.train_settings if not self.first_training else model.train_settings_init
-            for _ in range(epochs):
-                D_losses, G_losses = model.train_with_batch(I,
-                                                            O,
-                                                            train_settings=train_settings
-                                                            )
-                discriminator_losses.append(D_losses)
-                generator_losses.append(G_losses)
-            self.model_trained = self.tests_generated
-        self.first_training = False
+        
+        time_start = time.perf_counter()
+        
+        logging.debug("Training the OGAN model...")
+        train_settings = model.train_settings
+        epochs = train_settings["epochs"]
+        for _ in range(epochs):
+            D_losses, G_losses = model.train_with_batch(I,
+                                                        O,
+                                                        train_settings=train_settings
+                                                        )
+            discriminator_losses.append(D_losses)
+            generator_losses.append(G_losses)
+        
+        performance["training_time"] = time.perf_counter() - time_start
+        
+        return performance
 
     def generate_next_normalized(self, remaining=1.0):
+        performance = {}
 
         heap = []
-        target_fitness = 0
+        target_objective = 0
         entry_count = 0  # this is to avoid comparing tests when two tests added to the heap have the same predicted objective
         N_generated = 0
         N_invalid = 0
         logging.debug("Generating a test using the OGAN model.")
 
         # Currently we support only a single OGAN model.
-        model = self.get_models(0)[0]
-
-        # PerformanceRecordHandler for the current test.
-        self.performance.append({})
+        model = self.get_models()[0]
 
         while True:
             while True:
@@ -102,16 +86,14 @@ class OGAN(ZeroLevelGenerator):
                     raise
 
                 # Pick only the valid tests.
-                valid_idx = [i for i in range(self.N_candidate_tests) if
-                             self.search_space.is_valid(candidate_tests[i]) == 1]
+                valid_idx = [i for i in range(self.N_candidate_tests) if self.search_space.is_valid(candidate_tests[i]) == 1]
                 candidate_tests = candidate_tests[valid_idx]
                 N_generated += self.N_candidate_tests
                 N_invalid += self.N_candidate_tests - len(valid_idx)
                 if candidate_tests.shape[0] == 0:
                     continue
 
-                # Estimate objective function values and add the tests
-                # to heap.
+                # Estimate objective function values and add the tests to heap.
                 tests_predicted_objective = model.predict_objective(candidate_tests)
                 for i in range(len(tests_predicted_objective)):
                     heapq.heappush(heap, (tests_predicted_objective[i], entry_count, candidate_tests[i]))
@@ -120,24 +102,21 @@ class OGAN(ZeroLevelGenerator):
                 break
 
             # We go up from 0 like we would go down from 1 when multiplied by self.fitness_coef.
-            target_fitness = 1 - self.fitness_coef * (1 - target_fitness)
+            target_objective = 1 - self.objective_coef * (1 - target_objective)
 
             # Check if the best predicted test is good enough.
             # Without eps we could get stuck if prediction is always 1.0.
             eps = 1e-4
-            if heap[0][0] - eps <= target_fitness: break
+            if heap[0][0] - eps <= target_objective: break
 
         # Save information on how many tests needed to be generated etc.
         # -----------------------------------------------------------------
-        self.performance[-1]["N_tests_generated"] = N_generated
-        self.performance[-1]["N_invalid_tests_generated"] = N_invalid
+        performance["N_tests_generated"] = N_generated
+        performance["N_invalid_tests_generated"] = N_invalid
 
         best_test = heap[0][2]
         best_estimated_objective = heap[0][0]
 
-        logging.debug(
-            "Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(
-                best_test, best_estimated_objective, N_generated, N_invalid))
+        logging.debug("Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(best_test, best_estimated_objective, N_generated, N_invalid))
 
-        return best_test, best_estimated_objective
-
+        return best_test, best_estimated_objective, performance

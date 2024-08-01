@@ -13,10 +13,19 @@ class Model:
         self.search_space = None
 
     def __getattr__(self, name):
-        if "parameters" in self.__dict__ and name in self.parameters:
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
+        else:
+            raise AttributeError(name)
 
-        raise AttributeError(name)
+    def setup(self, search_space: SearchSpace):
+        self.search_space = search_space
+        self.parameters["input_dimension"] = self.search_space.input_dimension
+
+    def reset(self):
+        pass
 
     def generate_test(self, N: int = 1):
         """Generate N random tests.
@@ -39,13 +48,6 @@ class Model:
             output (np.ndarray): Array of shape (N, 1)."""
 
         raise NotImplementedError()
-
-    def setup(self, search_space: SearchSpace):
-        self.search_space = search_space
-        self.parameters["input_dimension"] = self.search_space.input_dimension
-
-    def reset(self):
-        pass
 
     def train_with_batch(self, dataX, dataY):
         pass

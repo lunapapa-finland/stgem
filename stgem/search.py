@@ -40,10 +40,7 @@ class SearchSpace:
         self.output_dimension = output_dimension
         self.O = np.empty((0, self.output_dimension))
 
-        if rng is None:
-            self.rng = RandomNumberGenerator(seed=None)
-        else:
-            self.rng = rng
+        self.rng = rng if rng is not None else RandomNumberGenerator(seed=None)
 
         self.constraint = constraint
     
@@ -133,6 +130,10 @@ class SearchSpace:
         output (Union[np.array, float]): The output.
         """
         self.record_normalized(ifv.pack(), output)
+    
+    @property
+    def recorded_inputs(self):
+        return len(self.I)
 
     # TODO: Add a method record dataframe to record all the rows in a df
     def known_inputs(self):

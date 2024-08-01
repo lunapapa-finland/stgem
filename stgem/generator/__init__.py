@@ -61,15 +61,17 @@ class ZeroLevelGenerator:
         self.setup_done = True
     
     def __getattr__(self, name):
-        if "parameters" in self.__dict__ and name in self.parameters:
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-
-        raise AttributeError(name)
+        else:
+            raise AttributeError(name)
 
     def get_models(self):
         return self.models
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0):
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs):
         raise NotImplementedError
 
     def train_on_search_space(self, remaining: float = 1.0):

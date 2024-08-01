@@ -13,7 +13,7 @@ def test_ogan(plot=False):
         return max(0, min(h1 / 300, 1))
 
     ss = SearchSpace(input_dimension=3)
-    random = RandomGenerator(models=Uniform())
+    random = RandomGenerator()
     random.setup(ss)
     ogan = OGANGenerator()
     ogan.setup(ss)
@@ -45,7 +45,7 @@ def test_wogan(plot=False):
         return max(0, min(h1 / 300, 1))
 
     ss = SearchSpace(input_dimension=3)
-    random = RandomGenerator(models=Uniform())
+    random = RandomGenerator()
     random.setup(input_dimension=3)
     wogan = WOGAN()
     wogan.setup(input_dimension=3)

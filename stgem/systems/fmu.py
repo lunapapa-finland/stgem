@@ -1,3 +1,5 @@
+import time as time_measure
+
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.sut import SystemUnderTest
 from fmpy import extract, read_model_description
@@ -141,6 +143,7 @@ class FMU(SystemUnderTest):
         values = self.getReal(output_vrs)
         results.append((time, *values))
 
+        start_time = time_measure.perf_counter()
         while time < stop_time:
             # Allow input to be a single value or an element in a list
             real = [i[idx] if type(i)==list else i for i in inputs]
@@ -152,7 +155,7 @@ class FMU(SystemUnderTest):
             values = self.getReal(output_vrs)
             results.append((time, *values))
 
-        return np.asarray(results).T
+        return np.asarray(results).T, {"execution_time": time_measure.perf_counter() - start_time}
 
     def setupExperiment(self, start_time = 0):
         if self.version == 2:

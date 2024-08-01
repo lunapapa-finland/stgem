@@ -23,11 +23,12 @@ class Analyzer:
         pass
 
     def __getattr__(self, name):
-        if "parameters" in self.__dict__:
-            if name in self.parameters:
-                return self.parameters.get(name)
-
-        raise AttributeError(name)
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
+            return self.parameters.get(name)
+        else:
+            raise AttributeError(name)
 
     def train_with_batch(self, dataX, dataY, train_settings):
         raise NotImplementedError()

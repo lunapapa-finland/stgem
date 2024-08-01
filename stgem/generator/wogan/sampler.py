@@ -1,6 +1,5 @@
 import numpy as np
 
-
 class Sampler:
     """Base class for samplers."""
 
@@ -22,11 +21,12 @@ class Sampler:
         self.first_call = True
 
     def __getattr__(self, name):
-        if "parameters" in self.__dict__:
-            if name in self.parameters:
-                return self.parameters.get(name)
-
-        raise AttributeError(name)
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
+            return self.parameters.get(name)
+        else:
+            raise AttributeError(name)
 
     def __call__(self, N, objectives, remaining, new=None):
         """A function that returns N indices to objectives which represent a
@@ -175,7 +175,7 @@ class SBST_Sampler(Sampler):
         via the function bin_sample."""
 
         if len(objectives) == 1:
-            return np.array([0])
+            return np.array([objectives[0]])
 
         if new is None:
             new = []
@@ -190,7 +190,7 @@ class SBST_Sampler(Sampler):
         Q = self.quantile(remaining)
         O = np.sort(objectives)
         K = len(O)
-        M = O[:int(Q * len(objectives))][-1]
+        M = O[:max(1, int(Q*len(objectives)))][-1]
         m = O[0]
         # Make M slightly bigger based on the number of tests. This comes from
         # the unbiased estimate for the support of uniform random variable. We
@@ -215,7 +215,7 @@ class SBST_Sampler(Sampler):
         C = self.bin_sample(K, test_bins)
         c = 0
         for n in range(K):
-            if self.get_bin(objectives[new[n]], M, m) >= C[n]:
+            if self.get_bin(objectives[new[n]], M, m) <= C[n]:
                 sample[c] = new[n]
                 c += 1
         # Then sample the remaining tests.
@@ -277,10 +277,12 @@ class Quantile_Sampler(SBST_Sampler):
         # Initial unnormalized weights. The weights are 1, 2, ..., self.bins in
         # reverse order. The sink bin has weight 0.
         weights = list(range(self.bins, 0, -1)) + [0]
+        """
         # If a bin has no tests, we set its sampling probability to 0.
         for n in range(self.bins):
             if len(bins[n]) == 0:
                 weights[n] = 0.0
+        """
 
         # Normalize weights.
         weights = weights / np.sum(weights)

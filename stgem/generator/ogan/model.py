@@ -4,13 +4,12 @@ import importlib
 import numpy as np
 import torch
 
-from stgem import config, SearchSpace
-from stgem import filter_arguments
-from stgem import logging
+from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.exceptions import AlgorithmException
 from stgem.generator.model import Model
 
 class OGAN_Model(Model):
+
     default_parameters = {
         "optimizer": "Adam",
         "discriminator_lr": 0.001,
@@ -47,60 +46,6 @@ class OGAN_Model(Model):
         super().__init__(parameters)
         self.modelG = None
         self.modelD = None
-
-    def _generate_test(self, N=1):
-        if self.modelG is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
-
-        if N <= 0:
-            raise ValueError("The number of tests should be positive.")
-
-        training_G = self.modelG.training
-        # Generate uniform noise in [-1, 1].
-        noise = (torch.rand(size=(N, self.modelG.input_shape)) * 2 - 1).to(config.device)
-        self.modelG.train(False)
-        result = self.modelG(noise)
-
-        if torch.any(torch.isinf(result)) or torch.any(torch.isnan(result)):
-            raise AlgorithmException("Generator produced a test with inf or NaN entries.")
-
-        self.modelG.train(training_G)
-        return result.cpu().detach().numpy()
-
-    def generate_test(self, N=1):
-        """Generate N random tests.
-
-        Args:
-          N (int):      Number of tests to be generated.
-
-        Returns:
-          output (np.ndarray): Array of shape (N, self.input_ndimension).
-
-        Raises:
-        """
-
-        return self._generate_test(N)
-
-    def predict_objective(self, test):
-        """Predicts the objective function value of the given tests.
-
-        Args:
-          test (np.ndarray): Array of shape (N, self.input_ndimension).
-
-        Returns:
-          output (np.ndarray): Array of shape (N, 1).
-
-        Raises:
-        """
-
-        return self._predict_objective(test)
-
-    def _predict_objective(self, test):
-        if self.modelG is None or self.modelD is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
-
-        test_tensor = torch.from_numpy(test).float().to(config.device)
-        return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
 
     def setup(self, search_space: SearchSpace):
         super().setup(search_space)
@@ -171,6 +116,9 @@ class OGAN_Model(Model):
         except:
             raise
 
+    def reset(self):
+        self._initialize(hard_reset=True)
+
     def __getstate__(self):
         state = copy.deepcopy(self.__dict__)
 
@@ -179,8 +127,59 @@ class OGAN_Model(Model):
 
         return state
 
-    def reset(self):
-        self._initialize(hard_reset=True)
+    def _generate_test(self, N=1):
+        if self.modelG is None:
+            raise Exception("No machine learning models available. Has the model been setup correctly?")
+
+        if N <= 0:
+            raise ValueError("The number of tests should be positive.")
+
+        training_G = self.modelG.training
+        # Generate uniform noise in [-1, 1].
+        noise = (torch.rand(size=(N, self.modelG.input_shape)) * 2 - 1).to(config.device)
+        self.modelG.train(False)
+        result = self.modelG(noise)
+
+        if torch.any(torch.isinf(result)) or torch.any(torch.isnan(result)):
+            raise AlgorithmException("Generator produced a test with inf or NaN entries.")
+
+        self.modelG.train(training_G)
+        return result.cpu().detach().numpy()
+
+    def generate_test(self, N=1):
+        """Generate N random tests.
+
+        Args:
+          N (int):      Number of tests to be generated.
+
+        Returns:
+          output (np.ndarray): Array of shape (N, self.input_ndimension).
+
+        Raises:
+        """
+
+        return self._generate_test(N)
+
+    def predict_objective(self, test):
+        """Predicts the objective function value of the given tests.
+
+        Args:
+          test (np.ndarray): Array of shape (N, self.input_ndimension).
+
+        Returns:
+          output (np.ndarray): Array of shape (N, 1).
+
+        Raises:
+        """
+
+        return self._predict_objective(test)
+
+    def _predict_objective(self, test):
+        if self.modelG is None or self.modelD is None:
+            raise Exception("No machine learning models available. Has the model been setup correctly?")
+
+        test_tensor = torch.from_numpy(test).float().to(config.device)
+        return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
 
     def train_with_batch(self, dataX, dataY, train_settings=None):
         """

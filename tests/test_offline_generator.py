@@ -45,4 +45,4 @@ def test_offline_test_generation4():
                                                                 generator="WOGAN")
     # then use trained wogan offline
     trained_wogan = tester.exploit_generator
-    generate_tests_offline(f1, n=20, generator=trained_wogan)
+    generate_tests_offline(f1, n=30, generator=trained_wogan)

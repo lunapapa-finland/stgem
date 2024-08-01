@@ -12,7 +12,7 @@ def test_random_generator():
         sut=MO3D(),
         formula="y1 > 10",
         limit=ExecutionCount(1),
-        exploit_generator=RandomGenerator(Uniform()),
+        exploit_generator=RandomGenerator(),
         seed=0
     )
 

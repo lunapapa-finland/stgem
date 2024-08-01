@@ -3,28 +3,118 @@ import importlib
 import numpy as np
 import torch
 
-from stgem import config
-from stgem import logging
+from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.exceptions import AlgorithmException
 from stgem.generator.model import Model
-from stgem.util import filter_arguments
-
 
 class WOGAN_Model(Model):
-    """
-    Implements a Wasserstein Online GAN model variant (WOGAN) for test generation and objective prediction,
-    utilizing a triad of models (Analyzer, Generator, and Critic).
+    """Implements an online Wasserstein generative adversarial network (WOGAN) for test generation.
 
     Attributes:
         modelA (Model): An instance of an Analyzer model, predicts objective function values.
-        modelG (Model): An instance of a Generator model, generates test data.
-        modelC (Model): An instance of a Critic model, differentiates between real and generated data.
+        modelG (Model): An instance of a Generator model, generates tests.
+        modelC (Model): An instance of a Critic model, used to train the WGAN.
     """
-    def __init__(self, parameters=None):
+    
+    default_parameters = {
+        "critic_optimizer": "Adam",
+        "critic_lr": 0.0001,
+        "critic_betas": [0, 0.9],
+        "generator_optimizer": "Adam",
+        "generator_lr": 0.0001,
+        "generator_betas": [0, 0.9],
+        "noise_batch_size": 32,
+        "gp_coefficient": 10,
+        "eps": 1e-6,
+        "report_wd": True,
+        "analyzer": "Analyzer_NN",
+        "analyzer_parameters": {
+            "optimizer": "Adam",
+            "lr": 0.001,
+            "betas": [0, 0.9],
+            "loss": "MSE,logit",
+            "l2_regularization_coef": 0.01,
+            "analyzer_mlm": "AnalyzerNetwork",
+            "analyzer_mlm_parameters": {
+                "hidden_neurons": [32, 32],
+                "layer_normalization": False
+            }
+        },
+        "generator_mlm": "GeneratorNetwork",
+        "generator_mlm_parameters": {
+            "noise_dim": 10,
+            "hidden_neurons": [128, 128],
+            "hidden_activation": "relu",
+            "batch_normalization": True,
+            "layer_normalization": False
+        },
+        "critic_mlm": "CriticNetwork",
+        "critic_mlm_parameters": {
+            "hidden_neurons": [128, 128],
+            "hidden_activation": "leaky_relu",
+        },
+        "train_settings_init": {
+            "epochs": 3,
+            "analyzer_epochs": 20,
+            "critic_steps": 5,
+            "generator_steps": 1
+        },
+        "train_settings": {
+            "epochs": 2,
+            "analyzer_epochs": 10,
+            "critic_steps": 5,
+            "generator_steps": 1
+        }
+    }
+
+    def __init__(self, parameters: dict = None):
         super().__init__(parameters)
         self.modelA = None
         self.modelG = None
         self.modelC = None
+
+    def setup(self, search_space: SearchSpace):
+        super().setup(search_space)
+
+        self.noise_dim = self.generator_mlm_parameters["noise_dim"]
+
+        # Infer input and output dimensions for ML models.
+        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"][
+            "input_shape"] = self.search_space.input_dimension
+        self.parameters["generator_mlm_parameters"]["output_shape"] = self.search_space.input_dimension
+        self.parameters["critic_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
+
+        # Load the specified analyzer unless it is already loaded.
+        module = importlib.import_module("stgem.generator.wogan.analyzer")
+        analyzer_class = getattr(module, self.analyzer)
+        if self.modelA is None:
+            self.modelA = analyzer_class(parameters=self.analyzer_parameters)
+        # Setup the analyzer.
+        self.modelA.setup()
+
+        # Load the specified generator and critic unless they are already loaded.
+        module = importlib.import_module("stgem.generator.wogan.mlm")
+        generator_class = getattr(module, self.generator_mlm)
+        critic_class = getattr(module, self.critic_mlm)
+        if self.modelG is None:
+            self.modelG = generator_class(**self.generator_mlm_parameters).to(config.device)
+        else:
+            self.modelG = self.modelG.to(config.device)
+        if self.modelC is None:
+            self.modelC = critic_class(**self.critic_mlm_parameters).to(config.device)
+        else:
+            self.modelC = self.modelC.to(config.device)
+
+        # Load the specified optimizers.
+        module = importlib.import_module("torch.optim")
+        generator_optimizer_class = getattr(module, self.generator_optimizer)
+        generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
+        self.optimizerG = generator_optimizer_class(self.modelG.parameters(),
+                                                    **filter_arguments(generator_parameters, generator_optimizer_class))
+        critic_optimizer_class = getattr(module, self.critic_optimizer)
+        critic_parameters = {k[7:]: v for k, v in self.parameters.items() if k.startswith("critic")}
+        self.optimizerC = critic_optimizer_class(self.modelC.parameters(),
+                                                 **filter_arguments(critic_parameters, critic_optimizer_class))
 
     def _generate_test(self, N=1):
         if self.modelG is None:
@@ -74,100 +164,6 @@ class WOGAN_Model(Model):
 
         return self.modelA.predict(test)
 
-    default_parameters = {
-        "critic_optimizer": "Adam",
-        "critic_lr": 0.00005,
-        "critic_betas": [0, 0.9],
-        "generator_optimizer": "Adam",
-        "generator_lr": 0.00005,
-        "generator_betas": [0, 0.9],
-        "noise_batch_size": 32,
-        "gp_coefficient": 10,
-        "eps": 1e-6,
-        "report_wd": True,
-        "analyzer": "Analyzer_NN",
-        "analyzer_parameters": {
-            "optimizer": "Adam",
-            "lr": 0.001,
-            "betas": [0, 0.9],
-            "loss": "MSE,logit",
-            "l2_regularization_coef": 0.01,
-            "analyzer_mlm": "AnalyzerNetwork",
-            "analyzer_mlm_parameters": {
-                "hidden_neurons": [32, 32],
-                "layer_normalization": False
-            }
-        },
-        "generator_mlm": "GeneratorNetwork",
-        "generator_mlm_parameters": {
-            "noise_dim": 10,
-            "hidden_neurons": [128, 128],
-            "hidden_activation": "relu",
-            "batch_normalization": True,
-            "layer_normalization": False
-        },
-        "critic_mlm": "CriticNetwork",
-        "critic_mlm_parameters": {
-            "hidden_neurons": [128, 128],
-            "hidden_activation": "leaky_relu",
-        },
-        "train_settings_init": {
-            "epochs": 3,
-            "analyzer_epochs": 20,
-            "critic_steps": 5,
-            "generator_steps": 1
-        },
-        "train_settings": {
-            "epochs": 2,
-            "analyzer_epochs": 10,
-            "critic_steps": 5,
-            "generator_steps": 1
-        }
-    }
-
-    def setup(self, search_space):
-        super().setup(search_space)
-
-        self.noise_dim = self.generator_mlm_parameters["noise_dim"]
-
-        # Infer input and output dimensions for ML models.
-        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"][
-            "input_shape"] = self.search_space.input_dimension
-        self.parameters["generator_mlm_parameters"]["output_shape"] = self.search_space.input_dimension
-        self.parameters["critic_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
-
-        # Load the specified analyzer unless it is already loaded.
-        module = importlib.import_module("stgem.generator.wogan.analyzer")
-        analyzer_class = getattr(module, self.analyzer)
-        if self.modelA is None:
-            self.modelA = analyzer_class(parameters=self.analyzer_parameters)
-        # Setup the analyzer.
-        self.modelA.setup()
-
-        # Load the specified generator and critic unless they are already loaded.
-        module = importlib.import_module("stgem.generator.wogan.mlm")
-        generator_class = getattr(module, self.generator_mlm)
-        critic_class = getattr(module, self.critic_mlm)
-        if self.modelG is None:
-            self.modelG = generator_class(**self.generator_mlm_parameters).to(config.device)
-        else:
-            self.modelG = self.modelG.to(config.device)
-        if self.modelC is None:
-            self.modelC = critic_class(**self.critic_mlm_parameters).to(config.device)
-        else:
-            self.modelC = self.modelC.to(config.device)
-
-        # Load the specified optimizers.
-        module = importlib.import_module("torch.optim")
-        generator_optimizer_class = getattr(module, self.generator_optimizer)
-        generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
-        self.optimizerG = generator_optimizer_class(self.modelG.parameters(),
-                                                    **filter_arguments(generator_parameters, generator_optimizer_class))
-        critic_optimizer_class = getattr(module, self.critic_optimizer)
-        critic_parameters = {k[7:]: v for k, v in self.parameters.items() if k.startswith("critic")}
-        self.optimizerC = critic_optimizer_class(self.modelC.parameters(),
-                                                 **filter_arguments(critic_parameters, critic_optimizer_class))
-
     def train_analyzer_with_batch(self, data_X, data_Y, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
@@ -191,8 +187,7 @@ class WOGAN_Model(Model):
 
         m = np.mean(losses)
         logging.debug(
-            "Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0],
-                                                                  losses[-1], m))
+            "Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0], losses[-1], m))
 
         return losses
 
@@ -335,61 +330,3 @@ class WOGAN_Model(Model):
         self.modelG.train(training_G)
 
         return C_losses, G_losses, gradient_penalties
-
-
-class WOGAN_RandomModel(WOGAN_Model):
-    """Implements a WOGAN model that trains a proper analyzer but uses uniform
-    random sampling in place of the Wasserstein GAN."""
-
-    default_parameters = {
-        "analyzer": "Analyzer_NN",
-        "analyzer_parameters": {
-            "optimizer": "Adam",
-            "lr": 0.001,
-            "betas": [0, 0.9],
-            "loss": "MSE,logit",
-            "l2_regularization_coef": 0.01,
-            "analyzer_mlm": "AnalyzerNetwork",
-            "analyzer_mlm_parameters": {
-                "hidden_neurons": [32, 32],
-                "layer_normalization": False
-            }
-        },
-        "train_settings_init": {
-            "epochs": 3,
-            "analyzer_epochs": 20,
-            "critic_steps": 5,
-            "generator_steps": 1
-        },
-        "train_settings": {
-            "epochs": 2,
-            "analyzer_epochs": 10,
-            "critic_steps": 5,
-            "generator_steps": 1
-        }
-    }
-
-    def setup(self, search_space):
-        super().setup(search_space)
-
-        # Infer input and output dimensions for ML models.
-        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"][
-            "input_shape"] = self.search_space.input_dimension
-
-        # Load the specified analyzer unless it is already loaded.
-        module = importlib.import_module("stgem.generator.wogan.analyzer")
-        analyzer_class = getattr(module, self.analyzer)
-        if self.modelA is None:
-            self.modelA = analyzer_class(parameters=self.analyzer_parameters)
-        # Setup the analyzer.
-        self.modelA.setup()
-
-    def train_with_batch(self, data_X, train_settings=None):
-        return [], [], []
-
-    def generate_test(self, N=1):
-        result = np.empty(shape=(N, self.search_space.input_dimension))
-        for i in range(N):
-            result[i, :] = self.search_space.sample_input_space()
-
-        return result
