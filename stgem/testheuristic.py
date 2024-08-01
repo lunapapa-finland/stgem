@@ -134,16 +134,16 @@ class TestHeuristic():
         # This loops forever if the step method does not ensure that the
         # stopping condition is eventually satisfied.
         logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
-        bar = logging_display
-        #with logging_display as bar:
-        while not self.limit.finished():
-            step_result = self.step()
-            # TODO: Is this in the right place?
-            self.limit.add("generated_tests")
-            data = self._append_data(data, step_result)
-            self.finalize_step(data, step_result)
-            bar(1 - self.limit.remaining())
-        bar(1)
+        with logging_display as bar:
+            while True:
+                step_result = self.step()
+                self.limit.add("generated_tests")
+                data = self._append_data(data, step_result)
+                self.finalize_step(data, step_result)
+                bar(1 - self.limit.remaining())
+                if self.limit.finished():
+                    break
+            bar(1)
         self.finalize_run(data)
         data = data.infer_objects()
         return data
@@ -249,8 +249,16 @@ class OfflineTestGeneration(TestHeuristic):
         """
 
         super().__init__(sut, limit)
-        self.ss = None
+        self.search_space = None
         self.generator = generator
+
+    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
+        if self.setup_done: return
+        super().setup(seed=seed, rng=rng)
+
+        self.generator.setup(search_space=self.search_space)
+
+        self.limit.start()
 
     def step(self):
         """
@@ -261,7 +269,7 @@ class OfflineTestGeneration(TestHeuristic):
         """
         # This assumes that the user has set a limit to test generation.
         # Otherwise an infinite loop might be encountered.
-        input_fv, _ = self.generator.generate_next(remaining=self.limit.remaining())
+        input_fv, _, _ = self.generator.generate_next(remaining=self.limit.remaining())
         return input_fv.to_dict()
 
 

@@ -1,3 +1,4 @@
+import time
 import types
 from inspect import signature
 from typing import Union
@@ -186,7 +187,9 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
             raise ValueError("No annotation specified for the return value.")
 
     def execute_test(self, test_input):
-        return self.function(*test_input)
+        start_time = time.perf_counter()
+        v = self.function(*test_input)
+        return v, {"execution_time": time.perf_counter() - start_time}
 
     def new_ifv(self) -> FeatureVector:
         return FeatureVector(features=self.input_features)

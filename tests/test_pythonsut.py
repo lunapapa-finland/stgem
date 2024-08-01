@@ -46,7 +46,7 @@ def test_1():
     ifv = sut.new_ifv()
     ifv.set_packed([-1, -1, 0, 0, 1])
 
-    ofv = sut.execute_test_fv(ifv)
+    ofv, _ = sut.execute_test_fv(ifv)
     assert np.all(ofv["y"] == np.array([0.0, 0.0, 5.0, 5.0, 10.0]) * 2)
     assert ofv["z"] == np.sum(np.array([0.0, 0.0, 5.0, 5.0, 10.0]))
 
@@ -62,5 +62,5 @@ def test_2():
     ifv = sut.new_ifv()
     ifv.set_packed([0.0])
 
-    ofv = sut.execute_test_fv(ifv)
+    ofv, _ = sut.execute_test_fv(ifv)
     assert ofv["o"] == 10.0

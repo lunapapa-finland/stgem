@@ -68,7 +68,7 @@ def falsify(sut,
         n (int): Number of test executions (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
         exploit_generator (str | ZeroLevelGenerator): The generator to be used for exploitation phase. Default is "OGAN".
-        robustness_threshold (float): Threshold for determining robustness. Default is 0.0.
+        objective_threshold (float): Threshold for determining objective. Default is 0.0.
         seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
     
@@ -137,7 +137,7 @@ def generate_critical_tests(sut,
     if generator is not None and test_heuristic is not None:
         raise ValueError("Specify either a generator or a test heuristic.")
     
-    if generator is not None:
+    if test_heuristic is None:
         exploit_generator = as_ZeroLevelGenerator(generator)
         resources_for_exploration = 0.2 if exploit_generator else 1
         tester = ExploreExploitOneGoal(
@@ -185,7 +185,7 @@ def generate_critical_tests(sut,
     pd.set_option('display.width', None)
 
     if len(critical_results) > 0:
-        if robustness_threshold > 0:
+        if objective_threshold > 0:
             print(critical_results.sort_values(by="objective", ascending=True))
         else:
             print(critical_results)

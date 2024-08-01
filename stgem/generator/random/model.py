@@ -230,7 +230,7 @@ class LHS(Random_Model):
         cut = np.linspace(0, 1, samples + 1)
 
         # Fill points uniformly in each interval
-        u = self.rng.rand(samples, n)
+        u = self.rng.random(size=(samples, n))
         a = cut[:samples]
         b = cut[1:samples + 1]
         rdpoints = np.zeros_like(u)
@@ -250,7 +250,7 @@ class LHS(Random_Model):
         cut = np.linspace(0, 1, samples + 1)
 
         # Fill points uniformly in each interval
-        u = self.rng.rand(samples, n)
+        u = self.rng.random(size=(samples, n))
         a = cut[:samples]
         b = cut[1:samples + 1]
         _center = (a + b) / 2

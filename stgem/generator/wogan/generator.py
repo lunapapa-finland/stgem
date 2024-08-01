@@ -35,15 +35,18 @@ class WOGAN(ZeroLevelGenerator):
     model_trained: int
     first_training: bool
 
-    def __init__(self, model: Model = None, parameters: dict = None, model_parameters: dict = None,
-                 input_dimension: int = 0, search_space: SearchSpace = None):
+    def __init__(self,
+                 model: Model = None,
+                 parameters: dict = None,
+                 model_parameters: dict = None,
+                 input_dimension: int = 0):
         if model is None:
             models = [WOGAN_Model(parameters=model_parameters)]
         elif isinstance(model, Model):
             models = [model]
         else:
             models = model
-        super().__init__(models, parameters, input_dimension, search_space)
+        super().__init__(models, parameters, input_dimension)
 
     def setup(self, search_space: SearchSpace):
         super().setup(search_space)
@@ -121,6 +124,7 @@ class WOGAN(ZeroLevelGenerator):
         self.first_training = False
 
     def generate_next_normalized(self, remaining: float = 1.0):
+        performance = {}
         # We generate a new valid test as follows. For each active model, we
         # generate new tests using the model, discard invalid tests, and
         # estimate the corresponding objective function values. The test
@@ -199,5 +203,5 @@ class WOGAN(ZeroLevelGenerator):
             "Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(
                 best_next_input, best_estimated_objective, N_generated, N_invalid))
 
-        return best_next_input, best_estimated_objective
+        return best_next_input, best_estimated_objective, performance
 
