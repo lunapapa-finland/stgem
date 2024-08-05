@@ -1,7 +1,10 @@
 import gc
+import os
+import json
 
 import numpy as np
 import pandas as pd
+
 from joblib import Parallel, delayed
 
 from stgem import logging
@@ -20,13 +23,14 @@ class TestHeuristic():
     """
     Abstract base class for test heuristics. Defines the basic interface and common functionality
     for running test heuristics with a limit on resources or test executions.
-    
+
     Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
     """
 
-    def __init__(self, limit: Limit):
+    def __init__(self, limit: Limit, seed: int = None):
         self.limit = limit
+        self.seed = seed
 
     def setup(self, seed=None):
         pass
@@ -34,10 +38,10 @@ class TestHeuristic():
     def step(self) -> dict:
         """
         Abstract method to perform a single step of the heuristic.
-        
+
         Returns:
             dict: The result of the step.
-        
+
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
@@ -52,11 +56,11 @@ class TestHeuristic():
     def _append_data(self, data: pd.DataFrame, step_result: dict):
         """
         Appends the results of a step to the collected data.
-        
+
         Parameters:
         data (pd.DataFrame): The dataframe containing all collected data.
         step_result (dict): The results of the current step.
-        
+
         Returns:
         pd.DataFrame: Updated dataframe with the new step results.
         """
@@ -75,16 +79,20 @@ class TestHeuristic():
         """
         Run the test heuristic by calling the method step repeatedly until
         the stopping condition defined by a Limit object is satisfied.
-        
+
         Args:
             quiet (bool, optional): If True, suppresses logging output. Defaults to False.
-        
+
         Returns:
             pd.DataFrame: Collected data as a dataframe.
         """
 
+        # Check if partial results exist
+        if os.path.isfile('.partial'):
+            return self.resume_from_file()
+
         data = pd.DataFrame()
-        self.setup()
+        self.setup(self.seed)
 
         # This loops forever if the step method does not ensure that the
         # stopping condition is eventually satisfied.
@@ -98,7 +106,13 @@ class TestHeuristic():
                 bar(1 - self.limit.remaining())
                 if self.limit.finished():
                     break
+                # We can either save the intermediate data here,
+                # or we could wrap this in a try-catch statement and only save when it errors
+                # This current way is "safer" but at the cost of some performance overhead
+                self._checkpoint(data)
             bar(1)
+
+        self._remove_partial()
         self.finalize_run(data)
         data = data.infer_objects()
         return data
@@ -107,16 +121,16 @@ class TestHeuristic():
     def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1):
         """
         Runs multiple replicas of the test heuristic in parallel.
-        
+
         Parameters:
         n_replicas (int): Number of replicas to run.
         seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
         done (list, optional): A list of completed replicas. Default is None.
         n_workers (int, optional): Number of parallel workers. Default is 1 (no multiprocessing).
-        
+
         Returns:
         tuple: A tuple containing the results dataframe and the list of completed replicas.
-        
+
         Raises:
             SystemExit: If the number of workers is less than 1.
         """
@@ -179,11 +193,128 @@ class TestHeuristic():
 
         return results, done
 
+    def _remove_partial(self):
+        os.remove('.partial')
+
+    def _checkpoint(self, data: pd.DataFrame):
+        self.save_to_file('.partial', data)
+
+    # TODO: Slight rewrite to make this update the existing file with new results
+    # as they come in instead of rewriting it every time - Evaluating options
+    def save_to_file(self, filename: str, data: pd.DataFrame):
+        """Saves dataframe to file as a csv.
+
+        Args:
+            filename (str): Name of file to write
+            data (pd.DataFrame): The data to be written.
+        """
+
+        filename = '.partial'
+        # Pandas to_csv is a lossy function when the dataframe
+        # contains structures like numpy arrays
+        # content = data.to_csv(filename, index=False)
+
+        # print(f'Saving to file {filename}')
+        # header = ','.join(data.keys()) + '\n'
+        header = ','.join(data.columns.tolist()) + '\n'
+
+        file = open(filename, 'w+')
+        first = file.readline()
+        content = f'{header}' if first != header else ''
+
+        for i in data.index:
+            data_row = data.loc[i]
+
+            row = []
+            for entry in data_row:
+                # Numpy arrays have to be converted to lists as otherwise they
+                # get truncated in the middle when converted to a string and we lose data
+                if isinstance(entry, np.ndarray):
+                    entry = entry.tolist()
+
+                # Values and timestamps arrays
+                if isinstance(entry, list) and len(entry) == 2:
+                    if isinstance(entry[0], np.ndarray):
+                        entry[0] = entry[0].tolist()
+                    if isinstance(entry[1], np.ndarray):
+                        entry[1] = entry[1].tolist()
+
+                # Wrap arrays in quotes so pandas can take care of parsing them
+                row.append(f'"{str(entry)}"' if isinstance(entry, list) else str(entry))
+
+            content += ','.join(row) + '\n'
+
+        # Writing step results does not work correctly for some reason,
+        # as if the file IO does not flush properly
+        # row = []
+        # for i in data:
+        #     entry = data[i]
+        #     # Numpy arrays have to be converted to lists as otherwise they
+        #     # get truncated in the middle when converted to a string and we lose data
+        #     if isinstance(entry, np.ndarray):
+        #         entry = entry.tolist()
+
+        #     # Values and timestamps arrays
+        #     if isinstance(entry, list) and len(entry) == 2:
+        #         if isinstance(entry[0], np.ndarray):
+        #             entry[0] = entry[0].tolist()
+        #         if isinstance(entry[1], np.ndarray):
+        #             entry[1] = entry[1].tolist()
+
+        #     # Wrap arrays in quotes so pandas can take care of parsing them
+        #     row.append(f'"{str(entry)}"' if isinstance(entry, list) else str(entry))
+
+        # content += ','.join(row) + '\n'
+
+        file.write(content)
+        file.close()
+
+    def resume_from_file(self):
+        """Resumes the test from a partial file.
+        """
+        seed = self.seed
+        filename = '.partial'
+        raw = pd.read_csv(filename, index_col=False)
+        print(f'Resuming from partial file with {raw.shape[0]} entries')
+
+        # Clean dataframe, as the data arrays in the csv are strings
+        data = pd.DataFrame()
+
+        self.setup(seed)
+        entries = len(raw.index)
+
+        # Train the generator up to the point where the process stopped last
+        for i in range(entries):
+            row = raw.loc[i]
+            # Simulate generating tests so we maintain the limits
+            self.limit.add('generated_tests')
+            result = self._train(row)
+            data = self._append_data(data, result)
+
+        print(f'Continuing execution')
+        # Resume execution
+        # NOTE: Unsure if this should be here or just call the run function,
+        # though that would require modifying it so the existing data can be passed to it
+        # Would also need to ensure that the setup doesn't reset the limits
+        while not self.limit.finished():
+            step_result = self.step()
+            self.limit.add('generated_tests')
+            data = self._append_data(data, step_result)
+            self.finalize_step(data, step_result)
+            self._check(data)
+
+        self._remove_partial()
+        self.finalize_run(data)
+        data = data.infer_objects()
+        return data
+
+    def _train(data: pd.DataFrame):
+        raise NotImplementedError
 
 class OfflineTestGeneration(TestHeuristic):
     """
     Implements a test heuristic for offline test generation using a specified generator.
-    
+
     Parameters:
         sut (SystemUnderTest): The system under test.
         generator (ZeroLevelGenerator): The generator used for test generation.
@@ -194,7 +325,7 @@ class OfflineTestGeneration(TestHeuristic):
         super().__init__(limit)
         """
         Initializes the OfflineTestGeneration with a system under test, generator, and limit.
-        
+
         Args:
             sut (SystemUnderTest): The system under test.
             generator (ZeroLevelGenerator): The generator used for test generation.
@@ -207,7 +338,7 @@ class OfflineTestGeneration(TestHeuristic):
     def setup(self, seed=None):
         """
         Sets up the search space and generator for the offline test generation.
-        
+
         Args:
             seed (int, optional): Seed for random number generation. Defaults to None.
         """
@@ -218,7 +349,7 @@ class OfflineTestGeneration(TestHeuristic):
     def step(self):
         """
         Performs a single step of offline test generation.
-        
+
         Returns:
             dict: The generated input feature vector as a dictionary.
         """
@@ -231,7 +362,7 @@ class OfflineTestGeneration(TestHeuristic):
 class ExploreExploitOneGoal(TestHeuristic):
     """
     Implements a test heuristic that explores and exploits to achieve a single goal.
-    
+
     Parameters:
         sut (SystemUnderTest): The system under test.
         explore_generator (ZeroLevelGenerator): The generator used for exploration.
@@ -253,7 +384,7 @@ class ExploreExploitOneGoal(TestHeuristic):
                  fitness_threshold: float = 0.0):
         """
         Initializes the ExploreExploitOneGoal with system under test, generators, goal, and limits.
-        
+
         Args:
             sut (SystemUnderTest): The system under test.
             explore_generator (ZeroLevelGenerator): The generator used for exploration.
@@ -284,7 +415,7 @@ class ExploreExploitOneGoal(TestHeuristic):
     def setup(self, seed: int = None):
         """
         Sets up the search space and generators for exploration and exploitation.
-        
+
         Args:
             seed (int, optional): Seed for random number generation. Defaults to None.
         """
@@ -302,7 +433,7 @@ class ExploreExploitOneGoal(TestHeuristic):
     def select_and_train_generator(self):
         """
         Selects and trains the appropriate generator based on the remaining resources.
-        
+
         Returns:
             ZeroLevelGenerator: The selected generator (explore or exploit).
         """
@@ -321,7 +452,7 @@ class ExploreExploitOneGoal(TestHeuristic):
     def step(self):
         """
         Performs a single step of the explore-exploit heuristic.
-        
+
         Returns:
             dict: The result of the step, including generator used, fitness, input and output feature vectors.
         """
@@ -345,16 +476,50 @@ class ExploreExploitOneGoal(TestHeuristic):
         r = {'generator': generator.__class__.__name__, 'fitness': fitness} | input_fv.to_dict() | output_fv.to_dict()
         return r
 
+    # Part of the resume from checkpoint routine
+    # Trains the generator and maintains the limits for resuming
+    def _train(self, row: pd.Series):
+        generator = self.select_and_train_generator()
+        # We "execute" tests to maintain the limits
+        self.limit.add('executed_tests')
+
+        ifv = self.sut.new_ifv()
+        inputs = []
+        for input in ifv:
+            i = row[input.name]
+            if isinstance(i, str):
+                i = json.loads(i)
+            inputs.append(np.array(i))
+        ifv.set(inputs)
+
+
+        ofv = self.sut.new_ofv()
+        outputs = []
+        for output in ofv:
+            o = row[output.name]
+            if isinstance(o, str):
+                o = json.loads(o)
+            outputs.append(np.array(o))
+        ofv.set(outputs)
+
+        fitness = row['fitness']
+        if fitness <= self.fitness_threshold:
+            self.limit.add('critical_test_count')
+
+        self.min_fitness = min(fitness, self.min_fitness)
+        self.ss.record(ifv, fitness)
+        return {'generator': generator.__class__.__name__, 'fitness': fitness} | ifv.to_dict() | ofv.to_dict()
+
 
 class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
     """
-    Extends ExploreExploitOneGoal by introducing a probabilistic selection mechanism for the generator.    
+    Extends ExploreExploitOneGoal by introducing a probabilistic selection mechanism for the generator.
     """
 
     def select_and_train_generator(self):
         """
         Selects and trains the appropriate generator based on a probabilistic mechanism.
-        
+
         Returns:
             ZeroLevelGenerator: The selected generator (explore or exploit).
         """
