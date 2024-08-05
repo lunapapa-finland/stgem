@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 
+from io import TextIOWrapper
 from joblib import Parallel, delayed
 
 from stgem import logging
@@ -31,6 +32,7 @@ class TestHeuristic():
     def __init__(self, limit: Limit, seed: int = None):
         self.limit = limit
         self.seed = seed
+        self.file: TextIOWrapper = None
 
     def setup(self, seed=None):
         pass
@@ -109,7 +111,7 @@ class TestHeuristic():
                 # We can either save the intermediate data here,
                 # or we could wrap this in a try-catch statement and only save when it errors
                 # This current way is "safer" but at the cost of some performance overhead
-                self._checkpoint(data)
+                self._checkpoint(step_result)
             bar(1)
 
         self._remove_partial()
@@ -194,14 +196,18 @@ class TestHeuristic():
         return results, done
 
     def _remove_partial(self):
+        # We could also have functionality to just move the partial file to a results
+        # folder if we wanted to keep results as a file
+        self.file.close()
         os.remove('.partial')
 
     def _checkpoint(self, data: pd.DataFrame):
         self.save_to_file('.partial', data)
 
-    # TODO: Slight rewrite to make this update the existing file with new results
-    # as they come in instead of rewriting it every time - Evaluating options
-    def save_to_file(self, filename: str, data: pd.DataFrame):
+    def save_to_file(self,
+                     filename: str,
+                     data: dict | pd.DataFrame
+                     ):
         """Saves dataframe to file as a csv.
 
         Args:
@@ -209,19 +215,34 @@ class TestHeuristic():
             data (pd.DataFrame): The data to be written.
         """
 
-        filename = '.partial'
+        if isinstance(data, dict):
+            header, content = self._dict_to_csv(data)
+        elif isinstance(data, pd.DataFrame):
+            header, content = self._df_to_csv(data)
+        else:
+            raise Exception('Unknown data type')
+
+        print(f'Saving to file {filename}')
+
+        # Open a new file if one isn't already open
+        if not self.file:
+            self.file = open(filename, 'w+')
+            first = self.file.readline()
+            # Prepend the header to content if this is a fresh file
+            if first != header:
+                content = f'{header}\n{content}'
+
+        self.file.write(content)
+        self.file.flush()
+
+    def _df_to_csv(self, data: pd.DataFrame):
+
         # Pandas to_csv is a lossy function when the dataframe
         # contains structures like numpy arrays
         # content = data.to_csv(filename, index=False)
 
-        # print(f'Saving to file {filename}')
-        # header = ','.join(data.keys()) + '\n'
         header = ','.join(data.columns.tolist()) + '\n'
-
-        file = open(filename, 'w+')
-        first = file.readline()
-        content = f'{header}' if first != header else ''
-
+        content = ''
         for i in data.index:
             data_row = data.loc[i]
 
@@ -244,30 +265,31 @@ class TestHeuristic():
 
             content += ','.join(row) + '\n'
 
-        # Writing step results does not work correctly for some reason,
-        # as if the file IO does not flush properly
-        # row = []
-        # for i in data:
-        #     entry = data[i]
-        #     # Numpy arrays have to be converted to lists as otherwise they
-        #     # get truncated in the middle when converted to a string and we lose data
-        #     if isinstance(entry, np.ndarray):
-        #         entry = entry.tolist()
+        return header, content
 
-        #     # Values and timestamps arrays
-        #     if isinstance(entry, list) and len(entry) == 2:
-        #         if isinstance(entry[0], np.ndarray):
-        #             entry[0] = entry[0].tolist()
-        #         if isinstance(entry[1], np.ndarray):
-        #             entry[1] = entry[1].tolist()
+    def _dict_to_csv(self, data: dict):
+        row = []
+        header = ','.join(data.keys()) + '\n'
+        content = ''
+        for i in data:
+            entry = data[i]
+            # Numpy arrays have to be converted to lists as otherwise they
+            # get truncated in the middle when converted to a string and we lose data
+            if isinstance(entry, np.ndarray):
+                entry = entry.tolist()
 
-        #     # Wrap arrays in quotes so pandas can take care of parsing them
-        #     row.append(f'"{str(entry)}"' if isinstance(entry, list) else str(entry))
+            # Values and timestamps arrays
+            if isinstance(entry, list) and len(entry) == 2:
+                if isinstance(entry[0], np.ndarray):
+                    entry[0] = entry[0].tolist()
+                if isinstance(entry[1], np.ndarray):
+                    entry[1] = entry[1].tolist()
 
-        # content += ','.join(row) + '\n'
+            # Wrap arrays in quotes so pandas can take care of parsing them
+            row.append(f'"{str(entry)}"' if isinstance(entry, list) else str(entry))
 
-        file.write(content)
-        file.close()
+        content += ','.join(row) + '\n'
+        return header, content
 
     def resume_from_file(self):
         """Resumes the test from a partial file.
