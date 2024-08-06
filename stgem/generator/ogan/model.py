@@ -25,10 +25,12 @@ class OGAN_Model(Model):
             "hidden_neurons": [128, 128, 128],
             "hidden_activation": "leaky_relu"
         },
-        "discriminator_mlm": "DiscriminatorNetwork",
+        "discriminator_mlm": "DiscriminatorNetwork1dConv",
         "discriminator_mlm_parameters": {
-            "hidden_neurons": [128, 128, 128],
-            "hidden_activation": "leaky_relu"
+            "feature_maps": [16, 16],
+            "kernel_sizes": [[2,2], [2,2]],
+            "convolution_activation": "leaky_relu",
+            "dense_neurons": 128
         },
         "train_settings_init": {
             "epochs": 1,
@@ -62,13 +64,13 @@ class OGAN_Model(Model):
         module = importlib.import_module("stgem.generator.ogan.mlm")
         generator_class = getattr(module, self.generator_mlm)
         discriminator_class = getattr(module, self.discriminator_mlm)
-
+        
         if self.modelG is None or hard_reset:
-            self.modelG = generator_class(**self.generator_mlm_parameters).to(config.device)
+            self.modelG = generator_class(rng=self.search_space.rng, **self.generator_mlm_parameters).to(config.device)
         else:
             self.modelG = self.modelG.to(config.device)
         if self.modelD is None or hard_reset:
-            self.modelD = discriminator_class(**self.discriminator_mlm_parameters).to(config.device)
+            self.modelD = discriminator_class(rng=self.search_space.rng, **self.discriminator_mlm_parameters).to(config.device)
         else:
             self.modelD = self.modelD.to(config.device)
 
@@ -76,11 +78,9 @@ class OGAN_Model(Model):
         module = importlib.import_module("torch.optim")
         optimizer_class = getattr(module, self.optimizer)
         generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
-        self.optimizerG = optimizer_class(self.modelG.parameters(),
-                                          **filter_arguments(generator_parameters, optimizer_class))
+        self.optimizerG = optimizer_class(self.modelG.parameters(), **filter_arguments(generator_parameters, optimizer_class))
         discriminator_parameters = {k[14:]: v for k, v in self.parameters.items() if k.startswith("discriminator")}
-        self.optimizerD = optimizer_class(self.modelD.parameters(),
-                                          **filter_arguments(discriminator_parameters, optimizer_class))
+        self.optimizerD = optimizer_class(self.modelD.parameters(), **filter_arguments(discriminator_parameters, optimizer_class))
 
         # Loss functions.
         def get_loss(loss_s):
@@ -135,15 +135,17 @@ class OGAN_Model(Model):
             raise ValueError("The number of tests should be positive.")
 
         training_G = self.modelG.training
+
         # Generate uniform noise in [-1, 1].
-        noise = (torch.rand(size=(N, self.modelG.input_shape)) * 2 - 1).to(config.device)
+        noise = (torch.rand(N, self.modelG.input_shape, generator=self.search_space.get_rng("torch")) * 2 - 1).to(config.device)
+        
+        # Pass the noise through the generator.
         self.modelG.train(False)
         result = self.modelG(noise)
-
         if torch.any(torch.isinf(result)) or torch.any(torch.isnan(result)):
             raise AlgorithmException("Generator produced a test with inf or NaN entries.")
-
         self.modelG.train(training_G)
+
         return result.cpu().detach().numpy()
 
     def generate_test(self, N=1):
@@ -214,8 +216,7 @@ class OGAN_Model(Model):
 
         # Unpack values from the train_settings dictionary.
         discriminator_epochs = train_settings["discriminator_epochs"] if "discriminator_epochs" in train_settings else 1
-        generator_batch_size = train_settings[
-            "generator_batch_size"] if "generator_batch_size" in train_settings else 32
+        generator_batch_size = train_settings["generator_batch_size"] if "generator_batch_size" in train_settings else 32
 
         # Save the training modes for restoring later.
         training_D = self.modelD.training
@@ -236,8 +237,7 @@ class OGAN_Model(Model):
 
         m = np.mean(D_losses)
         if discriminator_epochs > 0:
-            logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0],
-                                                                                     D_losses[-1], m))
+            logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0], D_losses[-1], m))
 
         self.modelD.train(False)
 
@@ -255,7 +255,7 @@ class OGAN_Model(Model):
         inputs = np.zeros(shape=(self.noise_batch_size, self.modelG.input_shape))
         k = 0
         while k < inputs.shape[0]:
-            noise = torch.rand(1, self.modelG.input_shape) * 2 - 1
+            noise = torch.rand(1, self.modelG.input_shape, generator=self.search_space.get_rng("torch")) * 2 - 1
             new_test = self.modelG(noise.to(config.device)).cpu().detach().numpy()
             # TODO: Currently this can cause an infinite loop, so validity
             # check is disabled. On the other hand, it would make sense update
@@ -288,9 +288,7 @@ class OGAN_Model(Model):
 
         m = np.mean(G_losses)
         if self.noise_batch_size > 0:
-            logging.debug(
-                "Generator steps {}, Loss: {} -> {}, mean {}".format(self.noise_batch_size // generator_batch_size + 1,
-                                                                     G_losses[0], G_losses[-1], m))
+            logging.debug("Generator steps {}, Loss: {} -> {}, mean {}".format(self.noise_batch_size // generator_batch_size + 1, G_losses[0], G_losses[-1], m))
 
         self.modelG.train(False)
 

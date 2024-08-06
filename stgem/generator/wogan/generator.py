@@ -49,6 +49,7 @@ class WOGAN(ZeroLevelGenerator):
         module = importlib.import_module("stgem.generator.wogan.sampler")
         sampler_class = getattr(module, self.sampler_id)
         self.sampler = sampler_class(parameters=self.sampler_parameters)
+        self.sampler.setup(search_space=self.search_space)
 
         self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
         self.objective_idx = 0  # WOGAN only supports one objective

@@ -1,4 +1,4 @@
-import random
+import os, random
 
 import numpy as np
 import torch
@@ -22,6 +22,10 @@ class RandomNumberGenerator:
         self.rng_numpy = np.random.default_rng(self.seed)
         self.rng_torch = torch.Generator()
         self.rng_torch.manual_seed(self.seed)
+        
+        # Notice that making Pytorch deterministic makes it slower.
+        torch.use_deterministic_algorithms(mode=True)
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     
     def get_rng(self, rng_id):
         match rng_id.lower():
@@ -47,4 +51,24 @@ class RandomNumberGenerator:
         self.rng_python.setstate(state[0])
         self.rng_numpy.__setstate__(state[1])
         self.rng_torch.set_state(state[2])
+    
+    def set_torch_global_rng_from(self):
+        """Save the current Pytorch global RNG state and set the global RNG
+        state to match the state of this RNG. This is useful when using
+        Pytorch's functions that do not allow to pass an RNG as a parameter."""
+        
+        state_torch_global = torch.get_rng_state()
+        torch.set_rng_state(self.get_state()[2])
+        
+        return state_torch_global
+    
+    def set_from_torch_global_rng(self, prev_state_torch_global=None):
+        """Set this RNG Pytorch state to match the current state of Pytorch's
+        global RNG and restore the Pytorch global RNG to the given state (if
+        given)."""
+        
+        state_torch_global = torch.get_rng_state()
+        self.rng_torch.set_state(state_torch_global)
+        if prev_state_torch_global is not None:
+            torch.set_rng_state(prev_state_torch_global)
     

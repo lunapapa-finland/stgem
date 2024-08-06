@@ -19,8 +19,8 @@ class Analyzer:
         self.parameters = parameters
         self.modelA = None
 
-    def setup(self):
-        pass
+    def setup(self, rng=None):
+        self.rng = rng
 
     def __getattr__(self, name):
         if name in self.__dict__:
@@ -38,27 +38,23 @@ class Analyzer:
 
 
 class Analyzer_NN(Analyzer):
-    """
-    Analyzer based on a neural network for regression.
-    """
+    """Analyzer based on a neural network for regression."""
 
-    def setup(self):
-        super().setup()
+    def setup(self, rng=None):
+        super().setup(rng=rng)
 
         # Load the specified analyzer machine learning model unless it is already loaded.
         if self.modelA is None:
             module = importlib.import_module("stgem.generator.wogan.mlm")
             analyzer_class = getattr(module, self.analyzer_mlm)
-            self.modelA = analyzer_class(**filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(
-                config.device)
+            self.modelA = analyzer_class(rng=self.rng, **filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(config.device)
         else:
             self.modelA = self.modelA.to(config.device)
 
         # Load the specified optimizer.
         module = importlib.import_module("torch.optim")
         optimizer_class = getattr(module, self.optimizer)
-        self.optimizerA = optimizer_class(self.modelA.parameters(),
-                                          **filter_arguments(self.parameters, optimizer_class))
+        self.optimizerA = optimizer_class(self.modelA.parameters(), **filter_arguments(self.parameters, optimizer_class))
 
         # Loss functions.
         def get_loss(loss_s):
@@ -229,33 +225,5 @@ class RandomAnalyzer(Analyzer):
         return [0]
 
     def predict(self, test):
-        result = np.random.uniform(size=(test.shape[0], 1))
-        return result
-
-
-class PerfectAnalyzer(Analyzer):
-    """A perfect analyzer."""
-
-    # Using this assumes that at some point after this class has initialized,
-    # something sets self.sut to refer to the SUT and self.objectives to the
-    # objectives. The analyzer should not in principle access these, but here
-    # they must be somehow hacked in.
-
-    default_parameters = {}
-
-    def __init__(self, parameters=None):
-        super().__init__(parameters)
-        self.SUTInput = importlib.import_module("stgem.sut").SUTInput
-
-    def train_with_batch(self, dataX, dataY, train_settings):
-        return [0]
-
-    def predict(self, test):
-        result = np.ones(shape=(test.shape[0], 1))
-        for i, t in enumerate(test):
-            sut_input = self.SUTInput(test.reshape(-1), None, None)
-            sut_output = self.sut.execute_test(sut_input)
-            objectives = [objective(sut_input, sut_output) for objective in self.objective_funcs]
-            result[i, 0] = objectives[0]
-
+        result = self.rng.get_rng("numpy").uniform(size=(test.shape[0], 1))
         return result

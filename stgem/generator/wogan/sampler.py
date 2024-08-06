@@ -18,7 +18,11 @@ class Sampler:
                 parameters[key] = self.default_parameters[key]
 
         self.parameters = parameters
+        self.search_space = None
         self.first_call = True
+    
+    def setup(self, search_space):
+        self.search_space = search_space
 
     def __getattr__(self, name):
         if name in self.__dict__:
@@ -164,7 +168,8 @@ class SBST_Sampler(Sampler):
         # Normalize weights.
         weights = weights / np.sum(weights)
 
-        idx = np.random.choice(list(range(L, self.bins + 1)), N, p=weights)
+        rng = self.search_space.get_rng("numpy")
+        idx = rng.choice(list(range(L, self.bins + 1)), N, p=weights)
 
         return idx
 
@@ -182,6 +187,7 @@ class SBST_Sampler(Sampler):
 
         self._setup_first_call(remaining)
 
+        rng = self.search_space.get_rng("numpy")
         self.current_shift_value = self.shift(remaining)
 
         # Find the objective value E such that proportion Q of the observed
@@ -227,7 +233,7 @@ class SBST_Sampler(Sampler):
                 bin_idx += 1
                 bin_idx = bin_idx % (self.bins + 1)
             # Select a test from a bin uniformly randomly.
-            idx = np.random.choice(available[bin_idx])
+            idx = rng.choice(available[bin_idx])
             # Remove the test from the set of available tests if the same test
             # cannot be sampled multiple times.
             if not self.sample_with_replacement:
@@ -288,7 +294,8 @@ class Quantile_Sampler(SBST_Sampler):
         weights = weights / np.sum(weights)
 
         # Select bin indices based on the weights.
-        idx = np.random.choice(list(range(self.bins + 1)), N, p=weights)
+        rng = self.search_space.get_rng("numpy")
+        idx = rng.choice(list(range(self.bins + 1)), N, p=weights)
 
         return idx
 
@@ -329,7 +336,8 @@ class Random_Bin_Sampler(SBST_Sampler):
         weights = weights / np.sum(weights)
 
         # Select bin indices based on the weights.
-        idx = np.random.choice(list(range(self.bins + 1)), N, p=weights)
+        rng = self.search_space.get_rng("numpy")
+        idx = rng.choice(list(range(self.bins + 1)), N, p=weights)
 
         return idx
 
@@ -341,5 +349,6 @@ class Random_Sampler(Sampler):
     default_parameters = {}
 
     def __call__(self, N, objectives, remaining, new=None):
-        return np.random.choice(list(range(len(objectives))), N)
+        rng = self.search_space.get_rng("numpy")
+        return rng.choice(list(range(len(objectives))), N)
 
