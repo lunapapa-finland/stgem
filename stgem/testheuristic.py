@@ -241,7 +241,7 @@ class TestHeuristic():
         # contains structures like numpy arrays
         # content = data.to_csv(filename, index=False)
 
-        header = ','.join(data.columns.tolist()) + '\n'
+        header = ','.join(data.columns.tolist())
         content = ''
         for i in data.index:
             data_row = data.loc[i]
@@ -269,7 +269,7 @@ class TestHeuristic():
 
     def _dict_to_csv(self, data: dict):
         row = []
-        header = ','.join(data.keys()) + '\n'
+        header = ','.join(data.keys())
         content = ''
         for i in data:
             entry = data[i]
@@ -323,7 +323,7 @@ class TestHeuristic():
             self.limit.add('generated_tests')
             data = self._append_data(data, step_result)
             self.finalize_step(data, step_result)
-            self._check(data)
+            self._checkpoint(data)
 
         self._remove_partial()
         self.finalize_run(data)
@@ -513,7 +513,6 @@ class ExploreExploitOneGoal(TestHeuristic):
                 i = json.loads(i)
             inputs.append(np.array(i))
         ifv.set(inputs)
-
 
         ofv = self.sut.new_ofv()
         outputs = []
