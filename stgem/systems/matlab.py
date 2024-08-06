@@ -1,4 +1,4 @@
-import os
+import os, time
 
 import numpy as np
 
@@ -101,7 +101,6 @@ class Matlab(SystemUnderTest):
         self.odim = len(self.outputs)
 
         self._has_been_setup = False
-        self.setup()
 
     def setup(self):
         if self._has_been_setup: return
@@ -290,13 +289,19 @@ class Matlab(SystemUnderTest):
             SyntaxError: Syntax error in function call
             TypeError: Data type of an input or output argument not supported
         """
+        
         # TODO: Add error handling in case of wrong input or Matlab errors.
+
+        self.setup()
+        
+        start_time = time.perf_counter()
+
 
         if isinstance(self.inputs._features[0], Real):
             if isinstance(self.outputs._features[0], Real):
-                return self._execute_vector_vector(inputs)
+                output = self._execute_vector_vector(inputs)
             else:
-                return self._execute_vector_signal(inputs)
+                output = self._execute_vector_signal(inputs)
         else:
             # Assuming all inputs will contain timestamps and that they're always the same
             # for each input (at the time of writing this, this is true)
@@ -304,6 +309,8 @@ class Matlab(SystemUnderTest):
             signals = [input[1] for input in inputs]
 
             if isinstance(self.outputs._features[0], Real):
-                return self._execute_signal_vector(timestamps, signals)
+                output = self._execute_signal_vector(timestamps, signals)
             else:
-                return self._execute_signal_signal(timestamps, signals)
+                output = self._execute_signal_signal(timestamps, signals)
+        
+        return output, {"execution_time": time.perf_counter() - start_time}
