@@ -191,7 +191,6 @@ def generate_critical_tests(sut,
 
     return critical_results, results, tester
 
-
 def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
     """
     Generates tests offline for a given system under test (SUT).

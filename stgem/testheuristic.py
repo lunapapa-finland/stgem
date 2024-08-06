@@ -141,7 +141,9 @@ class TestHeuristic():
                 self.limit.add("generated_tests")
                 data = self._append_data(data, step_result)
                 self.finalize_step(data, step_result)
+                bar.text(str(self.limit))
                 bar(1 - self.limit.remaining())
+            bar.text(str(self.limit))
             bar(1)
         self.finalize_run(data)
         data = data.infer_objects()
@@ -164,8 +166,9 @@ class TestHeuristic():
         Raises:
             SystemExit: If the number of workers is less than 1.
         """
+
         if seed_factory is None:
-            seed_iterator = iter(range(1, n_replicas + 1))
+            seed_iterator = iter(range(n_replicas))
             seed_factory = (lambda: next(seed_iterator))
         else:
             seed_factory = seed_factory
