@@ -9,12 +9,10 @@ ogan_parameters = {
         "fitness_coef": 0.95,
         "train_delay": 1,
         "N_candidate_tests": 1,
-        "reset_each_training": True
-        # "invalid_threshold": 100, # Q: Current Setup in OGAN Code
-        # "reset_each_training": False # Q: Current Setup in OGAN Code
+        "invalid_threshold": 100,
+        "reset_each_training": False
     }
 }
-
 
 ogan_model_parameters = {
     "signal": {
@@ -56,7 +54,7 @@ ogan_model_parameters = {
             "generator_lr": 0.0001,
             "generator_betas": [0.9, 0.999],
             # "noise_batch_size": 512, # Q: Current Setup in OGAN Code
-            "noise_batch_size": 8192,
+            "noise_batch_size": 512,
             "generator_loss": "MSE,Logit",
             "discriminator_loss": "MSE,Logit",
             "generator_mlm": "GeneratorNetwork",
