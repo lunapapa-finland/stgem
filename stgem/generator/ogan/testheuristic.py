@@ -29,8 +29,11 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
         TestHeuristic.__init__(self, sut=sut, limit=limit, parameters=parameters)
         self.goal = goal
 
+        self.random_exploration = False
         self.random_generator = None
+        self.explore_generator = None
         self.ogan_generator = None
+        self.ogan_selected = 0
         
     def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
         if self.setup_done: return
@@ -51,6 +54,13 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
                 raise ValueError("Unknown random search type '{}'.".format(self.random_search_lower))
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
+        
+        if "random_exploration_probability" in self.parameters and self.random_exploration_probability > 0.0:
+            self.random_exploration = True
+            self.explore_generator = RandomGenerator(Uniform())
+            self.explore_generator.setup(search_space=self.search_space)
+            if "exploration_warm_up" not in self.parameters:
+                self.parameters["exploration_warm_up"] = 30
 
         generator_parameters = self.parameters["generator_parameters"] if "generator_parameters" in self.parameters else None
         model_parameters = self.parameters["model_parameters"] if "model_parameters" in self.parameters else None
@@ -64,16 +74,26 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
     def __str__(self):
         str1 = "{} {}".format(self.random_search, self.random_search_proportion)
         str2 = "reset training" if self.reset_each_training else ""
-        return "{}({},{})".format(self.__class__.__name__, str1, str2)
+        str3 = ",θ={}".format(self.random_exploration_probability) if self.random_exploration else ""
+        return "{}({},{}{})".format(self.__class__.__name__, str1, str2, str3)
     
     def select_generator(self):
         if self.limit.remaining() > self.random_search_limit:
             generator = self.random_generator
             self.perform_generator_training = False
         else:
-            generator = self.ogan_generator
-            self.perform_generator_training = self.never_trained or self.not_trained_count >= self.train_delay - 1
-            self.never_trained = False
+            # If an exploration probability is specified, then the explore
+            # generator (uniform random search) is used according to this
+            # probability instead of the OGAN generator. During the warm-up
+            # period only OGAN generator is selected.
+            if self.random_exploration and self.ogan_selected > self.exploration_warm_up and self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability:
+                generator = self.explore_generator
+                self.perform_generator_training = False
+            else:
+                generator = self.ogan_generator
+                self.perform_generator_training = self.never_trained or self.not_trained_count >= self.train_delay - 1
+                self.never_trained = False
+                self.ogan_selected += 1
         
         return generator
 

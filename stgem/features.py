@@ -564,82 +564,6 @@ class RealVector(Feature):
         self._value = v
 
 
-class Sequence(Feature):
-    """A feature that represents an arbitrary length sequence of numbers. A
-    sequence cannot be packed or unpacked."""
-    
-    def __init__(self, name="", min_value=None, max_value=None, clip=True):
-        """Initialize a Sequence feature.
-        
-        Args:
-            name (str, optional): Name of the sequence. Defaults to empty.
-            min_value (Union[int,float], optional): Minimum value of signal. Defaults to Non.
-            max_value (Union[int,float], optional): Maximum value of signal. Defaults to None.
-            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True."""
-
-        super().__init__(name)
-        self._min_value = min_value
-        self._max_value = max_value
-        self._has_range = self._min_value is not None and self._max_value is not None
-        self._clip = clip
-
-    def __str__(self):
-        """Return a string representation of the sequence."""
-
-        return "Sequence(\'{}\', [{}, {}])".format(self._name, self._min_value, self._max_value)
-
-    @property
-    def dimension(self):
-        """Return the dimension of the signal, which is 1."""
-
-        return 1
-
-    @property
-    def range(self):
-        """Return the range of the signal."""
-
-        if self._has_range:
-            return [self._min_value, self._max_value]
-        else:
-            return None
-
-    def pack(self):
-        """
-        Pack the signal.
-
-        Raises:
-            Exception: A sequence cannot be packed.
-        """
-
-        # We could in principle pack a sequence signal (the only problem for
-        # unpacking is the unspecified length), but we do not see a current use
-        # for this feature, so we skip implementing it.
-        raise Exception("A sequence cannot be packed.")
-
-    def unpack(self, x):
-        """
-        Unpack the signal.
-
-        Raises:
-            Exception: A sequence cannot be unpacked.
-        """
-
-        raise Exception("A sequence cannot be unpacked.")
-
-    def set(self, values):
-        """
-        Set the value of the sequence.
-
-        Args:
-            values (list): The values to set."""
-        
-        v = np.array(values)
-        if self._has_range and self._clip:
-            np.clip(v, self._min_value, self._max_value, out=v)
-
-        self._value = [v]
-
-
 class Signal(Feature):
     """A feature that represents a raw signal (real-valued function of time)
     that can have arbitrary many samples. A signal cannot be packed or
@@ -669,9 +593,10 @@ class Signal(Feature):
 
     @property
     def dimension(self):
-        """Return the dimension of the signal, which is 2 (timestamps and values)."""
+        """Return the dimension of the signal, which is 1 (single 2D-array of
+        timestamps and values)."""
 
-        return 2
+        return 1
 
     @property
     def range(self):
@@ -735,7 +660,9 @@ class Signal(Feature):
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 
-        self._value = [t, v]
+        self._value = np.empty(shape=(2, len(t)))
+        self._value[0,:] = t
+        self._value[1,:] = v
 
 
 class SignalRepresentation(RealVector):

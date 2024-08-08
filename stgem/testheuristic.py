@@ -91,8 +91,7 @@ class TestHeuristic():
         pass
 
     def _append_data(self, data: pd.DataFrame, step_result: dict):
-        """
-        Appends the results of a step to the collected data.
+        """Appends the results of a step to the collected data.
         
         Parameters:
         data (pd.DataFrame): The dataframe containing all collected data.
@@ -101,13 +100,15 @@ class TestHeuristic():
         Returns:
         pd.DataFrame: Updated dataframe with the new step results.
         """
+
         i = data.shape[0] + 1
-        new_data = pd.DataFrame(columns=step_result.keys(), index=[i])
+        new_data = pd.DataFrame(columns=["idx"] + list(step_result.keys()))
+        new_data.loc[i, "idx"] = i
         # convert columns containing numpy arrays to object
         for k, v in step_result.items():
             if not np.isscalar(v):
                 new_data[k].astype(object)
-        for k in step_result.keys():
+        for k in step_result:
             new_data.loc[i, k] = step_result[k]
         data = pd.concat([data, new_data])
         return data
@@ -130,10 +131,20 @@ class TestHeuristic():
         # etc. according to user preferences. If not, then we setup with the
         # given seed here. Previous setup takes precedence.
         self.setup(seed=seed)
+        
+        def get_bar_text(limit, step_result):
+            if step_result is None or "objective" not in step_result:
+                return str(self.limit)
+            else:
+                if "estimated_objective" in step_result:
+                    return str(self.limit) + " O:{:.3f} ({:.3f})".format(step_result["objective"], step_result["estimated_objective"])
+                else:
+                    return str(self.limit) + " O:{:.3f}".format(step_result["objective"])
 
         # This loops forever if the step method does not ensure that the
         # stopping condition is eventually satisfied.
         logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
+        step_result = None
         with logging_display as bar:
             while not self.limit.finished():
                 step_result = self.step()
@@ -141,9 +152,9 @@ class TestHeuristic():
                 self.limit.add("generated_tests")
                 data = self._append_data(data, step_result)
                 self.finalize_step(data, step_result)
-                bar.text(str(self.limit))
+                bar.text(get_bar_text(self.limit, step_result))
                 bar(1 - self.limit.remaining())
-            bar.text(str(self.limit))
+            bar.text(get_bar_text(self.limit, step_result))
             bar(1)
         self.finalize_run(data)
         data = data.infer_objects()

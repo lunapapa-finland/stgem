@@ -11,57 +11,57 @@ try:
 except ImportError:
     raise Exception("Error importing Python Matlab engine.")
 
-
 class Matlab(SystemUnderTest):
+    """Generic class for using Matlab m files or Simulink models.
+
+    Args:
+        model_file (str): The path to the model file to be tested. \
+        Can be a simulink model or a matlab script that runs the model.
+
+        inputs (FeatureVector): A FeatureVector describing the inputs to the model. \
+        Must match the inputs defined in the simulink model or the matlab function in \
+        the script.
+
+        outputs (FeatureVector): A FeatureVector describing the outputs of the model. \
+        Must match the inputs defined in the simulink model or the matlab function in \
+        the script.
+
+        init_model_file (str, optional): Optional script that initialises the model. \
+        Defaults to None.
+
+    Raises:
+        Exception: If any of the inputs fail their type checks or if the files at the \
+        given paths are missing
+
+    Currently we assume the following. The model_file parameter is either a
+    Matlab function with the same name (function statement on the first line) or
+    the name of a Simulink model.
+    
+    **In the case of a function:**
+    It takes as its input a sequence of floats or signals. This is specified by
+    setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
+    output of the Matlab function is specified by setting the parameter
+    'output_type' to have value 'vector' or 'signal'.
+
+    Currently we assume that if the Matlab function expects signals as inputs,
+    then the Matlab function's argument is U, a data matrix such that its first
+    column corresponds to the timestamps, second column to the first signal
+    etc.
+
+    **In the case of a Simulink model:**
+    Currently, we expect a simulink model to always take a signal input and
+    output a signal.
+
+    If an initializer Matlab program needs to be run before calling the actual
+    function, this is accomplished by giving the program file (without the
+    extension .m) as the parameter 'init_model_file'. This program is called
+    with nargout=0 and we assume that it needs to be run only once.
     """
-        Generic class for using Matlab m files or Simulink models.
 
-        Args:
-            model_file (str): The path to the model file to be tested. \
-            Can be a simulink model or a matlab script that runs the model.
-
-            inputs (FeatureVector): A FeatureVector describing the inputs to the model. \
-            Must match the inputs defined in the simulink model or the matlab function in \
-            the script.
-
-            outputs (FeatureVector): A FeatureVector describing the outputs of the model. \
-            Must match the inputs defined in the simulink model or the matlab function in \
-            the script.
-
-            init_model_file (str, optional): Optional script that initialises the model. \
-            Defaults to None.
-
-        Raises:
-            Exception: If any of the inputs fail their type checks or if the files at the \
-            given paths are missing
-
-        Currently we assume the following. The model_file parameter is either a
-        Matlab function with the same name (function statement on the first line) or
-        the name of a Simulink model.
-
-        **In the case of a function:**
-        It takes as its input a sequence of floats or signals. This is specified by
-        setting the parameter 'input_type' to 'vector' or 'signal'. Similarly the
-        output of the Matlab function is specified by setting the parameter
-        'output_type' to have value 'vector' or 'signal'.
-
-        Currently we assume that if the Matlab function expects signals as inputs,
-        then the Matlab function's argument is U, a data matrix such that its first
-        column corresponds to the timestamps, second column to the first signal
-        etc.
-
-        **In the case of a Simulink model:**
-        Currently, we expect a simulink model to always take a signal input and
-        output a signal.
-
-        If an initializer Matlab program needs to be run before calling the actual
-        function, this is accomplished by giving the program file (without the
-        extension .m) as the parameter 'init_model_file'. This program is called
-        with nargout=0 and we assume that it needs to be run only once.
-    """
-
-    def __init__(self, model_file: str,
-                 inputs: FeatureVector, outputs: FeatureVector,
+    def __init__(self,
+                 model_file: str,
+                 inputs: FeatureVector,
+                 outputs: FeatureVector,
                  init_model_file: str = None):
         super().__init__()
 
@@ -70,21 +70,20 @@ class Matlab(SystemUnderTest):
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
 
-        # Expect all features in a given vector to be the same type, as mixing them would
-        # currently be undefined behaviour.
-        # Use the first feature as the reference type
+        # Expect all features in a given vector to be the same type, as mixing
+        # them would currently be undefined behaviour. Use the first feature as
+        # the reference type
         inputRef = type(inputs.feature(inputs.names[0]))
         outputRef = type(outputs.feature(outputs.names[0]))
         if not all(inputRef == type(i) for i in inputs) and not all(outputRef == type(o) for o in outputs):
-            raise Exception('All inputs/outputs in a given vector must be the same.')
+            raise Exception('All inputs/outputs in a given feature vector must be the same.')
 
         self.inputs = inputs
         self.outputs = outputs
 
         self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
-        if not os.path.exists(self.model_file + ".m") and not os.path.exists(
-                self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
+        if not os.path.exists(self.model_file + ".m") and not os.path.exists(self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
             raise Exception("The file '{}.(m | mdl | slx)' does not exist.".format(self.model_file))
 
         self.script = False
@@ -96,7 +95,6 @@ class Matlab(SystemUnderTest):
         if self.init_model_file and not os.path.exists(self.init_model_file + ".m"):
             raise Exception("The file '{}.m' does not exist.".format(self.init_model_file))
 
-        # TODO: Figure these out better.
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)
 
@@ -165,7 +163,8 @@ class Matlab(SystemUnderTest):
             self.engine.quit()
 
     def _execute_vector_vector(self, inputs):
-        """Executes the values from execute_test with vector inputs and vector outputs
+        """Executes the values from execute_test with vector inputs and vector
+        outputs.
 
         Args:
             inputs (list[list[float]]): List of input vectors
@@ -173,13 +172,15 @@ class Matlab(SystemUnderTest):
         Returns:
             tuple: A tuple with the results and None, in that order.
         """
+
         matlab_result = self.matlab_func(*(float(x) for x in inputs), nargout=self.odim)
         matlab_result = np.asarray(matlab_result)
 
-        return (matlab_result, None)
+        return matlab_result, None
 
     def _execute_vector_signal(self, inputs):
-        """Executes the values from execute_test with vector inputs and signal outputs
+        """Executes the values from execute_test with vector inputs and signal
+        outputs.
 
         Args:
             inputs (list[list[float]]): List of input vectors
@@ -187,6 +188,7 @@ class Matlab(SystemUnderTest):
         Returns:
             tuple: A tuple of signals and timestamps, in that order.
         """
+
         matlab_result = self.matlab_func(*(float(x) for x in inputs), nargout=self.odim + 1)
         output_timestamps = np.asarray(matlab_result[0]).flatten()
         data = np.asarray(matlab_result[1])
@@ -196,34 +198,38 @@ class Matlab(SystemUnderTest):
         for i in range(self.odim):
             output_signals[i] = data[:, i]
 
-        return (output_signals, output_timestamps)
+        return output_signals, output_timestamps
 
     def _execute_signal_vector(self, timestamps, signals):
-        """Executes the values from execute_test with signal inputs and vector outputs
+        """Executes the values from execute_test with signal inputs and vector
+        outputs.
 
         Args:
-            timestamps (list[float]): The timestamps for the input signal samples
-            signals (list[list[float]]): Nested array with signal samples
+            timestamps (list[float]): The timestamps for the input signal samples.
+            signals (list[list[float]]): Nested array with signal samples.
 
         Returns:
             tuple: A tuple with the results and None, in that order.
         """
+
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
 
         matlab_result = self.matlab_func(model_input, nargout=self.odim)
 
-        return (matlab_result, None)
+        return matlab_result, None
 
     def _execute_signal_signal(self, timestamps, signals):
-        """Executes the values from execute_test with signal inputs and signal outputs.
+        """Executes the values from execute_test with signal inputs and signal
+        outputs.
 
         Args:
-            timestamps (list[float]): The timestamps for the input signal samples
-            signals (list[list[float]]): Nested array with signal samples
+            timestamps (list[float]): The timestamps for the input signal samples.
+            signals (list[list[float]]): Nested array with signal samples.
 
         Returns:
             tuple: A tuple of signals and timestamps, in that order.
         """
+
         model_input = matlab.double(np.column_stack((timestamps, *signals)).tolist())
 
         if self.script:
@@ -240,30 +246,29 @@ class Matlab(SystemUnderTest):
             Output formats depends on the solver.
 
             Fixed-step solver:
-            -----------------------------------------------------------------------
+            -------------------------------------------------------------------
             Since the simulation steps are known in advance, Matlab can put the
-            outputs in a matrix with columns time, output1, output2, ... This means
-            that three values are returned timestamps, internal state, and the
-            output matrix.
+            outputs in a matrix with columns time, output1, output2, ... This
+            means that three values are returned timestamps, internal state,
+            and the output matrix.
 
             Variable-step solver:
-            -----------------------------------------------------------------------
-            Since the simulation timesteps are not known in advance, the size of
-            the matrix described is not known. Here Matlab returns 2 + outputs
-            arrays. The first has the timesteps, the second is the internal state,
-            and the remaining are the outputs.
+            -------------------------------------------------------------------
+            Since the simulation timesteps are not known in advance, the size
+            of the matrix described is not known. Here Matlab returns 2 +
+            outputs arrays. The first has the timesteps, the second is the
+            internal state, and the remaining are the outputs.
             """
+
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
-                                                nargout=self.odim + 2)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim + 2)
                 output_timestamps = matlab_result[0]
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
                 for idx in range(self.odim):
                     output_signals[idx] = np.asarray(matlab_result[2 + idx]).flatten()
             else:
-                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input,
-                                                nargout=self.odim)
+                matlab_result = self.engine.sim(self.MODEL_NAME, simulation_time, self.model_opts, model_input, nargout=self.odim)
                 output_timestamps = matlab_result[0]
                 data = np.asarray(matlab_result[2])
                 output_signals = np.zeros(shape=(self.odim, len(output_timestamps)))
@@ -271,23 +276,23 @@ class Matlab(SystemUnderTest):
                     output_signals[idx] = data[:, idx]
 
         output_timestamps = np.array(output_timestamps).flatten()
-        return (output_signals, output_timestamps)
+        return output_signals, output_timestamps
 
     def execute_test(self, inputs: list[list]):
-        """ Passes the upacked values generated by the test generator to the matlab \
-            model/script.
+        """Passes the unpacked values generated by the test generator to the
+        Matlab model/script.
 
         Args:
-            inputs (list[list]): Inputs to the matlab call
+            inputs (list[list]): Inputs to the matlab call.
 
         Returns:
-            tuple: Outputs from the Matlab call
+            tuple: Outputs from the Matlab call.
 
         Raises:
-            MatlabExecutionError: Function call fails to execute
-            RejectedExecutionError: Matlab engine terminated
-            SyntaxError: Syntax error in function call
-            TypeError: Data type of an input or output argument not supported
+            MatlabExecutionError: Function call fails to execute.
+            RejectedExecutionError: Matlab engine terminated.
+            SyntaxError: Syntax error in function call.
+            TypeError: Data type of an input or output argument not supported.
         """
         
         # TODO: Add error handling in case of wrong input or Matlab errors.
@@ -295,20 +300,20 @@ class Matlab(SystemUnderTest):
         self.setup()
         
         start_time = time.perf_counter()
-
-
-        if isinstance(self.inputs._features[0], Real):
-            if isinstance(self.outputs._features[0], Real):
+        
+        if isinstance(self.inputs.features[0], Real):
+            if isinstance(self.outputs.features[0], Real):
                 output = self._execute_vector_vector(inputs)
             else:
                 output = self._execute_vector_signal(inputs)
         else:
-            # Assuming all inputs will contain timestamps and that they're always the same
-            # for each input (at the time of writing this, this is true)
+            # Assuming all inputs will contain timestamps and that they're
+            # always the same for each input (at the time of writing this, this
+            # is true).
             timestamps = inputs[0][0]
             signals = [input[1] for input in inputs]
 
-            if isinstance(self.outputs._features[0], Real):
+            if isinstance(self.outputs.features[0], Real):
                 output = self._execute_signal_vector(timestamps, signals)
             else:
                 output = self._execute_signal_signal(timestamps, signals)

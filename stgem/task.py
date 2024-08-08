@@ -185,8 +185,10 @@ def generate_critical_tests(sut,
 
     if len(critical_results) > 0:
         if objective_threshold > 0:
+            print()
             print(critical_results.sort_values(by="objective", ascending=True))
         else:
+            print()
             print(critical_results)
 
     return critical_results, results, tester
