@@ -11,8 +11,6 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
     if execution_budget < 1:
         raise ValueError("The execution budget must be positive.")
 
-    mode = "stop_at_first_objective"
-    
     match identifier.lower():
         case "default":
             random_search_proportion = 0.25
@@ -20,7 +18,7 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
             if random_search_samples < 1:
                 raise ValueError("The execution budget is so low that initial random search has no execution budget.")
 
-            if not random_search.lower() in ["uniform", "lhs"]:
+            if random_search.lower() not in ["uniform", "lhs"]:
                 raise ValueError("Unsupported initial random search '{}'.".format(random_search))
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 

@@ -22,7 +22,7 @@ class WOGAN_TestHeuristic(ExploreExploitOneGoal):
                  parameters: dict = None):
         TestHeuristic.__init__(self, sut=sut, limit=limit, parameters=parameters)
         self.goal = goal
-
+        
         self.random_generator = None
         self.wogan_generator = None
         
