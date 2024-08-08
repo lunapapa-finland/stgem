@@ -2,8 +2,9 @@ import time
 
 import pandas as pd
 
+from stgem.features import PiecewiseConstantSignal
 from stgem.generator import ZeroLevelGenerator
-from stgem.generator.ogan import OGAN, OGAN_Model,ogan_parameters, ogan_model_parameters
+from stgem.generator.ogan import OGAN, OGAN_Model, ogan_parameters, ogan_model_parameters
 from stgem.generator.random import RandomGenerator
 from stgem.generator.random.model import Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN, WOGAN_Model, wogan_parameters, wogan_model_parameters
@@ -12,9 +13,6 @@ from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import as_SystemUnderTest
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
-from stgem.features import PiecewiseConstantSignal
-
-
 
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
@@ -32,32 +30,33 @@ def as_ZeroLevelGenerator(generator, sut) -> ZeroLevelGenerator:
             if isinstance(feature, PiecewiseConstantSignal):
                 is_input_signal = True
                 break  # Exit the loop as soon as we find an signal feature
-        
+
         if is_input_signal:
             generator_params = 'signal'
             model_params = 'convolution'
-        else: 
+        else:
             generator_params = 'nonsignal'
             model_params = 'dense'
-            
+
         match generator:
             case None | "None":
                 generator = None
             case "Random":
                 generator = RandomGenerator()
             case "OGAN":
-                generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters[generator_params][model_params]), parameters=ogan_parameters[generator_params])
+                generator = OGAN(model=OGAN_Model(parameters=ogan_model_parameters[generator_params][model_params]),
+                                 parameters=ogan_parameters[generator_params])
             case "WOGAN":
-                generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters[generator_params]), parameters=wogan_parameters[generator_params])
+                generator = WOGAN(model=WOGAN_Model(parameters=wogan_model_parameters[generator_params]),
+                                  parameters=wogan_parameters[generator_params])
             case _:
-                raise Exception("Unknown generator")        
+                raise Exception("Unknown generator")
     return generator
 
 
 def falsify(sut,
             formula: str | STLRobustness,
-            n: int = 0,
-            limit: Limit = None,
+            limit: int | Limit = None,
             exploit_generator: str | ZeroLevelGenerator = "OGAN",
             robustness_threshold: float = 0.0):
     """
@@ -80,11 +79,11 @@ def falsify(sut,
         ValueError: If both n and limit are specified.
     """
 
-    if n > 0 and limit is not None:
+    if limit == 0 or limit is None:
         raise ValueError("Specify either the number of executions or a Limit object.")
 
-    if n > 0:
-        limit = ExecutionCount(n)
+    if type(limit) == int:
+        limit = ExecutionCount(limit)
 
     # We stop when the first critical test has been found.
     limit = limit & CriticalTestCount(1)
@@ -95,8 +94,7 @@ def falsify(sut,
 
 def generate_critical_tests(sut,
                             formula: str | STLRobustness,
-                            n: int = 0,
-                            limit: Limit = None,
+                            limit: int | Limit = None,
                             generator: str | ZeroLevelGenerator = "WOGAN",
                             robustness_threshold: float = 0):
     """
@@ -116,13 +114,13 @@ def generate_critical_tests(sut,
     Raises:
         ValueError: If both n and limit are specified.
     """
-    if n > 0 and limit is not None:
+    if limit == 0 or limit is None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
-    if n > 0:
-        limit = CriticalTestCount(n)
+    if type(limit) == int:
+        limit = ExecutionCount(limit)
 
-    sut=as_SystemUnderTest(sut)
+    sut = as_SystemUnderTest(sut)
     exploit_generator = as_ZeroLevelGenerator(generator, sut)
     resources_for_exploration = 0.2 if exploit_generator else 1
 
@@ -169,7 +167,7 @@ def generate_critical_tests(sut,
     return critical_results, results, tester
 
 
-def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
+def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform", ):
     """
     Generates tests offline for a given system under test (SUT).
     
@@ -187,17 +185,18 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: L
         AssertionError: If LHS sampling plan is used without specifying the number of tests.
         Exception: If an unknown generator string is provided.
     """
-    if n > 0 and limit is not None:
+    if limit == 0 or limit is None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
-    if n > 0:
-        limit = TestCount(n)
+    if type(limit) == int:
+        limit = TestCount(limit)
 
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
             case "Uniform":
                 mo = Uniform()
             case "LHS":
+                n = limit.get_limit("generated_tests")
                 assert n > 0, "LHS sampling plan requires to know the number of tests in advance"
                 mo = LHS({"samples": n})
             case "Halton":
