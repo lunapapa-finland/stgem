@@ -141,6 +141,9 @@ class Limit:
 
         return result
 
+    def get_limit(self, limit):
+        return self.limits[limit]
+
     def remaining(self):
         """
         Return the minimum remaining quantity among all quantities as a number in [0,1].
@@ -213,7 +216,7 @@ class ResourceLimit(Limit):
         # consumption only when the start method has been called.
         self.initial_wall_time = None
         self.report["wall_time"] = lambda \
-            quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
+                quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
 
     def start(self):
         """Starts the wall time measurement"""

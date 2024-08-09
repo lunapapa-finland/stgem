@@ -448,6 +448,21 @@ class FeatureVector(Feature):
             f.unpack(v)
             i += f.dimension
         return self
+        
+    def flatten_to_list(self):
+        """Return a flattened list of all Feature objects, including nested ones."""
+        features = []
+        self._flatten_helper(self, features)
+        return features
+
+    @staticmethod
+    def _flatten_helper(fv, features):
+        """Helper function to flatten the features of a FeatureVector."""
+        for f in fv.features:
+            if isinstance(f, FeatureVector):
+                FeatureVector._flatten_helper(f, features)
+            else:
+                features.append(f)
 
 
 class RealVector(Feature):

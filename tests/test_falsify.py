@@ -40,7 +40,7 @@ def test_s5():
             -> Signal(name="y", min_value=0, max_value=20):
         return [np.array(x) * 2]
 
-    f = falsify(f2, "always[0,4] y<19", n=50)
+    f = falsify(f2, "always[0,4] y<19", limit=50)
 
 
 def test_s6():
@@ -51,4 +51,4 @@ def test_s6():
             ]):
         return [np.array(x) * 2, np.array(x * 3)]
 
-    f = falsify(f1, "always[0,4] y<19 and z < 25", n=50)
+    f = falsify(f1, "always[0,4] y<19 and z < 25", limit=50)
