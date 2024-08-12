@@ -3,6 +3,7 @@ from stgem.generator.random import RandomGenerator, Uniform
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
+from stgem.sampler import GeneratorSampler, RejectionSampler
 from stgem.sut import SystemUnderTest
 from stgem.testheuristic import TestHeuristic, ExploreExploitOneGoal
 
@@ -12,7 +13,12 @@ class WOGAN_TestHeuristic(ExploreExploitOneGoal):
     default_parameters = {
         "random_search_proportion": 0.05,
         "reset_each_training":      False,
-        "train_delay":              3
+        "train_delay":              3,
+        "generator_sampler_parameters": {
+            "objective_coef":    0.95,
+            "N_candidate_tests": 1,
+            "invalid_threshold": 100
+        }
     }
 
     def __init__(self,
@@ -24,25 +30,31 @@ class WOGAN_TestHeuristic(ExploreExploitOneGoal):
         self.goal = goal
         
         self.random_generator = None
-        self.wogan_generator = None
+        self.random_sampler = None
+        self.generator_class = WOGAN
+        self.generator = None
+        self.generator_sampler = None
+
+        self.objective_threshold = 0.0
         
     def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
         if self.setup_done: return
         # The inheritance is a bit complicated. We want to use the step method
         # from ExploreExploitGoal but its __init__ is quite different.
         TestHeuristic.setup(self, seed=seed, rng=rng)
-        # TODO: Should these be setup in the __init__ of TestHeuristic?
-        self.min_objective = 1.0
-        self.objective_threshold = 0.0
 
         self.random_search_limit = (1 - self.random_search_proportion)*self.limit.remaining()
-        self.random_generator = RandomGenerator()
+        self.random_generator = RandomGenerator(Uniform())
         self.random_generator.setup(search_space=self.search_space)
+        self.random_sampler = GeneratorSampler()
+        self.random_sampler.setup(search_space=self.search_space)
 
         generator_parameters = self.parameters["generator_parameters"] if "generator_parameters" in self.parameters else None
         model_parameters = self.parameters["model_parameters"] if "model_parameters" in self.parameters else None
-        self.wogan_generator = WOGAN(parameters=generator_parameters, model_parameters=model_parameters)
-        self.wogan_generator.setup(search_space=self.search_space)
+        self.generator = self.generator_class(parameters=generator_parameters, model_parameters=model_parameters)
+        self.generator.setup(search_space=self.search_space)
+        self.wogan_sampler = RejectionSampler(self.generator_sampler_parameters)
+        self.wogan_sampler.setup(search_space=self.search_space)
 
         self.perform_generator_training = False
         self.never_trained = True
@@ -56,12 +68,14 @@ class WOGAN_TestHeuristic(ExploreExploitOneGoal):
     def select_generator(self):
         if self.limit.remaining() > self.random_search_limit:
             generator = self.random_generator
+            sampler = self.random_sampler
             self.perform_generator_training = False
         else:
-            generator = self.wogan_generator
+            generator = self.generator
+            sampler = self.wogan_sampler
             self.perform_generator_training = self.never_trained or self.not_trained_count >= self.train_delay - 1
         
-        return generator
+        return generator, sampler
 
     def train_generator(self, generator):
         if self.perform_generator_training:

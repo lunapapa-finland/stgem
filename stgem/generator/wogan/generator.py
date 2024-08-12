@@ -1,4 +1,4 @@
-import heapq, importlib, time
+import importlib, time
 
 import numpy as np
 
@@ -15,9 +15,6 @@ class WOGAN(ZeroLevelGenerator):
 
     default_parameters = {
         "wgan_batch_size": 32,
-        "objective_coef": 0.95,
-        "N_candidate_tests": 1,
-        "invalid_threshold": 100,
         "sampler_id": "SBST_Sampler",
         "sampler_parameters": {
             "shift_function": "linear",
@@ -55,8 +52,6 @@ class WOGAN(ZeroLevelGenerator):
         self.objective_idx = 0  # WOGAN only supports one objective
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
-        self.performance.append({})
-
         performance = {}
         analyzer_losses = []
         critic_losses = []
@@ -109,85 +104,17 @@ class WOGAN(ZeroLevelGenerator):
 
         return performance
 
-    def generate_next_normalized(self, remaining: float = 1.0):
-        performance = {}
-        # We generate a new valid test as follows. For each active model, we
-        # generate new tests using the model, discard invalid tests, and
-        # estimate the corresponding objective function values. The test
-        # closest to target objective 0 (minimization) is treated as the
-        # candidate, and the candidate is accepted if the estimate exceeds the
-        # current target threshold. The target threshold is changed on each
-        # loop execution in order to make acceptance easier. We use a priority
-        # queue to track the best tests in case that an estimated good test was
-        # generated just before the target threshold was changed enough for it
-        # to be selected.
-        heap = []
-        target_objective = 0
-        entry_count = 0  # this is to avoid comparing tests when two tests added to the heap have the same predicted objective
-        N_generated = 0
-        N_invalid = 0
-        logging.debug("Generating a test using the WOGAN model.")
-
+    def generate_next_normalized(self, remaining=1.0):
         # Currently we support only a single WOGAN model.
         model = self.get_models()[0]
 
-        # Performance information for the current test.
-        self.performance.append({})
+        time_start = time.perf_counter()
 
-        while True:
-            # TODO: Avoid selecting similar or same tests.
-            while True:
-                # If we have already generated many tests and all have been
-                # invalid, we give up and hope that the next training phase
-                # will fix things.
-                if N_invalid >= self.invalid_threshold:
-                    raise GenerationException("Could not generate a valid test within {} tests.".format(N_invalid))
+        try:
+            candidate_test = model.generate_test()
+        except:
+            raise
 
-                # Generate several tests and pick the one with best predicted
-                # objective function component. We do this as long as we find
-                # at least one valid test.
-                try:
-                    candidate_tests = model.generate_test(self.N_candidate_tests)
-                except:
-                    raise
-
-                # Pick only the valid tests.
-                valid_idx = [i for i in range(self.N_candidate_tests) if
-                             self.search_space.is_valid(candidate_tests[i]) == 1]
-                candidate_tests = candidate_tests[valid_idx]
-                N_generated += self.N_candidate_tests
-                N_invalid += self.N_candidate_tests - len(valid_idx)
-                if candidate_tests.shape[0] == 0:
-                    continue
-
-                # Estimate objective function values and add the tests
-                # to heap.
-                tests_predicted_objective = model.predict_objective(candidate_tests)
-                for i in range(len(tests_predicted_objective)):
-                    heapq.heappush(heap, (tests_predicted_objective[i], entry_count, candidate_tests[i]))
-                    entry_count += 1
-
-                break
-
-            # We go up from 0 like we would go down from 1 when multiplied by self.objective_coef.
-            target_objective = 1 - self.objective_coef * (1 - target_objective)
-
-            # Check if the best predicted test is good enough.
-            # Without eps we could get stuck if prediction is always 1.0.
-            eps = 1e-4
-            if heap[0][0] - eps <= target_objective: break
-
-        # Save information on how many tests needed to be generated etc.
-        # -----------------------------------------------------------------
-        self.performance[-1]["N_tests_generated"] = N_generated
-        self.performance[-1]["N_invalid_tests_generated"] = N_invalid
-
-        best_next_input = heap[0][2]
-        best_estimated_objective = heap[0][0]
-
-        logging.debug(
-            "Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(
-                best_next_input, best_estimated_objective, N_generated, N_invalid))
-
-        return best_next_input, best_estimated_objective, performance
-
+        estimated_objective = model.predict_objective(candidate_test)[0]
+        
+        return candidate_test.reshape(-1), estimated_objective, {"generation_time": time.perf_counter() - time_start}

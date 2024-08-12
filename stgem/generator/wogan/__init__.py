@@ -22,11 +22,14 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 raise ValueError("Unsupported initial random search '{}'.".format(random_search))
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 
-            generator_parameters = {
-                "wgan_batch_size": 32,
+            generator_sampler_parameters = {
                 "objective_coef": 0.95,
                 "N_candidate_tests": 1,
                 "invalid_threshold": 100,
+            }
+
+            generator_parameters = {
+                "wgan_batch_size": 32,
                 "sampler_id": "SBST_Sampler",
                 "sampler_parameters": {
                     "shift_function": "linear",
@@ -114,13 +117,14 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
             }
 
             test_heuristic_parameters = {
-                "random_search_proportion": random_search_proportion,
-                "random_search":            random_search.lower(),
-                "lhs_samples":              lhs_samples,
-                "reset_each_training":      False,
-                "train_delay":              3,
-                "generator_parameters":     generator_parameters,
-                "model_parameters":         model_parameters
+                "random_search_proportion":     random_search_proportion,
+                "random_search":                random_search.lower(),
+                "lhs_samples":                  lhs_samples,
+                "reset_each_training":          False,
+                "train_delay":                  3,
+                "generator_parameters":         generator_parameters,
+                "generator_sampler_parameters": generator_sampler_parameters,
+                "model_parameters":             model_parameters
             }
         case _:
             raise ValueError("Unknown identifier '{}'.".format(identifier))

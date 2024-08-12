@@ -14,8 +14,6 @@ class ZeroLevelGenerator:
     def __init__(self,
                  models: List[Model] | Model = None,
                  parameters: dict = None):
-        self.performance = []
-
         if models is None:
             self.models = []
         else:

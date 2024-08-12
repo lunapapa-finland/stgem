@@ -1,8 +1,8 @@
+import time
 from typing import List
 
 import numpy as np
 
-from stgem import SearchSpace
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.random.model import Model, Uniform
 
@@ -22,22 +22,13 @@ class Random(ZeroLevelGenerator):
 
     def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float, dict]:
         performance = {}
-        N_generated = 0
-        N_invalid = 0
+        time_start = time.perf_counter()
 
         # Currently we use support only one model.
         model = self.get_models()[0]
 
-        while True:
-            new_test = model.generate_test().reshape(-1)
-            N_generated += 1
-            if self.search_space.is_valid(new_test) == 0:
-                N_invalid += 1
-                continue
+        new_test = model.generate_test().reshape(-1)
 
-            break
-
-        performance["N_tests_generated"] = N_generated
-        performance["N_invalid_tests_generated"] = N_invalid
+        performance["generation_time"] = time.perf_counter() - time_start
         
         return new_test, 1.0, performance

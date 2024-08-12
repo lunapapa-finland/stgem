@@ -22,7 +22,7 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 raise ValueError("Unsupported initial random search '{}'.".format(random_search))
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 
-            generator_parameters = {
+            generator_sampler_parameters = {
                 "objective_coef": 0.95,
                 "N_candidate_tests": 1,
                 "invalid_threshold": 100
@@ -83,13 +83,14 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                     ValueError("Unknown network type '{}'.".format(network_type))
 
             test_heuristic_parameters = {
-                "random_search_proportion": random_search_proportion,
-                "random_search":            random_search.lower(),
-                "lhs_samples":              lhs_samples,
-                "reset_each_training":      True,
-                "train_delay":              1,
-                "generator_parameters":     generator_parameters,
-                "model_parameters":         model_parameters
+                "random_search_proportion":     random_search_proportion,
+                "random_search":                random_search.lower(),
+                "lhs_samples":                  lhs_samples,
+                "reset_each_training":          True,
+                "train_delay":                  1,
+                "generator_parameters":         generator_parameters,
+                "generator_sampler_parameters": generator_sampler_parameters,
+                "model_parameters":             model_parameters
             }
         case "arch23":
             if random_search.lower() != "lhs":
@@ -109,7 +110,7 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
             # the ARCH-COMP 2023 report.
             theta = round((0.25*execution_budget - random_search_samples) / (execution_budget - random_search_samples), 2)
 
-            generator_parameters = {
+            generator_sampler_parameters = {
                 "objective_coef": 0.95,
                 "N_candidate_tests": 1,
                 "invalid_threshold": 100
@@ -178,6 +179,7 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 "reset_each_training":            True,
                 "train_delay":                    1,
                 "generator_parameters":           generator_parameters,
+                "generator_sampler_parameters":   generator_sampler_parameters,
                 "model_parameters":               model_parameters
             }
         case _:
