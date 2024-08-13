@@ -9,7 +9,6 @@ from stgem.generator import ZeroLevelGenerator
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
-from stgem.sampler import GeneratorSampler
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
@@ -328,7 +327,6 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         self.explore_generator = explore_generator
         self.exploit_generator = exploit_generator
-        self.sampler = None
 
         self.goal = goal
 
@@ -356,9 +354,6 @@ class ExploreExploitOneGoal(TestHeuristic):
         self.explore_generator.setup(search_space=self.search_space)
         if self.exploit_generator:
             self.exploit_generator.setup(search_space=self.search_space)
-        # Set up the samplers.
-        self.sampler = GeneratorSampler()
-        self.sampler.setup(search_space=self.search_space)
 
         # Start the limit tracking (in case of wall time etc.).
         self.limit.start()
@@ -374,9 +369,9 @@ class ExploreExploitOneGoal(TestHeuristic):
         use_explore_generator = resources_remaining > 1 - self.resources_for_exploration
 
         if use_explore_generator:
-            return self.explore_generator, self.sampler
+            return self.explore_generator
         else:
-            return self.exploit_generator, self.sampler
+            return self.exploit_generator
     
     def train_generator(self, generator):
         """Trains the given generator if training resources allow it."""
@@ -400,7 +395,7 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         # Select the generator to be trained and which is to be used to
         # generate a test with.
-        generator, sampler = self.select_generator()
+        generator = self.select_generator()
         
         # Train the generator.
         training_performance = self.train_generator(generator)
@@ -409,7 +404,7 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         # Generate a test.
         resources_remaining = self.limit.remaining()
-        input_fv, objective_estimate, generation_performance = sampler(generator, limit=self.limit)
+        input_fv, objective_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
         if "generation_time" in generation_performance:
             self.limit.add("generation_time", generation_performance["generation_time"])
         

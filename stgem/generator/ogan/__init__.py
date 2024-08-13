@@ -22,10 +22,16 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 raise ValueError("Unsupported initial random search '{}'.".format(random_search))
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 
-            generator_sampler_parameters = {
+            model_sampler = "RejectionSampler"
+            model_sampler_parameters = {
                 "objective_coef": 0.95,
                 "N_candidate_tests": 1,
                 "invalid_threshold": 100
+            }
+            
+            generator_parameters = {
+                "model_sampler": model_sampler,
+                "model_sampler_parameters": model_sampler_parameters
             }
                                  
             match network_type.lower():
@@ -89,7 +95,6 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 "reset_each_training":          True,
                 "train_delay":                  1,
                 "generator_parameters":         generator_parameters,
-                "generator_sampler_parameters": generator_sampler_parameters,
                 "model_parameters":             model_parameters
             }
         case "arch23":
@@ -110,12 +115,18 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
             # the ARCH-COMP 2023 report.
             theta = round((0.25*execution_budget - random_search_samples) / (execution_budget - random_search_samples), 2)
 
-            generator_sampler_parameters = {
+            model_sampler = "RejectionSampler"
+            model_sampler_parameters = {
                 "objective_coef": 0.95,
                 "N_candidate_tests": 1,
                 "invalid_threshold": 100
             }
-
+            
+            generator_parameters = {
+                "model_sampler": model_sampler,
+                "model_sampler_parameters": model_sampler_parameters
+            }
+ 
             match network_type.lower():
                 case "convolution":
                     model_parameters = {
@@ -179,7 +190,6 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 "reset_each_training":            True,
                 "train_delay":                    1,
                 "generator_parameters":           generator_parameters,
-                "generator_sampler_parameters":   generator_sampler_parameters,
                 "model_parameters":               model_parameters
             }
         case _:

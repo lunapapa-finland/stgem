@@ -15,8 +15,8 @@ class WOGAN(ZeroLevelGenerator):
 
     default_parameters = {
         "wgan_batch_size": 32,
-        "sampler_id": "SBST_Sampler",
-        "sampler_parameters": {
+        "training_data_sampler": "SBST_Sampler",
+        "training_data_sampler_parameters": {
             "shift_function": "linear",
             "bins": 10,
             "sampling_bins": 10,
@@ -26,6 +26,12 @@ class WOGAN(ZeroLevelGenerator):
             "quantile_end": 1/3,
             "zero_minimum": True,
             "shift_function_parameters": {"initial": 0, "final": 3}
+        },
+        "model_sampler": "RejectionSampler",
+        "model_sampler_parameters": {
+            "objective_coef":    0.95,
+            "N_candidate_tests": 1,
+            "invalid_threshold": 100
         }
     }
 
@@ -37,16 +43,24 @@ class WOGAN(ZeroLevelGenerator):
         if len(self.models) == 0:
             self.models = [WOGAN_Model(parameters=model_parameters)]
         
+        self.model_sampler = None
         self.first_training = True
 
     def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
+        if self.setup_done: return
         super().setup(search_space=search_space, input_dimension=input_dimension)
 
-        # Load the sampler.
+        # Load the training data sampler.
         module = importlib.import_module("stgem.generator.wogan.sampler")
-        sampler_class = getattr(module, self.sampler_id)
-        self.sampler = sampler_class(parameters=self.sampler_parameters)
-        self.sampler.setup(search_space=self.search_space)
+        sampler_class = getattr(module, self.training_data_sampler)
+        self.training_data_sampler = sampler_class(parameters=self.training_data_sampler_parameters)
+        self.training_data_sampler.setup(search_space=self.search_space)
+
+        # Set up the model sampler.
+        module = importlib.import_module("stgem.generator.sampler")
+        model_sampler_class = getattr(module, self.parameters["model_sampler"])
+        self.model_sampler = model_sampler_class(self.model_sampler_parameters)
+        self.model_sampler.setup(search_space=self.search_space)
 
         self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
         self.objective_idx = 0  # WOGAN only supports one objective
@@ -90,7 +104,7 @@ class WOGAN(ZeroLevelGenerator):
 
             # Train the WGAN.
             logging.debug("Training the WGAN model...")
-            sample_idx = self.sampler(BS, O.flatten(), remaining, new=latest)
+            sample_idx = self.training_data_sampler(BS, O.flatten(), remaining, new=latest)
             train_X = np.array([I[i] for i in sample_idx])
             C_losses, G_losses, gps = model.train_with_batch(train_X,
                                                              train_settings=train_settings
@@ -105,16 +119,12 @@ class WOGAN(ZeroLevelGenerator):
         return performance
 
     def generate_next_normalized(self, remaining=1.0):
-        # Currently we support only a single WOGAN model.
+        # Currently we support only a single model.
         model = self.get_models()[0]
 
-        time_start = time.perf_counter()
-
         try:
-            candidate_test = model.generate_test()
+            candidate_test, estimated_objective, performance = self.model_sampler(model, remaining=remaining)
         except:
             raise
 
-        estimated_objective = model.predict_objective(candidate_test)[0]
-        
-        return candidate_test.reshape(-1), estimated_objective, {"generation_time": time.perf_counter() - time_start}
+        return candidate_test.reshape(-1), estimated_objective, performance

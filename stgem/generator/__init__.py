@@ -18,7 +18,7 @@ class ZeroLevelGenerator:
             self.models = []
         else:
             try:
-                l = len(models)
+                _ = len(models)
                 self.models = models
             except TypeError:
                 self.models = [models]
@@ -55,7 +55,7 @@ class ZeroLevelGenerator:
         # Set up the models.
         for model in self.models:
             model.setup(self.search_space)
-
+        
         self.setup_done = True
     
     def __getattr__(self, name):

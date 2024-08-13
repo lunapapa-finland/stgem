@@ -22,16 +22,19 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 raise ValueError("Unsupported initial random search '{}'.".format(random_search))
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 
-            generator_sampler_parameters = {
+            model_sampler = "RejectionSampler"
+            model_sampler_parameters = {
                 "objective_coef": 0.95,
                 "N_candidate_tests": 1,
-                "invalid_threshold": 100,
+                "invalid_threshold": 100
             }
 
             generator_parameters = {
                 "wgan_batch_size": 32,
-                "sampler_id": "SBST_Sampler",
-                "sampler_parameters": {
+                "model_sampler": model_sampler,
+                "model_sampler_parameters": model_sampler_parameters,
+                "training_data_sampler": "SBST_Sampler",
+                "training_data_sampler_parameters": {
                     "shift_function": "linear",
                     "bins": 10,
                     "sampling_bins": 10,
@@ -123,7 +126,6 @@ def get_parameters(identifier, execution_budget, random_search="uniform", networ
                 "reset_each_training":          False,
                 "train_delay":                  3,
                 "generator_parameters":         generator_parameters,
-                "generator_sampler_parameters": generator_sampler_parameters,
                 "model_parameters":             model_parameters
             }
         case _:

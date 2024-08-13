@@ -1,8 +1,6 @@
 import heapq, time
 
 from stgem import SearchSpace, logging, merge_dictionary
-from stgem.limit import Limit
-from stgem.generator import ZeroLevelGenerator
 
 class GeneratorSampler:
     """A simple generator sampler that merely generates tests until a valid
@@ -31,7 +29,7 @@ class GeneratorSampler:
     def setup(self, search_space: SearchSpace):
         self.search_space = search_space
         
-    def __call__(self, generator: ZeroLevelGenerator, limit: Limit):
+    def __call__(self, model, remaining: float = 1.0):
         performance = {}
         N_generated = 0
         N_invalid = 0
@@ -45,7 +43,7 @@ class GeneratorSampler:
                 raise GenerationException("Could not generate a valid test within {} tests.".format(N_invalid))
             
             try:
-                candidate_test, estimated_objective, _ = generator.generate_next(remaining=limit.remaining())
+                candidate_test = model.generate_test()
                 N_generated += 1
             except:
                 raise
@@ -60,7 +58,7 @@ class GeneratorSampler:
         performance["N_invalid_tests_generated"] = N_invalid
         performance["generation_time"] = time.perf_counter() - time_start
         
-        return candidate_test, estimated_objective, performance
+        return candidate_test.reshape(-1), model.predict_objective(candidate_test)[0], performance
 
 class RejectionSampler(GeneratorSampler):
     """A rejection sampler that samples a given generator until a valid test
@@ -68,7 +66,7 @@ class RejectionSampler(GeneratorSampler):
     number of samples have been drawn. The sample with the best estimated
     objective is returned."""
     
-    def __call__(self, generator: ZeroLevelGenerator, limit: Limit):
+    def __call__(self, model, remaining: float = 1.0):
         performance = {}
         N_generated = 0
         N_invalid = 0
@@ -90,7 +88,7 @@ class RejectionSampler(GeneratorSampler):
                 # Generate several tests along with their objective estimates
                 # as long as a valid test is found.
                 try:
-                    candidate_test, predicted_objective, _ = generator.generate_next(remaining=limit.remaining())
+                    candidate_test = model.generate_test()
                     N_generated += 1
                 except:
                     raise
@@ -99,8 +97,9 @@ class RejectionSampler(GeneratorSampler):
                     N_invalid += 1
                     continue
 
-                # Add the test to the heap.
-                heapq.heappush(heap, (predicted_objective, entry_count, candidate_test))
+                # Estimate the objective, and add the test to the heap.
+                predicted_objective = model.predict_objective(candidate_test)[0]
+                heapq.heappush(heap, (predicted_objective, entry_count, candidate_test.reshape(-1)))
                 break
 
             # We go up from 0 like we would go down from 1 when multiplied by self.fitness_coef.
