@@ -13,7 +13,6 @@ class OGAN(ZeroLevelGenerator):
         "model_sampler": "RejectionSampler",
         "model_sampler_parameters": {
             "objective_coef":    0.95,
-            "N_candidate_tests": 1,
             "invalid_threshold": 100
         }
     }

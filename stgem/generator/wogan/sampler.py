@@ -180,7 +180,7 @@ class SBST_Sampler(Sampler):
         via the function bin_sample."""
 
         if len(objectives) == 1:
-            return np.array([objectives[0]])
+            return np.array([0])
 
         if new is None:
             new = []

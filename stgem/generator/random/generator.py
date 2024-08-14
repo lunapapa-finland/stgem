@@ -12,7 +12,7 @@ class Random(ZeroLevelGenerator):
     sampling is uniform random search on the search space."""
     
     default_parameters = {
-        "model_sampler": "GeneratorSampler"
+        "model_sampler": "ModelSampler"
     }
 
     def __init__(self,

@@ -30,7 +30,6 @@ class WOGAN(ZeroLevelGenerator):
         "model_sampler": "RejectionSampler",
         "model_sampler_parameters": {
             "objective_coef":    0.95,
-            "N_candidate_tests": 1,
             "invalid_threshold": 100
         }
     }
@@ -62,8 +61,7 @@ class WOGAN(ZeroLevelGenerator):
         self.model_sampler = model_sampler_class(self.model_sampler_parameters)
         self.model_sampler.setup(search_space=self.search_space)
 
-        self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
-        self.objective_idx = 0  # WOGAN only supports one objective
+        self.model_trained = 0 # Keeps track on how many tests were generated when a model was previously trained.
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
         performance = {}

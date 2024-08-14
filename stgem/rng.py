@@ -19,7 +19,7 @@ class RandomNumberGenerator:
     
     def reset(self):
         self.rng_python = random.Random(self.seed)
-        self.rng_numpy = np.random.default_rng(self.seed)
+        self.rng_numpy = np.random.RandomState(self.seed)
         self.rng_torch = torch.Generator()
         self.rng_torch.manual_seed(self.seed)
         

@@ -1,6 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
+from stgem.generator.diffusion import Diffusion
 from stgem.generator.ogan import OGANGenerator
 from stgem.generator.random import RandomGenerator, Uniform
 from stgem.generator.wogan import WOGAN
@@ -69,5 +70,32 @@ def test_wogan(plot=False):
         plt.title("WOGAN")
         plt.show()
 
-if __name__ == "__main__":
-    test_wogan()
+def test_diffusion(plot=False):
+    def function(x1: float, x2: float, x3: float) -> float:
+        h1 = 300 - 110 * (np.sin(x1 * 2) + np.cos(x2 * 5) + np.sin(x3 * 7))
+        return max(0, min(h1 / 300, 1))
+
+    ss = SearchSpace(input_dimension=3)
+    random = RandomGenerator()
+    random.setup(input_dimension=3)
+    diffusion = Diffusion()
+    diffusion.setup(input_dimension=3)
+
+    for n in range(100):
+        if n < 25:
+            next_input, next_estimation, _ = random.generate_next_normalized()
+        else:
+            diffusion.train(ss.known_inputs(), ss.known_outputs())
+            next_input, next_estimation, _ = diffusion.generate_next_normalized()
+
+        actual_output = function(*next_input)
+        ss.record_normalized(next_input, actual_output)
+
+    if plot:
+        fig, ax = plt.subplots()
+        ax.scatter(range(len(ss.known_outputs())),
+                   ss.known_outputs(),
+                   linewidth=2.0)
+        ax.vlines(x=25, ymin=0, ymax=1, colors='r')
+        plt.title("Diffusion")
+        plt.show()

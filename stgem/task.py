@@ -3,6 +3,7 @@ import time
 import pandas as pd
 
 from stgem.generator import ZeroLevelGenerator
+from stgem.generator.diffusion import Diffusion
 from stgem.generator.ogan import OGAN
 from stgem.generator.random import RandomGenerator, Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
@@ -24,7 +25,7 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     Converts a string or None into a corresponding ZeroLevelGenerator object.
     
     Parameters:
-        generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN" or an actual ZeroLevelGenerator instance.
+        generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual ZeroLevelGenerator instance.
     
     Returns:
         ZeroLevelGenerator: The corresponding generator object or None if specified.
@@ -34,11 +35,13 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
     """
 
     if not isinstance(generator, ZeroLevelGenerator):
-        match generator:
+        match generator.upper() if generator is not None else None:
             case None | "None":
                 generator = None
-            case "Random":
+            case "RANDOM":
                 generator = RandomGenerator()
+            case "DIFFUSION":
+                generator = Diffusion()
             case "OGAN":
                 generator = OGAN()
             case "WOGAN":
