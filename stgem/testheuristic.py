@@ -29,9 +29,8 @@ class TestHeuristic():
         limit (Limit): The limit object defining the resource or execution limits.
     """
 
-    def __init__(self, limit: Limit, seed: int = None):
+    def __init__(self, limit: Limit):
         self.limit = limit
-        self.seed = seed
         self.file: TextIOWrapper = None
 
     def setup(self, seed=None):
@@ -77,13 +76,14 @@ class TestHeuristic():
         data = pd.concat([data, new_data])
         return data
 
-    def run(self, quiet=False):
+    def run(self, quiet=False, seed = None):
         """
         Run the test heuristic by calling the method step repeatedly until
         the stopping condition defined by a Limit object is satisfied.
 
         Args:
             quiet (bool, optional): If True, suppresses logging output. Defaults to False.
+            seed  (bool, optiomal): Random seed for the run.
 
         Returns:
             pd.DataFrame: Collected data as a dataframe.
@@ -94,7 +94,7 @@ class TestHeuristic():
             return self.resume_from_file()
 
         data = pd.DataFrame()
-        self.setup(self.seed)
+        self.setup(seed)
 
         # This loops forever if the step method does not ensure that the
         # stopping condition is eventually satisfied.
@@ -235,6 +235,7 @@ class TestHeuristic():
         self.file.write(content)
         self.file.flush()
 
+        # TODO Save also the current seed
     def _df_to_csv(self, data: pd.DataFrame):
 
         # Pandas to_csv is a lossy function when the dataframe
@@ -294,7 +295,7 @@ class TestHeuristic():
     def resume_from_file(self):
         """Resumes the test from a partial file.
         """
-        seed = self.seed
+        seed = # TODO Retrieve the current seed from a file 
         filename = '.partial'
         raw = pd.read_csv(filename, index_col=False)
         print(f'Resuming from partial file with {raw.shape[0]} entries')
