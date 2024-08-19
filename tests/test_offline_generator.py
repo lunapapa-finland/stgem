@@ -34,8 +34,8 @@ def test_offline_test_generation2():
 
 
 def test_offline_test_generation3():
-    generate_tests_offline(f1, n=20, generator="Uniform")
-    generate_tests_offline(f1, n=20, generator="LHS")
+    generate_tests_offline(f1, limit=20, generator="Uniform")
+    generate_tests_offline(f1, limit=20, generator="LHS")
     generate_tests_offline(f1, limit=WallTime(2), generator="Halton")
 
 
@@ -45,4 +45,4 @@ def test_offline_test_generation4():
                                                                 generator="WOGAN")
     # then use trained wogan offline
     trained_wogan = tester.exploit_generator
-    generate_tests_offline(f1, n=30, generator=trained_wogan)
+    generate_tests_offline(f1, limit=20, generator=trained_wogan)

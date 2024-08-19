@@ -2,15 +2,19 @@ import time
 
 import pandas as pd
 
+from stgem.features import PiecewiseConstantSignal
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.diffusion import Diffusion
+from stgem.generator.diffusion import get_parameters as get_DIFFUSION_parameters
 from stgem.generator.ogan import OGAN
+from stgem.generator.ogan import get_parameters as get_OGAN_parameters
 from stgem.generator.random import RandomGenerator, Uniform, LHS, Halton
 from stgem.generator.wogan import WOGAN
+from stgem.generator.wogan import get_parameters as get_WOGAN_parameters
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.rng import RandomNumberGenerator
-from stgem.sut import as_SystemUnderTest
+from stgem.sut import SystemUnderTest, as_SystemUnderTest
 from stgem.testheuristic import TestHeuristic
 from stgem.testheuristic import ExploreExploitOneGoal
 from stgem.testheuristic import OfflineTestGeneration
@@ -20,12 +24,12 @@ from stgem.testheuristic import OfflineTestGeneration
 # TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
 # TODO: Check also when n < 0 for safety.
 
-def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
-    """
-    Converts a string or None into a corresponding ZeroLevelGenerator object.
+def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGenerator:
+    """Converts a string or None into a corresponding ZeroLevelGenerator object.
     
     Parameters:
         generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual ZeroLevelGenerator instance.
+        sut (SystemUnderTest or None): The SUT (only used when generator is a string).
     
     Returns:
         ZeroLevelGenerator: The corresponding generator object or None if specified.
@@ -34,20 +38,39 @@ def as_ZeroLevelGenerator(generator) -> ZeroLevelGenerator:
         Exception: If an unknown generator string is provided.
     """
 
-    if not isinstance(generator, ZeroLevelGenerator):
-        match generator.upper() if generator is not None else None:
-            case None | "None":
-                generator = None
-            case "RANDOM":
-                generator = RandomGenerator()
-            case "DIFFUSION":
-                generator = Diffusion()
-            case "OGAN":
-                generator = OGAN()
-            case "WOGAN":
-                generator = WOGAN()
-            case _:
-                raise Exception("Unknown generator")
+    has_signal_input = False
+    if sut is not None:
+        for feature in sut.new_ifv().flatten_to_list():
+            if isinstance(feature, PiecewiseConstantSignal):
+                has_signal_input = True
+                break
+
+    match generator.upper() if generator is not None else None:
+        case None | "None":
+            generator = None
+        case "RANDOM":
+            generator = RandomGenerator()
+        case "DIFFUSION":
+            network_type = "convolution" if has_signal_input else "dense"
+            parameters = get_DIFFUSION_parameters("default", 1500, network_type=network_type)
+            generator_parameters = parameters["generator_parameters"]
+            model_parameters = parameters["model_parameters"]
+            generator = Diffusion(parameters=generator_parameters, model=Diffusion_Model(model_parameters))
+        case "OGAN":
+            network_type = "convolution" if has_signal_input else "dense"
+            parameters = get_OGAN_parameters("default", 1500, network_type=network_type)
+            generator_parameters = parameters["generator_parameters"]
+            model_parameters = parameters["model_parameters"]
+            generator = OGAN(parameters=generator_parameters, model=OGAN_Model(model_parameters))
+        case "WOGAN":
+            network_type = "convolution" if has_signal_input else "dense"
+            parameters = get_WOGAN_parameters("default", 1500, network_type=network_type)
+            generator_parameters = parameters["generator_parameters"]
+            model_parameters = parameters["model_parameters"]
+            generator = WOGAN(parameters=generator_parameters, model=WOGAN_Model(model_parameters))
+        case _:
+            raise Exception("Unknown generator")
+
     return generator
 
 def falsify(sut,
@@ -81,7 +104,7 @@ def falsify(sut,
         ValueError: If both n and limit are specified.
     """
 
-    if n > 0 and limit is not None:
+    if limit == 0 or limit is None:
         raise ValueError("Specify either the number of executions or a Limit object.")
     
     if n > 0:
@@ -133,14 +156,14 @@ def generate_critical_tests(sut,
     if n > 0 and limit is not None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
-    if n > 0:
-        limit = CriticalTestCount(n)
+    if type(limit) == int:
+        limit = ExecutionCount(limit)
 
     if generator is not None and test_heuristic is not None:
         raise ValueError("Specify either a generator or a test heuristic.")
     
     if test_heuristic is None:
-        exploit_generator = as_ZeroLevelGenerator(generator)
+        exploit_generator = as_ZeroLevelGenerator(generator, sut)
         resources_for_exploration = 0.2 if exploit_generator else 1
         tester = ExploreExploitOneGoal(
             sut=as_SystemUnderTest(sut),
@@ -196,7 +219,7 @@ def generate_critical_tests(sut,
 
     return critical_results, results, tester
 
-def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: Limit = None):
+def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform", ):
     """
     Generates tests offline for a given system under test (SUT).
     
@@ -214,17 +237,18 @@ def generate_tests_offline(sut, n: int = 0, generator: str = "Uniform", limit: L
         AssertionError: If LHS sampling plan is used without specifying the number of tests.
         Exception: If an unknown generator string is provided.
     """
-    if n > 0 and limit is not None:
+    if limit == 0 or limit is None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
-    if n > 0:
-        limit = TestCount(n)
+    if type(limit) == int:
+        limit = TestCount(limit)
 
     if not isinstance(generator, ZeroLevelGenerator):
         match generator:
             case "Uniform":
                 mo = Uniform()
             case "LHS":
+                n = limit.get_limit("generated_tests")
                 assert n > 0, "LHS sampling plan requires to know the number of tests in advance"
                 mo = LHS({"samples": n})
             case "Halton":

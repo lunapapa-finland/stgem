@@ -22,3 +22,4 @@ scikit-learn
 commonmark
 myst-parser
 sphinx_rtd_theme
+plotly

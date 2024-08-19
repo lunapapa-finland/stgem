@@ -159,6 +159,9 @@ class Limit:
 
         return result
 
+    def get_limit(self, limit):
+        return self.limits[limit]
+
     def remaining(self):
         """
         Return the minimum remaining quantity among all quantities as a number in [0,1].
