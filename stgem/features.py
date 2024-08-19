@@ -9,12 +9,12 @@ class Feature:
     """Base class for the feature."""
 
     def __init__(self, name=""):
-        """
-        Initialize the Feature object.
+        """Initialize a Feature object.
 
         Args:
             name (str, optional): The name of the feature. Default is an empty string.
         """
+
         self._name = name
         self._value = None
 
@@ -581,12 +581,11 @@ class RealVector(Feature):
 
 class Signal(Feature):
     """A feature that represents a raw signal (real-valued function of time)
-    that can have arbitrary many samples. A raw signal cannot be packed or
+    that can have arbitrary many samples. A signal cannot be packed or
     unpacked."""
 
     def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=True):
-        """
-        Initialize the Signal object.
+        """Initialize a Signal feature.
 
         Args:
             name (str, optional): Name of the signal. Defaults to empty.
@@ -609,9 +608,10 @@ class Signal(Feature):
 
     @property
     def dimension(self):
-        """Return the dimension of the signal, which is 2 (timestamps and values)."""
+        """Return the dimension of the signal, which is 1 (single 2D-array of
+        timestamps and values)."""
 
-        return 2
+        return 1
 
     @property
     def range(self):
@@ -627,21 +627,23 @@ class Signal(Feature):
         Pack the signal.
 
         Raises:
-            Exception: A raw signal cannot be packed.
+            Exception: A signal cannot be packed.
         """
-        # We could in principle pack a raw signal (the only problem for
-        # unpacking is the unspecified length), but we do not see a current use
-        # for this feature, so we skip implementing it.
-        raise Exception("A raw signal cannot be packed.")
+
+        # We could in principle pack a signal (the only problem for unpacking
+        # is the unspecified length), but we do not see a current use for this
+        # feature, so we skip implementing it.
+        raise Exception("A signal cannot be packed.")
 
     def unpack(self, x):
         """
         Unpack the signal.
 
         Raises:
-            Exception: A raw signal cannot be unpacked.
+            Exception: A signal cannot be unpacked.
         """
-        raise Exception("A raw signal cannot be unpacked.")
+
+        raise Exception("A signal cannot be unpacked.")
 
     def set(self, values):
         """
@@ -673,7 +675,9 @@ class Signal(Feature):
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 
-        self._value = [t, v]
+        self._value = np.empty(shape=(2, len(t)))
+        self._value[0,:] = t
+        self._value[1,:] = v
 
 
 class SignalRepresentation(RealVector):

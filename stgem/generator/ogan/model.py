@@ -4,14 +4,12 @@ import importlib
 import numpy as np
 import torch
 
-from stgem import config, SearchSpace
-from stgem import filter_arguments
-from stgem import logging
+from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.exceptions import AlgorithmException
 from stgem.generator.model import Model
 
-
 class OGAN_Model(Model):
+
     default_parameters = {
         "optimizer": "Adam",
         "discriminator_lr": 0.001,
@@ -27,10 +25,12 @@ class OGAN_Model(Model):
             "hidden_neurons": [128, 128, 128],
             "hidden_activation": "leaky_relu"
         },
-        "discriminator_mlm": "DiscriminatorNetwork",
+        "discriminator_mlm": "DiscriminatorNetwork1dConv",
         "discriminator_mlm_parameters": {
-            "hidden_neurons": [128, 128, 128],
-            "hidden_activation": "leaky_relu"
+            "feature_maps": [16, 16],
+            "kernel_sizes": [[2,2], [2,2]],
+            "convolution_activation": "leaky_relu",
+            "dense_neurons": 128
         },
         "train_settings_init": {
             "epochs": 1,
@@ -49,6 +49,84 @@ class OGAN_Model(Model):
         self.modelG = None
         self.modelD = None
 
+    def setup(self, search_space: SearchSpace):
+        super().setup(search_space)
+
+        # Infer input and output dimensions for ML models.
+        self.parameters["generator_mlm_parameters"]["output_shape"] = self.search_space.input_dimension
+        self.parameters["discriminator_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
+
+        self._initialize()
+
+    def _initialize(self, hard_reset=False):
+        # Load the specified generator and discriminator machine learning
+        # models unless they are already loaded.
+        module = importlib.import_module("stgem.generator.ogan.mlm")
+        generator_class = getattr(module, self.generator_mlm)
+        discriminator_class = getattr(module, self.discriminator_mlm)
+        
+        if self.modelG is None or hard_reset:
+            self.modelG = generator_class(rng=self.search_space.rng, **self.generator_mlm_parameters).to(config.device)
+        else:
+            self.modelG = self.modelG.to(config.device)
+        if self.modelD is None or hard_reset:
+            self.modelD = discriminator_class(rng=self.search_space.rng, **self.discriminator_mlm_parameters).to(config.device)
+        else:
+            self.modelD = self.modelD.to(config.device)
+
+        # Load the specified optimizers.
+        module = importlib.import_module("torch.optim")
+        optimizer_class = getattr(module, self.optimizer)
+        generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
+        self.optimizerG = optimizer_class(self.modelG.parameters(), **filter_arguments(generator_parameters, optimizer_class))
+        discriminator_parameters = {k[14:]: v for k, v in self.parameters.items() if k.startswith("discriminator")}
+        self.optimizerD = optimizer_class(self.modelD.parameters(), **filter_arguments(discriminator_parameters, optimizer_class))
+
+        # Loss functions.
+        def get_loss(loss_s):
+            loss_s = loss_s.lower()
+            if loss_s == "mse":
+                loss = torch.nn.MSELoss()
+            elif loss_s == "l1":
+                loss = torch.nn.L1Loss()
+            elif loss_s == "mse,logit" or loss_s == "l1,logit":
+                # When doing regression with values in [0, 1], we can use a
+                # logit transformation to map the values from [0, 1] to \R
+                # to make errors near 0 and 1 more drastic. Since logit is
+                # undefined in 0 and 1, we actually first transform the values
+                # to the interval [0.01, 0.99].
+                L = 0.001
+                g = torch.logit
+                if loss_s == "mse,logit":
+                    def f(X, Y):
+                        return ((g(0.98 * X + 0.01) - g(0.98 * Y + 0.01)) ** 2 + L * (g((1 + X - Y) / 2)) ** 2).mean()
+                else:
+                    def f(X, Y):
+                        return (torch.abs(g(0.98 * X + 0.01) - g(0.98 * Y + 0.01)) + L * torch.abs(
+                            g((1 + X - Y) / 2))).mean()
+                loss = f
+            else:
+                raise Exception("Unknown loss function '{}'.".format(loss_s))
+
+            return loss
+
+        try:
+            self.lossG = get_loss(self.generator_loss)
+            self.lossD = get_loss(self.discriminator_loss)
+        except:
+            raise
+
+    def reset(self):
+        self._initialize(hard_reset=True)
+
+    def __getstate__(self):
+        state = copy.deepcopy(self.__dict__)
+
+        state["modelG"] = state["modelG"].to("cpu") if state["modelG"] is not None else None
+        state["modelD"] = state["modelD"].to("cpu") if state["modelD"] is not None else None
+
+        return state
+
     def _generate_test(self, N=1):
         if self.modelG is None:
             raise Exception("No machine learning models available. Has the model been setup correctly?")
@@ -57,15 +135,17 @@ class OGAN_Model(Model):
             raise ValueError("The number of tests should be positive.")
 
         training_G = self.modelG.training
+
         # Generate uniform noise in [-1, 1].
-        noise = (torch.rand(size=(N, self.modelG.input_shape)) * 2 - 1).to(config.device)
+        noise = (torch.rand(N, self.modelG.input_shape, generator=self.search_space.get_rng("torch")) * 2 - 1).to(config.device)
+        
+        # Pass the noise through the generator.
         self.modelG.train(False)
         result = self.modelG(noise)
-
         if torch.any(torch.isinf(result)) or torch.any(torch.isnan(result)):
             raise AlgorithmException("Generator produced a test with inf or NaN entries.")
-
         self.modelG.train(training_G)
+
         return result.cpu().detach().numpy()
 
     def generate_test(self, N=1):
@@ -103,86 +183,6 @@ class OGAN_Model(Model):
         test_tensor = torch.from_numpy(test).float().to(config.device)
         return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
 
-    def setup(self, search_space: SearchSpace):
-        super().setup(search_space)
-
-        # Infer input and output dimensions for ML models.
-        self.parameters["generator_mlm_parameters"]["output_shape"] = self.search_space.input_dimension
-        self.parameters["discriminator_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
-
-        self._initialize()
-
-    def _initialize(self, hard_reset=False):
-        # Load the specified generator and discriminator machine learning
-        # models unless they are already loaded.
-        module = importlib.import_module("stgem.generator.ogan.mlm")
-        generator_class = getattr(module, self.generator_mlm)
-        discriminator_class = getattr(module, self.discriminator_mlm)
-
-        if self.modelG is None or hard_reset:
-            self.modelG = generator_class(**self.generator_mlm_parameters).to(config.device)
-        else:
-            self.modelG = self.modelG.to(config.device)
-        if self.modelD is None or hard_reset:
-            self.modelD = discriminator_class(**self.discriminator_mlm_parameters).to(config.device)
-        else:
-            self.modelD = self.modelD.to(config.device)
-
-        # Load the specified optimizers.
-        module = importlib.import_module("torch.optim")
-        optimizer_class = getattr(module, self.optimizer)
-        generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
-        self.optimizerG = optimizer_class(self.modelG.parameters(),
-                                          **filter_arguments(generator_parameters, optimizer_class))
-        discriminator_parameters = {k[14:]: v for k, v in self.parameters.items() if k.startswith("discriminator")}
-        self.optimizerD = optimizer_class(self.modelD.parameters(),
-                                          **filter_arguments(discriminator_parameters, optimizer_class))
-
-        # Loss functions.
-        def get_loss(loss_s):
-            loss_s = loss_s.lower()
-            if loss_s == "mse":
-                loss = torch.nn.MSELoss()
-            elif loss_s == "l1":
-                loss = torch.nn.L1Loss()
-            elif loss_s == "mse,logit" or loss_s == "l1,logit":
-                # When doing regression with values in [0, 1], we can use a
-                # logit transformation to map the values from [0, 1] to \R
-                # to make errors near 0 and 1 more drastic. Since logit is
-                # undefined in 0 and 1, we actually first transform the values
-                # to the interval [0.01, 0.99].
-                L = 0.001
-                g = torch.logit
-                if loss_s == "mse,logit":
-                    def f(X, Y):
-                        return ((g(0.98 * X + 0.01) - g(0.98 * Y + 0.01)) ** 2 + L * (g((1 + X - Y) / 2)) ** 2).mean()
-                else:
-                    def f(X, Y):
-                        return (torch.abs(g(0.98 * X + 0.01) - g(0.98 * Y + 0.01)) + L * torch.abs(
-                            g((1 + X - Y) / 2))).mean()
-                loss = f
-            else:
-                raise Exception("Unknown loss function '{}'.".format(loss_s))
-
-            return loss
-
-        try:
-            self.lossG = get_loss(self.generator_loss)
-            self.lossD = get_loss(self.discriminator_loss)
-        except:
-            raise
-
-    def __getstate__(self):
-        state = copy.deepcopy(self.__dict__)
-
-        state["modelG"] = state["modelG"].to("cpu") if state["modelG"] is not None else None
-        state["modelD"] = state["modelD"].to("cpu") if state["modelD"] is not None else None
-
-        return state
-
-    def reset(self):
-        self._initialize(hard_reset=True)
-
     def train_with_batch(self, dataX, dataY, train_settings=None):
         """
         Train the OGAN with a batch of training data.
@@ -216,8 +216,7 @@ class OGAN_Model(Model):
 
         # Unpack values from the train_settings dictionary.
         discriminator_epochs = train_settings["discriminator_epochs"] if "discriminator_epochs" in train_settings else 1
-        generator_batch_size = train_settings[
-            "generator_batch_size"] if "generator_batch_size" in train_settings else 32
+        generator_batch_size = train_settings["generator_batch_size"] if "generator_batch_size" in train_settings else 32
 
         # Save the training modes for restoring later.
         training_D = self.modelD.training
@@ -238,8 +237,7 @@ class OGAN_Model(Model):
 
         m = np.mean(D_losses)
         if discriminator_epochs > 0:
-            logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0],
-                                                                                     D_losses[-1], m))
+            logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0], D_losses[-1], m))
 
         self.modelD.train(False)
 
@@ -257,7 +255,7 @@ class OGAN_Model(Model):
         inputs = np.zeros(shape=(self.noise_batch_size, self.modelG.input_shape))
         k = 0
         while k < inputs.shape[0]:
-            noise = torch.rand(1, self.modelG.input_shape) * 2 - 1
+            noise = torch.rand(1, self.modelG.input_shape, generator=self.search_space.get_rng("torch")) * 2 - 1
             new_test = self.modelG(noise.to(config.device)).cpu().detach().numpy()
             # TODO: Currently this can cause an infinite loop, so validity
             # check is disabled. On the other hand, it would make sense update
@@ -290,9 +288,7 @@ class OGAN_Model(Model):
 
         m = np.mean(G_losses)
         if self.noise_batch_size > 0:
-            logging.debug(
-                "Generator steps {}, Loss: {} -> {}, mean {}".format(self.noise_batch_size // generator_batch_size + 1,
-                                                                     G_losses[0], G_losses[-1], m))
+            logging.debug("Generator steps {}, Loss: {} -> {}, mean {}".format(self.noise_batch_size // generator_batch_size + 1, G_losses[0], G_losses[-1], m))
 
         self.modelG.train(False)
 

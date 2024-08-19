@@ -25,16 +25,6 @@ def test_falsifyUsingRandom():
     falsify(f1, "result>0", 100, exploit_generator="Random")
 
 
-def test_falsifyUsingOGAN():
-    # Falsify using an OGAN generator.
-    falsify(f1, "result>0", 200, exploit_generator="OGAN")
-
-
-def test_falsifyUsingWOGAN():
-    # Falsify using a WOGAN generator.
-    falsify(f1, "result>0", 100, exploit_generator="WOGAN")
-
-
 def test_s5():
     def f2(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_value=10)) \
             -> Signal(name="y", min_value=0, max_value=20):

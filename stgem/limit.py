@@ -35,11 +35,29 @@ class Limit:
             # This is to work around Python variable scoping.
             return lambda quantities: quantities[q]
 
-        self.report = {q: make_func(q) for q in self.quantities}
+        self.report = {q:make_func(q) for q in self.quantities}
 
         # Set up the limits if available.
         if limits is not None:
             self.update_limits(limits)
+    
+    def __str__(self):
+        # Here we define some shorthand identifier for various possible quantities.
+        short = {
+            "executed_tests": "E",
+            "critical_test_count": "C",
+            "wall_time": "WT",
+        }
+        s = ""
+        for quantity in self.quantities:
+            if self.limits[quantity] != math.inf:
+                short = short[quantity] if quantity in short else quantity
+                value = self.report[quantity](self.quantities)
+                if isinstance(value, float):
+                    value = round(value, 1)
+                s += "{}:{}/{} ".format(short, value, self.limits[quantity])
+            
+        return s[:-1]
 
     def __and__(self, other):
         """
@@ -200,8 +218,7 @@ class ResourceLimit(Limit):
 
     wall_time: How much wall time has passed since the method start was called"""
 
-    default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time",
-                          "wall_time"]
+    default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time", "wall_time"]
 
     def __init__(self, limits: dict[str, float | int] = None):
         super().__init__(limits)
@@ -215,8 +232,7 @@ class ResourceLimit(Limit):
         # Set up (automatic) wall time reporting. We start automatic wall time
         # consumption only when the start method has been called.
         self.initial_wall_time = None
-        self.report["wall_time"] = lambda \
-                quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
+        self.report["wall_time"] = lambda quantities: time.perf_counter() - self.initial_wall_time if self.initial_wall_time is not None else 0
 
     def start(self):
         """Starts the wall time measurement"""
@@ -274,6 +290,9 @@ class CombinedLimit(Limit):
                 self.goals.append(limit)
             else:
                 raise ValueError("Combined limits can only be Resource objects or Goal objects.")
+    
+    def __str__(self):
+        return " ".join(str(q) for q in self.resources) + " " + " ".join(str(q) for q in self.goals)
 
     def __and__(self, other):
         """

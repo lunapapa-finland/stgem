@@ -125,8 +125,8 @@ class STLRobustness(Monitor):
                 raise ValueError("STL robustness scaling is enabled but no range is provided for variable '{}'.".format(var))
 
             if isinstance(fv.feature(var), Signal):
-                timestamps = fv[var][0]
-                values = fv[var][1]
+                timestamps = fv[var][0,:]
+                values = fv[var][1,:]
             elif isinstance(fv.feature(var), SignalRepresentation):
                 timestamps, values = fv.feature(var).synthesize_signal()
             elif np.isscalar(fv[var]):

@@ -28,7 +28,7 @@ def test_offline_test_generation():
 
 def test_offline_test_generation2():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
-                                   generator=RandomGenerator(model=LHS({"samples": 20})),
+                                   generator=RandomGenerator(models=LHS({"samples": 20})),
                                    limit=TestCount(20))
     results = run(tester)
 

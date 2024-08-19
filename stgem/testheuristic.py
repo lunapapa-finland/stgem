@@ -4,13 +4,13 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from stgem import logging
+from stgem import logging, merge_dictionary
 from stgem.generator import ZeroLevelGenerator
 from stgem.limit import Limit
 from stgem.monitor import Monitor
+from stgem.rng import RandomNumberGenerator
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
-
 
 # TODO: Currently when TestHeuristic.run is called a second time, there are
 # side effects from the previous run. How do we handle this? Do we want to be
@@ -19,17 +19,59 @@ from stgem.sut import SystemUnderTest
 class TestHeuristic():
     """
     Abstract base class for test heuristics. Defines the basic interface and common functionality
-    for a test heuristics with a limit on resources or test executions.
+    for a test heuristic with a limit on resources or test executions.
     
     Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
     """
+    
+    default_parameters = {}
 
-    def __init__(self, limit: Limit):
+    def __init__(self,
+                 sut: SystemUnderTest,
+                 limit: Limit,
+                 parameters: dict = None):
+        self.parameters = parameters if parameters is not None else {}
+        self.parameters = merge_dictionary(self.parameters, self.default_parameters)
+        self.sut = sut
         self.limit = limit
+        
+        self.rng = None
+        self.search_space = None
 
-    def setup(self, seed=None):
-        pass
+        self.min_objective = 1
+        
+        self.setup_done = False
+
+    def __getattr__(self, name):
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
+            return self.parameters.get(name)
+        else:
+            raise AttributeError(name)
+
+    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
+        if self.setup_done: return
+        
+        # Setup the random number generator. Either use the provided RNG or
+        # create a new one using the given seed (if seed is None, then a random
+        # seed will be used).
+        if seed is not None and rng is not None:
+            raise ValueError("Specify either a random seed or a random number generator.")
+        
+        if rng is None:
+            rng = RandomNumberGenerator(seed=seed)
+        
+        self.rng = rng
+        
+        # Setup the search space.
+        self.search_space = SearchSpace(input_vector=self.sut.new_ifv(), rng=self.rng)
+
+        # Start the limit tracking (in case of wall time etc.).
+        self.limit.start()
+        
+        self.setup_done = True
 
     def step(self) -> dict:
         """
@@ -50,8 +92,7 @@ class TestHeuristic():
         pass
 
     def _append_data(self, data: pd.DataFrame, step_result: dict):
-        """
-        Appends the results of a step to the collected data.
+        """Appends the results of a step to the collected data.
         
         Parameters:
         data (pd.DataFrame): The dataframe containing all collected data.
@@ -60,25 +101,28 @@ class TestHeuristic():
         Returns:
         pd.DataFrame: Updated dataframe with the new step results.
         """
+
         i = data.shape[0] + 1
-        new_data = pd.DataFrame(columns=step_result.keys(), index=[i])
+        new_data = pd.DataFrame(columns=["idx"] + list(step_result.keys()))
+        new_data.loc[i, "idx"] = i
         # convert columns containing numpy arrays to object
         for k, v in step_result.items():
             if not np.isscalar(v):
                 new_data[k].astype(object)
-        for k in step_result.keys():
+        for k in step_result:
             new_data.loc[i, k] = step_result[k]
         data = pd.concat([data, new_data])
         return data
 
 
-def run(th: TestHeuristic, quiet=False):
+def run(th: TestHeuristic, seed=None, quiet=False):
     """
     Run the test heuristic by calling the method step repeatedly until
     the stopping condition defined by a Limit object is satisfied.
 
     Args:
         th: Test heuristic to run
+        seed: Seed to run the test heuristic.
         quiet (bool, optional): If True, suppresses logging output. Defaults to False.
 
     Returns:
@@ -88,20 +132,32 @@ def run(th: TestHeuristic, quiet=False):
     assert th is not None
 
     data = pd.DataFrame()
-    th.setup()
+    th.setup(seed=seed)
+
+    def get_bar_text(limit, step_result):
+        if step_result is None or "objective" not in step_result:
+            return str(limit)
+        else:
+            if "estimated_objective" in step_result:
+                return str(limit) + " O:{:.3f} ({:.3f})".format(step_result["objective"], step_result["estimated_objective"])
+            else:
+                return str(limit) + " O:{:.3f}".format(step_result["objective"])
+
 
     # This loops forever if the step method does not ensure that the
     # stopping condition is eventually satisfied.
     logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
+    step_result = None
     with logging_display as bar:
-        while True:
+        while not th.limit.finished():
             step_result = th.step()
+            # TODO: Is this the right place?
             th.limit.add("generated_tests")
             data = th._append_data(data, step_result)
             th.finalize_step(data, step_result)
+            bar.text(get_bar_text(th.limit, step_result))
             bar(1 - th.limit.remaining())
-            if th.limit.finished():
-                break
+        bar.text(get_bar_text(th.limit, step_result))
         bar(1)
     th.finalize_run(data)
     data = data.infer_objects()
@@ -195,8 +251,10 @@ class OfflineTestGeneration(TestHeuristic):
         ss (SearchSpace, optional): The search space. Defaults to None.
     """
 
-    def __init__(self, sut: SystemUnderTest, generator: ZeroLevelGenerator, limit: Limit):
-        super().__init__(limit)
+    def __init__(self,
+                 sut: SystemUnderTest,
+                 generator: ZeroLevelGenerator,
+                 limit: Limit):
         """
         Initializes the OfflineTestGeneration with a system under test, generator, and limit.
         
@@ -205,19 +263,17 @@ class OfflineTestGeneration(TestHeuristic):
             generator (ZeroLevelGenerator): The generator used for test generation.
             limit (Limit): The limit object to define resource or execution limits.
         """
-        self.ss = None
-        self.sut = sut
+
+        super().__init__(sut, limit)
+        self.search_space = None
         self.generator = generator
 
-    def setup(self, seed=None):
-        """
-        Sets up the search space and generator for the offline test generation.
-        
-        Args:
-            seed (int, optional): Seed for random number generation. Defaults to None.
-        """
-        self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
-        self.generator.setup(search_space=self.ss)
+    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
+        if self.setup_done: return
+        super().setup(seed=seed, rng=rng)
+
+        self.generator.setup(search_space=self.search_space)
+
         self.limit.start()
 
     def step(self):
@@ -229,7 +285,7 @@ class OfflineTestGeneration(TestHeuristic):
         """
         # This assumes that the user has set a limit to test generation.
         # Otherwise an infinite loop might be encountered.
-        input_fv, _ = self.generator.generate_next(remaining=self.limit.remaining())
+        input_fv, _, _ = self.generator.generate_next(remaining=self.limit.remaining())
         return input_fv.to_dict()
 
 
@@ -244,8 +300,8 @@ class ExploreExploitOneGoal(TestHeuristic):
         goal (Monitor): The monitor defining the goal.
         resources_for_exploration (float): Proportion of resources allocated for exploration.
         resources_for_training (float): Proportion of resources allocated for training.
-        fitness_threshold (float): Threshold for fitness to be considered critical.
-        min_fitness (float): Minimum fitness observed.
+        objective_threshold (float): Threshold for objective to be considered critical.
+        min_objective (float): Minimum objective observed.
     """
 
     def __init__(self,
@@ -256,7 +312,7 @@ class ExploreExploitOneGoal(TestHeuristic):
                  limit: Limit,
                  resources_for_exploration: float = 0.2,
                  resources_for_training: float = 0.8,
-                 fitness_threshold: float = 0.0):
+                 objective_threshold: float = 0.0):
         """
         Initializes the ExploreExploitOneGoal with system under test, generators, goal, and limits.
         
@@ -268,10 +324,9 @@ class ExploreExploitOneGoal(TestHeuristic):
             limit (Limit): The limit object to define resource or execution limits.
             resources_for_exploration (float, optional): Proportion of resources allocated for exploration. Defaults to 0.2.
             resources_for_training (float, optional): Proportion of resources allocated for training. Defaults to 0.8.
-            fitness_threshold (float, optional): Threshold for fitness to be considered critical. Defaults to 0.0.
+            objective_threshold (float, optional): Threshold for objective to be considered critical. Defaults to 0.0.
         """
-        super().__init__(limit)
-        self.sut = sut
+        super().__init__(sut=sut, limit=limit)
 
         self.explore_generator = explore_generator
         self.exploit_generator = exploit_generator
@@ -281,74 +336,101 @@ class ExploreExploitOneGoal(TestHeuristic):
         self.resources_for_exploration = resources_for_exploration
         self.resources_for_training = resources_for_training
 
-        self.min_fitness = 1.0
-        self.fitness_threshold = fitness_threshold
+        self.min_objective = 1.0
+        self.objective_threshold = objective_threshold
 
     def __str__(self):
         return self.__class__.__name__ + "(" + str(self.explore_generator) + "," + str(self.exploit_generator) + ")"
 
-    def setup(self, seed: int = None):
+    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
         """
         Sets up the search space and generators for exploration and exploitation.
         
         Args:
             seed (int, optional): Seed for random number generation. Defaults to None.
         """
-        # Set up the search space.
-        self.ss = SearchSpace(input_vector=self.sut.new_ifv(), seed=seed)
+        
+        if self.setup_done: return
+        super().setup(seed=seed, rng=rng)
 
         # Set up the generators.
-        self.explore_generator.setup(search_space=self.ss)
+        self.explore_generator.setup(search_space=self.search_space)
         if self.exploit_generator:
-            self.exploit_generator.setup(search_space=self.ss)
+            self.exploit_generator.setup(search_space=self.search_space)
 
-        # Start the limit  tracking (in case of wall time etc.).
+        # Start the limit tracking (in case of wall time etc.).
         self.limit.start()
+    
+    def select_generator(self):
+        """Selects an appropriate generator based on the used resources.
 
-    def select_and_train_generator(self):
-        """
-        Selects and trains the appropriate generator based on the remaining resources.
-        
         Returns:
-            ZeroLevelGenerator: The selected generator (explore or exploit).
+            ZeroLevelGenerator: The selected generator.
         """
+        
         resources_remaining = self.limit.resources_remaining()
         use_explore_generator = resources_remaining > 1 - self.resources_for_exploration
-        train_generator = resources_remaining > 1 - self.resources_for_training
 
         if use_explore_generator:
-            generator = self.explore_generator
+            return self.explore_generator
         else:
-            generator = self.exploit_generator
-            if train_generator:
-                generator.train_on_search_space(remaining=resources_remaining)
-        return generator
+            return self.exploit_generator
+    
+    def train_generator(self, generator):
+        """Trains the given generator if training resources allow it."""
+
+        resources_remaining = self.limit.resources_remaining()
+        train_generator = resources_remaining > 1 - self.resources_for_training
+        if train_generator:
+            training_performance = generator.train_on_search_space(remaining=resources_remaining)
+        else:
+            training_performance = {}
+
+        return training_performance
 
     def step(self):
         """
         Performs a single step of the explore-exploit heuristic.
         
         Returns:
-            dict: The result of the step, including generator used, fitness, input and output feature vectors.
+            dict: The result of the step, including generator used, objective, input and output feature vectors.
         """
 
-        generator = self.select_and_train_generator()
+        # Select the generator to be trained and which is to be used to
+        # generate a test with.
+        generator = self.select_generator()
+        
+        # Train the generator.
+        training_performance = self.train_generator(generator)
+        if "training_time" in training_performance:
+            self.limit.add("training_time", training_performance["training_time"])
 
+        # Generate a test.
         resources_remaining = self.limit.remaining()
-
-        # This assumes that the user has set a limit to test generation.
-        # Otherwise an infinite loop might be encountered.
-        input_fv, robustness_estimation = generator.generate_next(remaining=resources_remaining)
-        output_fv = self.sut.execute_test_fv(input_fv)
+        input_fv, objective_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
+        if "generation_time" in generation_performance:
+            self.limit.add("generation_time", generation_performance["generation_time"])
+        
+        # Execute a test.
+        output_fv, output_features = self.sut.execute_test_fv(input_fv)
         self.limit.add("executed_tests")
+        if "execution_time" in output_features:
+            self.limit.add("execution_time", output_features["execution_time"])
 
-        fitness = self.goal(input_fv | output_fv)
-        if fitness <= self.fitness_threshold:
+        # Find objective for the system trace.
+        objective = self.goal(input_fv | output_fv)
+        if objective <= self.objective_threshold:
             self.limit.add("critical_test_count")
-        self.min_fitness = min(fitness, self.min_fitness)
-        self.ss.record(input_fv, fitness)
+        self.min_objective = min(objective, self.min_objective)
 
-        r = {'generator': generator.__class__.__name__, 'fitness': fitness} | input_fv.to_dict() | output_fv.to_dict()
+        self.search_space.record(input_fv, objective)
+
+        r = {
+            "generator": generator.__class__.__name__,
+            "objective": objective,
+            "estimated_objective": objective_estimate
+        }
+        r = r | input_fv.to_dict() | output_fv.to_dict()
         return r
 
 
@@ -364,7 +446,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
         Returns:
             ZeroLevelGenerator: The selected generator (explore or exploit).
         """
-        if self.ss.rng.rand() < self.min_fitness + 0.05:
+        if self.search_space.rng.rand() < self.min_objective + 0.05:
             generator = self.explore_generator
         else:
             generator = self.exploit_generator

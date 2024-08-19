@@ -6,15 +6,19 @@ from scipy.stats import qmc
 from stgem import SearchSpace
 from stgem.generator.model import Model
 
-
 class Random_Model(Model):
-
+    """Base class for random generator models."""
+    
     def __init__(self, parameters: dict = None):
         super().__init__(parameters)
+        self.random_func = None
+    
+    def setup(self, search_space: SearchSpace):
+        super().setup(search_space)
+        rng = self.search_space.get_rng("numpy")
+        self.random_func = lambda: rng.uniform(-1, 1, size=self.input_dimension)
 
-        self.random_func = lambda: np.random.uniform(-1, 1, size=self.input_dimension)
-
-    def _generate_test(self, N: int = 1, random_func: Callable[[], float] = None):
+    def _generate_test(self, N: int = 1, random_func: Callable[[], np.array] = None):
         result = np.empty(shape=(N, self.input_dimension))
         for i in range(N):
             result[i, :] = random_func()
@@ -27,10 +31,8 @@ class Random_Model(Model):
     def predict_objective(self, test):
         return np.array([1.0])
 
-
 class Uniform(Random_Model):
-    """Implements a random test model which directly uses the sampling provided by
-    the SUT."""
+    """Samples the search space uniformly randomly."""
 
     default_parameters = {"min_distance": 0.0}
 
@@ -38,7 +40,7 @@ class Uniform(Random_Model):
         super().__init__(parameters)
         self.used_points = None
 
-    def setup(self, search_space):
+    def setup(self, search_space: SearchSpace):
         super().setup(search_space)
 
         if self.min_distance < 0:
@@ -62,7 +64,7 @@ class Uniform(Random_Model):
         result = np.empty(shape=(N, self.input_dimension))
         c = 0
         while c < N:
-            test = self.search_space.sample_input_space()
+            test = self.random_func()
             if self.min_distance == 0 or self._satisfies_min_distance(test):
                 result[c, :] = test
                 c += 1
@@ -72,44 +74,50 @@ class Uniform(Random_Model):
 
         return result
 
-
 class Halton(Random_Model):
-    """Random sampling using a Halton sequence."""
+    """Random sampling using a Halton sequence. The current implementation is
+    nondeterministic: restoring random number state does not guarantee same
+    results."""
 
-    hal: qmc.Halton
-
-    def setup(self, search_space):
+    def setup(self, search_space: SearchSpace):
         super().setup(search_space)
 
         # Get a random seed using the search space RNG.
-        seed = int(self.search_space.rng.uniform() * 2 ** 32)
+        seed = int(self.search_space.get_rng("numpy").uniform() * 2**32)
+        # TODO: Next line should be rerun somehow to ensure determinism when
+        # the search space RNG state is restored.
         self.hal = qmc.Halton(d=self.search_space.input_dimension, scramble=True, seed=seed)
 
-        self.random_func = lambda: 2 * self.hal.random().reshape(-1) - 1
-
+        self.random_func = lambda: 2*self.hal.random().reshape(-1) - 1
 
 class LHS(Random_Model):
-    """Implements a random test model based on Latin hypercube design."""
+    """Random sampling based on Latin hypercube design. The current
+    implementation is nondeterministic: restoring random number state does not
+    guarantee same results."""
 
     def __init__(self, parameters: dict = None):
         super().__init__(parameters)
         self.current = None
         self.random_tests = None
+        self.rng = None
 
     def setup(self, search_space: SearchSpace):
         super().setup(search_space)
+        
+        if "samples" not in self.parameters:
+            raise ValueError("The 'samples' key must be provided for the algorithm for determining the random sample size.")
 
-        if not "samples" in self.parameters:
-            raise Exception("The 'samples' key must be provided for the algorithm for determining random sample size.")
+        self.rng = self.search_space.get_rng("numpy")
 
         # Create the design immediately.
-        self.random_tests = 2 * (self.lhs(self.search_space.input_dimension, samples=self.samples) - 0.5)
+        # TODO: Next line should be rerun somehow to ensure determinism when
+        # the search space RNG state is restored.
+        self.random_tests = 2*(self.lhs(self.search_space.input_dimension, samples=self.samples) - 0.5)
 
         self.current = -1
 
         def random_func(self):
             self.current += 1
-            # print(self.current, len(self.random_tests))
             if self.current >= len(self.random_tests):
                 raise Exception("Random sample exhausted.")
 
@@ -222,7 +230,7 @@ class LHS(Random_Model):
         cut = np.linspace(0, 1, samples + 1)
 
         # Fill points uniformly in each interval
-        u = self.search_space.rng.rand(samples, n)
+        u = self.rng.random(size=(samples, n))
         a = cut[:samples]
         b = cut[1:samples + 1]
         rdpoints = np.zeros_like(u)
@@ -232,17 +240,17 @@ class LHS(Random_Model):
         # Make the random pairings
         H = np.zeros_like(rdpoints)
         for j in range(n):
-            order = self.search_space.rng.permutation(range(samples))
+            order = self.rng.permutation(range(samples))
             H[:, j] = rdpoints[order, j]
 
         return H
 
-    def _lhscentered(n, samples):
+    def _lhscentered(self, n, samples):
         # Generate the intervals
         cut = np.linspace(0, 1, samples + 1)
 
         # Fill points uniformly in each interval
-        u = self.search_space.rng.rand(samples, n)
+        u = self.rng.random(size=(samples, n))
         a = cut[:samples]
         b = cut[1:samples + 1]
         _center = (a + b) / 2
@@ -250,11 +258,11 @@ class LHS(Random_Model):
         # Make the random pairings
         H = np.zeros_like(u)
         for j in range(n):
-            H[:, j] = self.search_space.rng.permutation(_center)
+            H[:, j] = self.rng.permutation(_center)
 
         return H
 
-    def _lhsmaximin(n, samples, iterations, lhstype):
+    def _lhsmaximin(self, n, samples, iterations, lhstype):
         maxdist = 0
 
         # Maximize the minimum distance between points
@@ -271,7 +279,7 @@ class LHS(Random_Model):
 
         return H
 
-    def _lhscorrelate(n, samples, iterations):
+    def _lhscorrelate(self, n, samples, iterations):
         mincorr = np.inf
 
         # Minimize the components correlation coefficients
@@ -285,7 +293,7 @@ class LHS(Random_Model):
 
         return H
 
-    def _pdist(x):
+    def _pdist(self, x):
         """
         Calculate the pair-wise point distances of a matrix
 
