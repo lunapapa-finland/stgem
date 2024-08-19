@@ -19,7 +19,7 @@ from stgem.sut import SystemUnderTest
 class TestHeuristic():
     """
     Abstract base class for test heuristics. Defines the basic interface and common functionality
-    for running test heuristics with a limit on resources or test executions.
+    for a test heuristics with a limit on resources or test executions.
     
     Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
@@ -71,113 +71,118 @@ class TestHeuristic():
         data = pd.concat([data, new_data])
         return data
 
-    def run(self, quiet=False):
-        """
-        Run the test heuristic by calling the method step repeatedly until
-        the stopping condition defined by a Limit object is satisfied.
-        
-        Args:
-            quiet (bool, optional): If True, suppresses logging output. Defaults to False.
-        
-        Returns:
-            pd.DataFrame: Collected data as a dataframe.
-        """
 
-        data = pd.DataFrame()
-        self.setup()
+def run(th: TestHeuristic, quiet=False):
+    """
+    Run the test heuristic by calling the method step repeatedly until
+    the stopping condition defined by a Limit object is satisfied.
 
-        # This loops forever if the step method does not ensure that the
-        # stopping condition is eventually satisfied.
-        logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
-        with logging_display as bar:
-            while True:
-                step_result = self.step()
-                self.limit.add("generated_tests")
-                data = self._append_data(data, step_result)
-                self.finalize_step(data, step_result)
-                bar(1 - self.limit.remaining())
-                if self.limit.finished():
-                    break
-            bar(1)
-        self.finalize_run(data)
-        data = data.infer_objects()
-        return data
+    Args:
+        th: Test heuristic to run
+        quiet (bool, optional): If True, suppresses logging output. Defaults to False.
 
-    @classmethod
-    def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1):
-        """
-        Runs multiple replicas of the test heuristic in parallel.
-        
-        Parameters:
-        n_replicas (int): Number of replicas to run.
-        seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
-        done (list, optional): A list of completed replicas. Default is None.
-        n_workers (int, optional): Number of parallel workers. Default is 1 (no multiprocessing).
-        
-        Returns:
-        tuple: A tuple containing the results dataframe and the list of completed replicas.
-        
-        Raises:
-            SystemExit: If the number of workers is less than 1.
-        """
-        if seed_factory is None:
-            seed_iterator = iter(range(1, n_replicas + 1))
-            seed_factory = (lambda: next(seed_iterator))
-        else:
-            seed_factory = seed_factory
+    Returns:
+        pd.DataFrame: Collected data as a dataframe.
+    """
 
-        # This is because the CI pipeline gets a segmentation fault for calling
-        # garbage collection for some reason.
-        garbage_collect = True
+    assert th is not None
 
-        def run_one_replica(idx, done):
-            results = pd.DataFrame()
-            if done is None:
-                done = []
+    data = pd.DataFrame()
+    th.setup()
 
-            seed = seed_factory()
-            if not idx in done:
-                algorithm = cls()
-                algorithm.setup(seed=seed)
-                result = algorithm.run()
+    # This loops forever if the step method does not ensure that the
+    # stopping condition is eventually satisfied.
+    logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
+    with logging_display as bar:
+        while True:
+            step_result = th.step()
+            th.limit.add("generated_tests")
+            data = th._append_data(data, step_result)
+            th.finalize_step(data, step_result)
+            bar(1 - th.limit.remaining())
+            if th.limit.finished():
+                break
+        bar(1)
+    th.finalize_run(data)
+    data = data.infer_objects()
+    return data
 
-                result.insert(0, "Replica", idx)
-                result.insert(1, "Seed", seed)
-                results = pd.concat([results, result], ignore_index=True)
 
-                done.append(idx)
+def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1):
+    """
+    Runs multiple replicas of the test heuristic in parallel.
 
-            # Delete generator and force garbage collection. This is
-            # especially important when using Matleb SUTs as several
-            # Matlab instances take quite a lot of memory.
-            del algorithm
-            if garbage_collect:
-                gc.collect()
+    Parameters:
+    cls: A TestHeuristic class
+    n_replicas (int): Number of replicas to run.
+    seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
+    done (list, optional): A list of completed replicas. Default is None.
+    n_workers (int, optional): Number of parallel workers. Default is 1 (no multiprocessing).
 
-            return results, done
+    Returns:
+    tuple: A tuple containing the results dataframe and the list of completed replicas.
 
+    Raises:
+        SystemExit: If the number of workers is less than 1.
+    """
+    if seed_factory is None:
+        seed_iterator = iter(range(1, n_replicas + 1))
+        seed_factory = (lambda: next(seed_iterator))
+    else:
+        seed_factory = seed_factory
+
+    # This is because the CI pipeline gets a segmentation fault for calling
+    # garbage collection for some reason.
+    garbage_collect = True
+
+    def run_one_replica(idx, done):
+        results = pd.DataFrame()
         if done is None:
             done = []
 
-        if n_workers < 1:
-            raise SystemExit("The number of workers must be positive.")
-        elif n_workers == 1:
-            # Do not use multiprocessing.
-            replicas = []
-            for idx in range(n_replicas):
-                replicas.append(run_one_replica(idx, done))
-        else:
-            # Use multiprocessing
-            indexes = range(n_replicas)
-            replicas = Parallel(n_jobs=n_workers)(delayed(run_one_replica)(i, done) for i in indexes)
+        seed = seed_factory()
+        if not idx in done:
+            algorithm = cls()
+            algorithm.setup(seed=seed)
+            result = algorithm.run()
 
-        results = pd.DataFrame()
+            result.insert(0, "Replica", idx)
+            result.insert(1, "Seed", seed)
+            results = pd.concat([results, result], ignore_index=True)
 
-        for r in replicas:
-            results = pd.concat([results, r[0]], ignore_index=True)
-            done.append(r[1])
+            done.append(idx)
+
+        # Delete generator and force garbage collection. This is
+        # especially important when using Matleb SUTs as several
+        # Matlab instances take quite a lot of memory.
+        del algorithm
+        if garbage_collect:
+            gc.collect()
 
         return results, done
+
+    if done is None:
+        done = []
+
+    if n_workers < 1:
+        raise SystemExit("The number of workers must be positive.")
+    elif n_workers == 1:
+        # Do not use multiprocessing.
+        replicas = []
+        for idx in range(n_replicas):
+            replicas.append(run_one_replica(idx, done))
+    else:
+        # Use multiprocessing
+        indexes = range(n_replicas)
+        replicas = Parallel(n_jobs=n_workers)(delayed(run_one_replica)(i, done) for i in indexes)
+
+    results = pd.DataFrame()
+
+    for r in replicas:
+        results = pd.concat([results, r[0]], ignore_index=True)
+        done.append(r[1])
+
+    return results, done
 
 
 class OfflineTestGeneration(TestHeuristic):
@@ -242,6 +247,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         fitness_threshold (float): Threshold for fitness to be considered critical.
         min_fitness (float): Minimum fitness observed.
     """
+
     def __init__(self,
                  sut: SystemUnderTest,
                  explore_generator: ZeroLevelGenerator,

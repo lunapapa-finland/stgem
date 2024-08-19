@@ -11,8 +11,7 @@ from stgem.generator.wogan import WOGAN, WOGAN_Model, wogan_parameters, wogan_mo
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import as_SystemUnderTest
-from stgem.testheuristic import ExploreExploitOneGoal
-from stgem.testheuristic import OfflineTestGeneration
+from stgem.testheuristic import run, ExploreExploitOneGoal, OfflineTestGeneration
 
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
@@ -136,7 +135,7 @@ def generate_critical_tests(sut,
         fitness_threshold=robustness_threshold
     )
     print("\nGenerating tests for not({}) using {} ".format(formula, tester))
-    results = tester.run()
+    results = run(tester)
     end = time.time()
 
     print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
@@ -212,7 +211,7 @@ def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uni
         generator=generator,
         limit=limit
     )
-    results = tester.run()
+    results = run(tester)
     end = time.time()
 
     print("{} tests generated in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
