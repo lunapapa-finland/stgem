@@ -6,7 +6,7 @@ from stgem.generator.random.model import LHS
 from stgem.limit import WallTime, TestCount
 from stgem.sut import as_SystemUnderTest
 from stgem.task import generate_tests_offline, generate_critical_tests
-from stgem.testheuristic import OfflineTestGeneration
+from stgem.testheuristic import run, OfflineTestGeneration
 
 
 # Define some arbitrary but complicated function.
@@ -23,14 +23,14 @@ def test_offline_test_generation():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
                                    generator=RandomGenerator(),
                                    limit=TestCount(20))
-    results = tester.run()
+    results = run(tester)
 
 
 def test_offline_test_generation2():
     tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
                                    generator=RandomGenerator(models=LHS({"samples": 20})),
                                    limit=TestCount(20))
-    results = tester.run()
+    results = run(tester)
 
 
 def test_offline_test_generation3():
