@@ -4,12 +4,12 @@ import pandas as pd
 
 from stgem.features import PiecewiseConstantSignal
 from stgem.generator import ZeroLevelGenerator
-from stgem.generator.diffusion import Diffusion
+from stgem.generator.diffusion import Diffusion, Diffusion_Model
 from stgem.generator.diffusion import get_parameters as get_DIFFUSION_parameters
-from stgem.generator.ogan import OGAN
+from stgem.generator.ogan import OGAN, OGAN_Model
 from stgem.generator.ogan import get_parameters as get_OGAN_parameters
 from stgem.generator.random import RandomGenerator, Uniform, LHS, Halton
-from stgem.generator.wogan import WOGAN
+from stgem.generator.wogan import WOGAN, WOGAN_Model
 from stgem.generator.wogan import get_parameters as get_WOGAN_parameters
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
@@ -25,7 +25,8 @@ from stgem.testheuristic import OfflineTestGeneration
 # TODO: Check also when n < 0 for safety.
 
 def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGenerator:
-    """Converts a string or None into a corresponding ZeroLevelGenerator object.
+    """Converts a string into a generator based on some default settings.
+    Otherwise returns the generator as is.
     
     Parameters:
         generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual ZeroLevelGenerator instance.
@@ -37,6 +38,9 @@ def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGe
     Raises:
         Exception: If an unknown generator string is provided.
     """
+    
+    if not isinstance(generator, str):
+        return generator
 
     has_signal_input = False
     if sut is not None:
@@ -52,22 +56,22 @@ def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGe
             generator = RandomGenerator()
         case "DIFFUSION":
             network_type = "convolution" if has_signal_input else "dense"
-            parameters = get_DIFFUSION_parameters("default", 1500, network_type=network_type)
+            parameters = get_DIFFUSION_parameters("default", 1500)
             generator_parameters = parameters["generator_parameters"]
             model_parameters = parameters["model_parameters"]
-            generator = Diffusion(parameters=generator_parameters, model=Diffusion_Model(model_parameters))
+            generator = Diffusion(parameters=generator_parameters, models=Diffusion_Model(model_parameters))
         case "OGAN":
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_OGAN_parameters("default", 1500, network_type=network_type)
             generator_parameters = parameters["generator_parameters"]
             model_parameters = parameters["model_parameters"]
-            generator = OGAN(parameters=generator_parameters, model=OGAN_Model(model_parameters))
+            generator = OGAN(parameters=generator_parameters, models=OGAN_Model(model_parameters))
         case "WOGAN":
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_WOGAN_parameters("default", 1500, network_type=network_type)
             generator_parameters = parameters["generator_parameters"]
             model_parameters = parameters["model_parameters"]
-            generator = WOGAN(parameters=generator_parameters, model=WOGAN_Model(model_parameters))
+            generator = WOGAN(parameters=generator_parameters, models=WOGAN_Model(model_parameters))
         case _:
             raise Exception("Unknown generator")
 
@@ -75,8 +79,7 @@ def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGe
 
 def falsify(sut,
             formula: str | STLRobustness,
-            n: int = 0,
-            limit: Limit = None,
+            limit: int | Limit = None,
             exploit_generator: str | ZeroLevelGenerator = None,
             test_heuristic: TestHeuristic = None,
             test_heuristic_parameters: dict = None,
@@ -107,8 +110,8 @@ def falsify(sut,
     if limit == 0 or limit is None:
         raise ValueError("Specify either the number of executions or a Limit object.")
     
-    if n > 0:
-        limit = ExecutionCount(n)
+    if type(limit) == int:
+        limit = ExecutionCount(limit)
 
     # We stop when the first critical test has been found.
     limit = limit & CriticalTestCount(1)
@@ -127,8 +130,7 @@ def falsify(sut,
 
 def generate_critical_tests(sut,
                             formula: str | STLRobustness,
-                            n: int = 0,
-                            limit: Limit = None,
+                            limit: int | Limit = None,
                             generator: str | ZeroLevelGenerator = None,
                             test_heuristic: TestHeuristic = None,
                             test_heuristic_parameters: dict = None,
@@ -153,7 +155,7 @@ def generate_critical_tests(sut,
         ValueError: If both n and limit are specified.
     """
 
-    if n > 0 and limit is not None:
+    if limit == 0 or limit is None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if type(limit) == int:
@@ -163,10 +165,11 @@ def generate_critical_tests(sut,
         raise ValueError("Specify either a generator or a test heuristic.")
     
     if test_heuristic is None:
+        sut = as_SystemUnderTest(sut)
         exploit_generator = as_ZeroLevelGenerator(generator, sut)
         resources_for_exploration = 0.2 if exploit_generator else 1
         tester = ExploreExploitOneGoal(
-            sut=as_SystemUnderTest(sut),
+            sut=sut,
             goal=as_robustness_monitor(formula),
             explore_generator=RandomGenerator(),
             exploit_generator=exploit_generator,
@@ -219,7 +222,7 @@ def generate_critical_tests(sut,
 
     return critical_results, results, tester
 
-def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform", ):
+def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform"):
     """
     Generates tests offline for a given system under test (SUT).
     
@@ -237,6 +240,7 @@ def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uni
         AssertionError: If LHS sampling plan is used without specifying the number of tests.
         Exception: If an unknown generator string is provided.
     """
+
     if limit == 0 or limit is None:
         raise ValueError("Specify either the number of critical tests or a Limit object.")
 

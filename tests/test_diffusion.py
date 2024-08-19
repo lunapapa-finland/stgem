@@ -5,7 +5,7 @@ from stgem.task import falsify
 
 def test_falsify_Diffusion():
     # Test falsify with a Diffusion generator.
-    falsify(MO3D(), "y1 > 10", 30, exploit_generator="Diffusion")
+    falsify(MO3D(), "y1 > 10", limit=30, exploit_generator="Diffusion")
 
 def test_Diffusion():
     # Test falsify with the diffusion test heuristic.
