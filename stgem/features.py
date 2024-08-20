@@ -800,6 +800,67 @@ class PiecewiseConstantSignal(SignalRepresentation):
         return [timestamps, values]
 
 
+class PiecewiseLinearSignal(SignalRepresentation):
+    """Represents a continuous function made up of linear pieces."""
+
+    # We assume that the signal begins from time 0.
+
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True, round_duration=True):
+        super().__init__(N_control_points=len(piece_durations) + 1, min_value=min_value, max_value=max_value, name=name, clip=clip)
+        self._piece_durations = piece_durations
+        self._sampling_period = sampling_period
+        self._round_duration = round_duration
+
+    def __str__(self):
+        duration = sum(self._piece_durations)
+        if self._round_duration:
+            duration = round(duration, 0)
+        return "PiecewiseLinearSignal(\'{}\', [{}, {}], control_points={}, duration={}, piece_durations={}, sampling_period={})".format(self._name, self._min_value, self._max_value, self._N_control_points, duration, self._piece_durations, self._sampling_period)
+
+    def synthesize_signal(self):
+        control_points = self._value
+
+        if len(control_points) != self._N_control_points:
+            raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
+
+        total_duration = sum(self._piece_durations)
+        # We round to the nearest integer to avoid problems when the piece
+        # lengths do not exactly sum to an integer.
+        if self._round_duration:
+            total_duration = round(total_duration, 0)
+        N_samples = int(total_duration / self._sampling_period) + 1
+
+        # Timestamps.
+        timestamps = self._sampling_period * np.arange(N_samples)
+
+        # Values.
+        # TODO: There can be some floating point accuracy problems here.
+        values = np.zeros(N_samples)
+        i = 0
+        offset = 0
+        a = (control_points[1] - control_points[0]) / self._piece_durations[i]
+        b = control_points[0]
+        for t in range(N_samples):
+            # Update in which segment we are in.
+            if self._sampling_period*t - offset >= self._piece_durations[i]:
+                offset += self._piece_durations[i]
+                i += 1
+                if offset < total_duration:
+                    a = (control_points[i+1] - control_points[i]) / self._piece_durations[i]
+                    b = control_points[i]
+                else:
+                    a = (control_points[-2] - control_points[-1]) / self._piece_durations[-1]
+                    b = control_points[-1]
+
+            # Relative time in the current segment.
+            T = self._sampling_period*t - offset
+            
+            # Sample from segment i.
+            v = a*T + b
+            values[t] = v
+        
+        return [timestamps, values]
+
 class Real(Feature):
     """A real number (float)."""
 
