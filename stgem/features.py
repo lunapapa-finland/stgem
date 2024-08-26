@@ -468,7 +468,7 @@ class FeatureVector(Feature):
 class RealVector(Feature):
     """A feature that is a vector of real numbers."""
 
-    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=True):
+    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=False):
         """
         Initialize the RealVector feature.
 
@@ -477,7 +477,7 @@ class RealVector(Feature):
             min_value (float, optional): The minimum value for the elements of the vector. Default is None.
             max_value (float, optional): The maximum value for the elements of the vector. Default is None.
             name (str, optional): The name of the feature. Default is an empty string.
-            clip (bool, optional): Whether to clip the values to the range [min_value, max_value]. Default is True.
+            clip (bool, optional): Whether to clip the values to the range [min_value, max_value]. Default is False.
 
         Raises:
             AssertionError: If dimension is not an integer.
@@ -556,8 +556,8 @@ class RealVector(Feature):
         self._value = 0.5 * ((M - m) * x + M + m)
 
     def set(self, value):
-        """Set the value of the real vector,
-         by default, clip is true and it will make sure the values are in the range of the real vector
+        """Set the value of the real vector, by default, clip is false and it
+        will make sure the values are in the range of the real vector.
 
         Args:
             value (iterable): The values to set for the real vector.
@@ -584,7 +584,7 @@ class Signal(Feature):
     that can have arbitrary many samples. A signal cannot be packed or
     unpacked."""
 
-    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=True):
+    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=False):
         """Initialize a Signal feature.
 
         Args:
@@ -592,7 +592,7 @@ class Signal(Feature):
             min_value (Union[int,float], optional): Minimum value of signal. Defaults to Non.
             max_value (Union[int,float], optional): Maximum value of signal. Defaults to None.
             sampling_period (Union[int,float], optional): How frequently to sample the signal. Defaults to 1.
-            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True."""
+            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to False."""
 
         super().__init__(name)
         self._min_value = min_value
@@ -672,6 +672,7 @@ class Signal(Feature):
         # Convert values.
         # We truncate the samples to timestamp length.
         v = v[:len(t)]
+        print("bort ", np.min(v), np.max(v))
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 
@@ -681,17 +682,9 @@ class Signal(Feature):
 
 
 class SignalRepresentation(RealVector):
-    """
-    Base class for signal representations that can be synthesized to signals.
+    """Base class for signal representations that can be synthesized to signals."""
 
-    Args:
-        N_control_points (int): Number of control points.
-        min_value (float, optional): The minimum value the signal can take at any point. Defaults to None.
-        max_value (float, optional): The maximum value the signal can take at any point. Defaults to None.
-        name (str, optional): Name of the signal. Defaults to "".
-        clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True.
-    """
-    def __init__(self, N_control_points=0, min_value=None, max_value=None, name="", clip=True):
+    def __init__(self, N_control_points=0, sampling_period=1, min_value=None, max_value=None, name="", clip=False):
         """
         Initialize the SignalRepresentation object.
 
@@ -700,9 +693,10 @@ class SignalRepresentation(RealVector):
             min_value (float, optional): Minimum value the signal can take at any point. Defaults to None.
             max_value (float, optional): Maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
-            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to True.
+            clip (bool, optional): Indicates if canonized values should be clipped to range. Defaults to False.
         """
         super().__init__(dimension=N_control_points, min_value=min_value, max_value=max_value, name=name, clip=clip)
+        self._sampling_period = sampling_period
         self._N_control_points = N_control_points
 
     def __str__(self):
@@ -719,13 +713,11 @@ class SignalRepresentation(RealVector):
 
 
 class PiecewiseConstantSignal(SignalRepresentation):
-    """
-    Represents a piecewise constant signal.
-    """
+    """Represents a piecewise constant signal."""
+
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True,
-                 round_duration=True):
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False, round_duration=True):
         """
         Initialize the PiecewiseConstantSignal object.
 
@@ -735,13 +727,11 @@ class PiecewiseConstantSignal(SignalRepresentation):
             min_value (float, optional): Minimum value the signal can take at any point. Defaults to None.
             max_value (float, optional): Maximum value the signal can take at any point. Defaults to None.
             name (str, optional): Name of the signal. Defaults to "".
-            clip (bool, optional): Indicates if control points should be clipped to range. Defaults to True.
+            clip (bool, optional): Indicates if control points should be clipped to range. Defaults to False.
             round_duration (bool, optional): Indicates if the summed durations should be rounded to the nearest integer. Defaults to True.
         """
-        super().__init__(N_control_points=len(piece_durations), min_value=min_value, max_value=max_value, name=name,
-                         clip=clip)
+        super().__init__(N_control_points=len(piece_durations), sampling_period=sampling_period, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations
-        self._sampling_period = sampling_period
         self._round_duration = round_duration
 
     def __str__(self):
@@ -805,10 +795,9 @@ class PiecewiseLinearSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True, round_duration=True):
-        super().__init__(N_control_points=len(piece_durations) + 1, min_value=min_value, max_value=max_value, name=name, clip=clip)
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False, round_duration=True):
+        super().__init__(N_control_points=len(piece_durations) + 1, sampling_period=sampling_period, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations
-        self._sampling_period = sampling_period
         self._round_duration = round_duration
 
     def __str__(self):
@@ -864,7 +853,7 @@ class PiecewiseLinearSignal(SignalRepresentation):
 class Real(Feature):
     """A real number (float)."""
 
-    def __init__(self, name="", min_value=None, max_value=None, clip=True):
+    def __init__(self, name="", min_value=None, max_value=None, clip=False):
         super().__init__(name)
         """
         Initialize the Real object.
@@ -873,7 +862,7 @@ class Real(Feature):
             name (str, optional): Name of the real. Defaults to empty string.
             min_value (float, optional): Minimum value this real can be. Defaults to None.
             max_value (float, optional): Maximum value this real can be. Defaults to None.
-            clip (bool, optional): Whether the set value should be clipped into the range, or raise a ValueError. Defaults to True.
+            clip (bool, optional): Whether the set value should be clipped into the range, or raise a ValueError. Defaults to False.
 
         Raises:
             ValueError: If min_value is greater than max_value.
@@ -951,3 +940,17 @@ class Real(Feature):
                 "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
         self._value = value
+
+def find_min_sampling_period(fv):
+    """Finds the minimum sampling period of the features of the given feature
+    vector if it exists. Otherwise return None."""
+    
+    m = None
+    for feature in fv.flatten_to_list():
+        if isinstance(feature, SignalRepresentation):
+            if m is None:
+                m = feature._sampling_period
+            else:
+                m = min(m, feature._sampling_period)
+    
+    return m

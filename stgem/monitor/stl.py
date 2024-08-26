@@ -3,7 +3,7 @@ from typing import Union
 import numpy as np
 
 import stgem.monitor.pystl.robustness as STL
-from stgem.features import FeatureVector, Signal, SignalRepresentation
+from stgem.features import FeatureVector, Signal, SignalRepresentation, find_min_sampling_period
 from stgem.monitor import Monitor
 from stgem.monitor.pystl.parser import parse
 
@@ -33,9 +33,10 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    def __init__(self, formula: str | STL.STL, sampling_period: float | None = None, default_strict_horizon_check=True, default_scale=False):
+    def __init__(self, formula: str | STL.STL, default_sampling_period: float | None = None, default_strict_horizon_check=True, default_scale=False):
         super().__init__()
 
+        self.default_sampling_period = default_sampling_period
         self.default_scale = default_scale
         self.default_strict_horizon_check = default_strict_horizon_check
 
@@ -45,7 +46,6 @@ class STLRobustness(Monitor):
         else:
             self.formula = parse(formula)
             self.formula_str = formula
-        self.sampling_period = sampling_period
 
         self._setup_formula()
 
@@ -93,25 +93,26 @@ class STLRobustness(Monitor):
             if x.upper_time_bound > 0 and x.upper_time_bound < smallest:
                 smallest = x.upper_time_bound
         smallest /= K
-        if self.sampling_period is not None:
-            self.sampling_period = min(smallest, self.sampling_period)
+        if self.default_sampling_period is not None:
+            self.default_sampling_period = min(smallest, self.default_sampling_period)
         else:
-            self.sampling_period = smallest
+            self.default_sampling_period = smallest
 
-    def _adjust_time_bounds(self, horizon):
+    def _adjust_time_bounds(self, horizon, sampling_period=None):
+        sampling_period = sampling_period if sampling_period is not None else self.default_sampling_period
         for x in self.time_bounded:
             x.old_lower_time_bound = x.lower_time_bound
             x.old_upper_time_bound = x.upper_time_bound
-            x.lower_time_bound = int(x.lower_time_bound / self.sampling_period)
-            x.upper_time_bound = int(x.upper_time_bound / self.sampling_period)
-        return int(horizon / self.sampling_period)
+            x.lower_time_bound = int(x.lower_time_bound / sampling_period)
+            x.upper_time_bound = int(x.upper_time_bound / sampling_period)
+        return int(horizon / sampling_period)
 
     def _reset_time_bounds(self):
         for x in self.time_bounded:
             x.lower_time_bound = x.old_lower_time_bound
             x.upper_time_bound = x.old_upper_time_bound
 
-    def _evaluate_signal_fv(self, fv: FeatureVector, strict_horizon_check: bool = True, scale: bool = False) -> float:
+    def _evaluate_signal_fv(self, fv: FeatureVector, sampling_period: float | None = None, strict_horizon_check: bool = True, scale: bool = False) -> float:
         ranges = fv.ranges
 
         # TODO: Do signals and scalars work well when mixed?
@@ -138,9 +139,9 @@ class STLRobustness(Monitor):
 
             args[var] = [timestamps, values, ranges[var]]
 
-        return self._evaluate_signal_dict(args, strict_horizon_check=strict_horizon_check, scale=scale)
+        return self._evaluate_signal_dict(args, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
 
-    def _evaluate_signal_dict(self, d, strict_horizon_check: bool = True, scale: bool = False) -> float:
+    def _evaluate_signal_dict(self, d, sampling_period: float | None = None, strict_horizon_check: bool = True, scale: bool = False) -> float:
         """
         Here we find the robustness at time 0.
 
@@ -176,7 +177,8 @@ class STLRobustness(Monitor):
             if scale:
                 signal_ranges[k] = v[2]
 
-        trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=self.sampling_period)
+        sampling_period = sampling_period if sampling_period is not None else self.default_sampling_period
+        trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=sampling_period)
 
         # Use integer timestamps.
         trajectories.timestamps = np.arange(len(trajectories.timestamps))
@@ -186,14 +188,11 @@ class STLRobustness(Monitor):
 
         # Allow slight inaccuracy in horizon check.
         if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
-            adjusted_max_time = int(trajectories.timestamps[-1] * self.sampling_period)
+            adjusted_max_time = int(trajectories.timestamps[-1] * sampling_period)
             self._reset_time_bounds()
-            raise Exception(
-                "The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(
-                    self.horizon, adjusted_max_time))
+            raise Exception("The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(self.horizon, adjusted_max_time))
 
-        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories,
-                                                                                        signal_ranges=signal_ranges)
+        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories, signal_ranges=signal_ranges)
 
         # Reset time bounds. This allows reusing the formulas.
         self._reset_time_bounds()
@@ -262,19 +261,27 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
 robustness_monitor = STLRobustness
 
 
-def as_robustness_monitor(formula: Union[str, STLRobustness], scale=True, strict_horizon_check=True) -> STLRobustness:
-    """
-    Create an STLRobustness monitor from a formula.
+def as_robustness_monitor(formula: Union[str, STLRobustness], input_fv: FeatureVector | None = None, sampling_period: float | None = None, scale=True, strict_horizon_check=True) -> STLRobustness:
+    """Create an STLRobustness monitor from a formula.
 
     Args:
         formula (Union[str, STLRobustness]): The STL formula as a string or STLRobustness object.
+        input_fv (FeatureVector, optional): An input feature vector for a SUT to determine signal sampling period.
+        sampling_period (float, optional): A sampling period for signals.
         scale (bool, optional): Whether to scale the robustness value. Default is True.
         strict_horizon_check (bool, optional): Whether to strictly check the horizon. Default is True.
 
     Returns:
         STLRobustness: The STLRobustness monitor.
     """
+    
+    if input_fv is not None and sampling_period is not None:
+        raise ValueError("Specify either the input feature vector or the sampling period.")
+    
+    if input_fv is not None:
+        sampling_period = find_min_sampling_period(input_fv)
+
     if type(formula) is str:
-        return STLRobustness(formula, default_scale=scale, default_strict_horizon_check=strict_horizon_check)
+        return STLRobustness(formula, default_sampling_period=sampling_period, default_scale=scale, default_strict_horizon_check=strict_horizon_check)
     else:
         return formula
