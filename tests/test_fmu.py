@@ -24,7 +24,7 @@ def test_fmu():
         "https://github.com/modelica/fmi-cross-check/raw/master/fmus/2.0/cs/c-code/MapleSim/2018/CoupledClutches/CoupledClutches.fmu"])
     sut = FMU(model_file='data/CoupledClutches.fmu',
               inputs=FeatureVector(features=[
-                  PiecewiseConstantSignal(min_value=0, max_value=1, piece_durations=[5] * 4,
+                  PiecewiseConstantSignal(name='input', min_value=0, max_value=1, piece_durations=[5] * 4,
                                           sampling_period=0.01)
               ]),
               outputs=FeatureVector(features=[
@@ -33,13 +33,13 @@ def test_fmu():
                   Signal(name='o3', min_value=0, max_value=10),
                   Signal(name='o4', min_value=0, max_value=10)
               ]))
-    ce, all, tester = generate_critical_tests(
+    critical, all, tester = generate_critical_tests(
         sut=sut,
         formula='o1>0',
         limit=ExecutionCount(10),
         generator='Random'
-        # exploit_generator='Random'
     )
+
     print(all)
 
 
