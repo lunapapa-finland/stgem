@@ -13,7 +13,7 @@ def test_fv_get_set():
 
     fv = FeatureVector(name="FV",
                        features=[
-                           Real("e1", -100, 100),
+                           Real("e1", -100, 100, clip=True),
                            Real("e2", 100, 200),
                            FeatureVector(name="e3",
                                          features=[
@@ -312,7 +312,7 @@ def test_synthesize():
             )
         ]
     )
-    fv.set([[0, 10, -5, 100]])
+    fv.set([[0, 10, -5, 95]])
     
     t, v = fv.feature("SLOPES").synthesize_signal()
     eps = 0.00001
