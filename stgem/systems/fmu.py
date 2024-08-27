@@ -1,4 +1,6 @@
-from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
+import time as time_measure
+
+from stgem.features import FeatureVector, SignalRepresentation, PiecewiseConstantSignal, PiecewiseLinearSignal, Signal
 from stgem.sut import SystemUnderTest
 from fmpy import extract, read_model_description
 import numpy as np
@@ -101,7 +103,7 @@ class FMU(SystemUnderTest):
         inputs = []
         timestamps = None
         for feature in input_fv:
-            if isinstance(feature, PiecewiseConstantSignal):
+            if isinstance(feature, SignalRepresentation):
                 timestamps, values = feature.synthesize_signal()
                 inputs.append(list(values))
             else:
@@ -141,6 +143,7 @@ class FMU(SystemUnderTest):
         values = self.getReal(output_vrs)
         results.append((time, *values))
 
+        start_time = time_measure.perf_counter()
         while time < stop_time:
             # Allow input to be a single value or an element in a list
             real = [i[idx] if type(i)==list else i for i in inputs]
@@ -152,7 +155,7 @@ class FMU(SystemUnderTest):
             values = self.getReal(output_vrs)
             results.append((time, *values))
 
-        return np.asarray(results).T
+        return np.asarray(results).T, {"execution_time": time_measure.perf_counter() - start_time}
 
     def setupExperiment(self, start_time = 0):
         if self.version == 2:
@@ -177,7 +180,7 @@ class FMU(SystemUnderTest):
         self.model.terminate()
         self.model.freeInstance()
 
-def extract_fmu_features(model_path: str, pieces: int = 5, duration: int = None, sampling_period: float = None) -> FeatureVector:
+def extract_fmu_features(model_path: str, input_representation: str = 'piecewise constant', pieces: int = 5, duration: int = None, sampling_period: float = None) -> FeatureVector:
     """Creates feature vectors for the FMU based on the model description
 
     Args:
@@ -195,6 +198,14 @@ def extract_fmu_features(model_path: str, pieces: int = 5, duration: int = None,
 
     if type(model_path) != str:
         raise Exception('Model file must be a string')
+    
+    match input_representation:
+        case 'piecewise constant':
+            C = PiecewiseConstantSignal
+        case 'piecewise linear':
+            C = PiecewiseLinearSignal
+        case _:
+            raise ValueError('Unknown input representation "{}".'.format(input_representation))
 
     description = read_model_description(model_path)
 
@@ -208,11 +219,11 @@ def extract_fmu_features(model_path: str, pieces: int = 5, duration: int = None,
     output_features = []
     for var in description.modelVariables:
         if var.causality == 'input':
-            input_features.append(PiecewiseConstantSignal(name=var.name,
-                                                          piece_durations=[piece_duration]*pieces,
-                                                          sampling_period=sampling_period,
-                                                          min_value=var.min,
-                                                          max_value=var.max))
+            input_features.append(C(name=var.name,
+                                    piece_durations=[piece_duration]*pieces,
+                                    sampling_period=sampling_period,
+                                    min_value=var.min,
+                                    max_value=var.max))
         if var.causality == 'output':
             output_features.append(Signal(name=var.name,
                                           min_value=var.min,

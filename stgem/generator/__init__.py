@@ -6,86 +6,70 @@ from stgem import merge_dictionary, SearchSpace
 from stgem.features import FeatureVector
 from stgem.generator.model import Model
 
-
 class ZeroLevelGenerator:
-    """Base class for all generation algorithms."""
+    """Base class for all generators."""
 
     default_parameters = {}
 
-    def __init__(self, models: List[Model] = None, parameters: dict = None, input_dimension: int = 0,
-                 search_space: SearchSpace = None):
-
-        self.performance = []
-
+    def __init__(self,
+                 models: List[Model] | Model = None,
+                 parameters: dict = None):
         if models is None:
             self.models = []
         else:
-            self.models = models
+            try:
+                _ = len(models)
+                self.models = models
+            except TypeError:
+                self.models = [models]
 
         if parameters is None:
             parameters = {}
 
-        # Merge default_parameters and parameters
+        # Merge default_parameters and parameters.
         self.parameters = merge_dictionary(parameters, self.default_parameters)
 
         self.search_space = None
         self.setup_done = False
 
-        if search_space is not None:
-            self.setup(search_space)
-        elif input_dimension > 0:
-            search_space = SearchSpace(input_dimension=input_dimension)
-            self.setup(search_space)
-
     def __str__(self):
         return self.__class__.__name__ + " ZeroLevelGenerator"
 
-    def setup(self, search_space: SearchSpace):
-        """Set up an algorithm before usage.
+    def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
+        """Set up a generator. Consequent calls to this function do nothing.
 
         Args:
-            search_space (SearchSpace): The search space for the algorithm
+            search_space (SearchSpace): The search space for the generator. Optional if input_dimension defined. Defaults to None.
+            input_dimension (int): Specifies the input dimension when a search space is not defined. Defaults to 0.
         """
+        
+        if self.setup_done: return
+        
+        if search_space is None:
+            if input_dimension == 0:
+                raise ValueError("If no search space is defined, input dimension must be given.")
+            search_space = SearchSpace(input_dimension=input_dimension)
 
         self.search_space = search_space
 
         # Set up the models.
-        for n in range(len(self.models)):
-            self.models[n].setup(self.search_space)
-
+        for model in self.models:
+            model.setup(self.search_space)
+        
         self.setup_done = True
-
+    
     def __getattr__(self, name):
-        if "parameters" in self.__dict__ and name in self.parameters:
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
+        else:
+            raise AttributeError(name)
 
-        raise AttributeError(name)
+    def get_models(self):
+        return self.models
 
-    def initialize(self):
-        """A Step calls this method before the first generate_test call"""
-        pass
-
-    def finalize(self):
-        pass
-
-    def get_models(self, *args, **kwargs):
-        """Returns the models based on indices. Empty indices returns all
-        models."""
-
-        if len(args) == 0:
-            args = [range(len(self.models))]
-
-        try:
-            iterator = iter(args[0])
-        except TypeError:
-            iterator = args
-
-        try:
-            return [self.models[i] for i in iterator]
-        except IndexError:
-            raise IndexError("Model index out of range.")
-
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0):
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs):
         raise NotImplementedError
 
     def train_on_search_space(self, remaining: float = 1.0):
@@ -96,10 +80,9 @@ class ZeroLevelGenerator:
 
     def generate_next(self, remaining: float = 1.0) -> tuple[FeatureVector, float]:
         assert self.search_space.input_vector
-        nv, estimation = self.generate_next_normalized(remaining=remaining)
+        nv, estimate, performance = self.generate_next_normalized(remaining=remaining)
 
         v = self.search_space.new_ifv()
         v.set_packed(nv)
 
-        return v, estimation
-
+        return v, estimate, performance

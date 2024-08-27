@@ -6,15 +6,19 @@ import torch.nn.functional as F
 class GeneratorNetwork(nn.Module):
     """Defines the neural network model for the GAN generator. """
 
-    def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation):
+    def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation, rng=None):
         super().__init__()
-
+        
         # The dimension of the input vector.
         self.input_shape = noise_dim
         # The dimension of the output vector.
         self.output_shape = output_shape
         # List of numbers of neurons in the hidden layers.
         self.hidden_neurons = hidden_neurons
+        
+        # This ensures determinism.
+        if rng is not None:
+            state_torch_global = rng.set_torch_global_rng_from()
 
         activations = {"leaky_relu": F.leaky_relu,
                        "linear": nn.Identity(),
@@ -35,7 +39,7 @@ class GeneratorNetwork(nn.Module):
         top = nn.Linear(self.input_shape, self.hidden_neurons[0])
         torch.nn.init.kaiming_uniform_(top.weight)
         self.layers.append(top)
-
+        
         # Hidden layers.
         for i, neurons in enumerate(self.hidden_neurons[1:]):
             hidden_layer = nn.Linear(self.hidden_neurons[i], neurons)
@@ -49,6 +53,10 @@ class GeneratorNetwork(nn.Module):
         bottom = nn.Linear(self.hidden_neurons[-1], self.output_shape)
         torch.nn.init.xavier_uniform_(bottom.weight)
         self.layers.append(bottom)
+        
+        # Restore the RNG.
+        if rng is not None:
+            rng.set_from_torch_global_rng(state_torch_global)
 
     def forward(self, x):
         """:meta private:"""
@@ -62,13 +70,17 @@ class GeneratorNetwork(nn.Module):
 class DiscriminatorNetwork(nn.Module):
     """Defines the neural network model for the GAN discriminator."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation, discriminator_output_activation="sigmoid"):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation, discriminator_output_activation="sigmoid", rng=None):
         super().__init__()
 
         # The dimension of the input vector.
         self.input_shape = input_shape
         # List of numbers of neurons in the hidden layers.
         self.hidden_neurons = hidden_neurons
+
+        # This ensures determinism.
+        if rng is not None:
+            state_torch_global = rng.set_torch_global_rng_from()
 
         activations = {"leaky_relu": F.leaky_relu,
                        "linear": nn.Identity(),
@@ -110,6 +122,10 @@ class DiscriminatorNetwork(nn.Module):
         else:
             raise Exception("Unknown output activation function '{}'.".format(a))
 
+        # Restore the RNG.
+        if rng is not None:
+            rng.set_from_torch_global_rng(state_torch_global)
+
     def forward(self, x):
         """:meta private:"""
         for layer in self.layers[:-1]:
@@ -123,7 +139,7 @@ class DiscriminatorNetwork1dConv(nn.Module):
     """Defines a neural network module for the GAN discriminator which uses 1D
     convolution. Useful when the test can be viewed as a time series."""
 
-    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons):
+    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng=None):
         """
         Creates a convolutional network with the following structure. For each
         number in the list feature_maps, create a 1D convolutional layer with
@@ -148,6 +164,10 @@ class DiscriminatorNetwork1dConv(nn.Module):
         self.kernel_sizes = kernel_sizes
         # Number of neurons on the bottom dense layer.
         self.dense_neurons = dense_neurons
+
+        # This ensures determinism.
+        if rng is not None:
+            state_torch_global = rng.set_torch_global_rng_from()
 
         activations = {"leaky_relu": F.leaky_relu,
                        "linear": nn.Identity(),
@@ -197,6 +217,10 @@ class DiscriminatorNetwork1dConv(nn.Module):
         self.dense_layer = nn.Linear(I, self.dense_neurons)
         torch.nn.init.xavier_uniform_(self.dense_layer.weight)
         self.bottom = nn.Linear(self.dense_neurons, 1)
+
+        # Restore the RNG.
+        if rng is not None:
+            rng.set_from_torch_global_rng(state_torch_global)
 
     def forward(self, x):
         """:meta private:"""

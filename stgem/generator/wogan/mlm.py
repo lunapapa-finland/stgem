@@ -6,8 +6,7 @@ import torch.nn.functional as F
 class WOGAN_NN(nn.Module):
     """Base class for simple dense neural networks."""
 
-    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, hidden_activation,
-                 batch_normalization=False, layer_normalization=False):
+    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, hidden_activation, batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__()
 
         # The dimension of the input vector.
@@ -23,6 +22,10 @@ class WOGAN_NN(nn.Module):
 
         if self.batch_normalization and self.layer_normalization:
             raise Exception("Cannot use both batch normalization and layer normalization (not recommended).")
+        
+        # This ensures determinism.
+        if rng is not None:
+            state_torch_global = rng.set_torch_global_rng_from()
 
         # Map for activations.
         activations = {"leaky_relu": F.leaky_relu,
@@ -60,6 +63,10 @@ class WOGAN_NN(nn.Module):
         if self.layer_normalization:
             self.norm.append(nn.LayerNorm(self.output_shape))
 
+        # Restore the RNG.
+        if rng is not None:
+            rng.set_from_torch_global_rng(state_torch_global)
+
     def forward(self, x):
         """:meta private:"""
         x = self.hidden_activation(self.top(x))
@@ -80,50 +87,51 @@ class WOGAN_NN(nn.Module):
 class CriticNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN critic."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu", batch_normalization=False,
-                 layer_normalization=False):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu", batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
                          output_activation="linear",
                          hidden_activation=hidden_activation,
                          batch_normalization=batch_normalization,
-                         layer_normalization=layer_normalization
+                         layer_normalization=layer_normalization,
+                         rng=rng
                          )
 
 
 class GeneratorNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN generator."""
 
-    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu", batch_normalization=False,
-                 layer_normalization=False):
+    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu", batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__(input_shape=noise_dim,
                          hidden_neurons=hidden_neurons,
                          output_shape=output_shape,
                          output_activation="tanh",
                          hidden_activation=hidden_activation,
                          batch_normalization=batch_normalization,
-                         layer_normalization=layer_normalization
+                         layer_normalization=layer_normalization,
+                         rng=rng
                          )
 
 
 class AnalyzerNetwork(WOGAN_NN):
     """Define a regression neural network model for the WOGAN analyzer."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="relu", layer_normalization=False):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="relu", layer_normalization=False, rng=None):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
                          output_activation="sigmoid",
                          hidden_activation=hidden_activation,
-                         layer_normalization=layer_normalization
+                         layer_normalization=layer_normalization,
+                         rng=rng
                          )
 
 
 class AnalyzerNetwork_classifier(WOGAN_NN):
     """Define a classification neural network model for the WOGAN analyzer."""
 
-    def __init__(self, classes, input_shape, hidden_neurons):
+    def __init__(self, classes, input_shape, hidden_neurons, rng=None):
         # Number of classes.
         self.classes = classes
         super().__init__(input_shape=input_shape,
@@ -131,7 +139,8 @@ class AnalyzerNetwork_classifier(WOGAN_NN):
                          output_shape=self.classes,
                          output_activation="linear",
                          hidden_activation="relu",
-                         batch_normalization=True
+                         batch_normalization=True,
+                         rng=rng
                          )
 
 
@@ -139,7 +148,7 @@ class AnalyzerNetwork_conv(nn.Module):
     """Defines a neural network model for the WOGAN analyzer which uses 1D
     convolution."""
 
-    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons):
+    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng=None):
         """
         Creates a convolutional network with the following structure. For each
         number in the list feature_maps, create a 1D convolutional layer with
@@ -164,6 +173,10 @@ class AnalyzerNetwork_conv(nn.Module):
         self.kernel_sizes = kernel_sizes
         # Number of neurons on the bottom dense layer.
         self.dense_neurons = dense_neurons
+
+        # This ensures determinism.
+        if rng is not None:
+            state_torch_global = rng.set_torch_global_rng_from()
 
         activations = {"leaky_relu": F.leaky_relu,
                        "linear": nn.Identity(),
@@ -213,6 +226,10 @@ class AnalyzerNetwork_conv(nn.Module):
         self.dense_layer = nn.Linear(I, self.dense_neurons)
         torch.nn.init.xavier_uniform_(self.dense_layer.weight)
         self.bottom = nn.Linear(self.dense_neurons, 1)
+
+        # Restore the RNG.
+        if rng is not None:
+            rng.set_from_torch_global_rng(state_torch_global)
 
     def forward(self, x):
         """:meta private:"""

@@ -107,7 +107,7 @@ class GYM(SystemUnderTest):
             time_remaining = stop_time - time
             results += [(time + i, *observation) for i in range(time_remaining)]
 
-        return np.asarray(results).T
+        return np.asarray(results).T, {}
 
 
 def extract_gym_features(env, time_steps: int) -> FeatureVector:

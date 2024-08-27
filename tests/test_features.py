@@ -292,15 +292,41 @@ def test_synthesize():
     assert t[-1] == 30
     for i in range(6):
         assert v[int(i * 5 / 0.01)] == i + 1
-    return
 
     t, v = fv.feature("BRAKE").synthesize_signal()
     assert len(t) == int(30 / 0.1) + 1
     assert t[0] == 0
     assert t[-1] == 30
     for i in range(6):
-        assert v[int(i * 5 / 0.01)] == 6 - i
-
+        assert v[int(i * 5 / 0.1)] == 6 - i
+    
+    fv = FeatureVector(
+        name="inputs",
+        features=[
+            PiecewiseLinearSignal(
+                name="SLOPES",
+                min_value=-5,
+                max_value=95,
+                piece_durations=[3, 2, 5],
+                sampling_period=0.1
+            )
+        ]
+    )
+    fv.set([[0, 10, -5, 100]])
+    
+    t, v = fv.feature("SLOPES").synthesize_signal()
+    eps = 0.00001
+    for i in range(len(t)):
+        if t[i] <= 3:
+            a = (10/3)
+            b = 0
+        elif t[i] <= 3 + 2:
+            a = -15/2
+            b = 10 - 3*a
+        elif t[i] <= 3 + 2 + 5:
+            a = 100/5
+            b = -5*(1 + a)
+        assert abs(v[i] - (a*t[i] + b)) < eps
 
 def test_iteration():
     fv = FeatureVector(features=[
@@ -309,4 +335,3 @@ def test_iteration():
     ])
     for f in fv:
         assert isinstance(f, Real)
-

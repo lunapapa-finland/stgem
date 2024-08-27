@@ -1,55 +1,48 @@
+import importlib
+from typing import List
+
 import numpy as np
 
 from stgem import SearchSpace
 from stgem.generator import ZeroLevelGenerator
 from stgem.generator.random.model import Model, Uniform
 
-
 class Random(ZeroLevelGenerator):
     """Generator that generates tests by sampling a model. By default, the
-    model is uniform random search on the input space."""
+    sampling is uniform random search on the search space."""
+    
+    default_parameters = {
+        "model_sampler": "ModelSampler"
+    }
 
     def __init__(self,
-                 model: Model = None,
-                 parameters: dict = None,
-                 model_parameters: dict = None,
-                 input_dimension: int = 0,
-                 search_space: SearchSpace = None):
-        if model is None:
-            models = [Uniform(parameters=model_parameters)]
-        elif isinstance(model, Model):
-            models = [model]
-        else:
-            models = model
-        super().__init__(models, parameters, input_dimension, search_space)
+                 models: List[Model] | Model = None,
+                 parameters: dict = None):
+        super().__init__(models, parameters)
+        if len(self.models) == 0:
+            self.models = [Uniform()]
+    
+    def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
+        if self.setup_done: return
+        super().setup(search_space=search_space, input_dimension=input_dimension)
+        
+        # Set up the model sampler.
+        module = importlib.import_module("stgem.generator.sampler")
+        model_sampler_class = getattr(module, self.parameters["model_sampler"])
+        model_sampler_parameters = self.model_sampler_parameters if "model_sampler_parameters" in self.parameters else {}
+        self.model_sampler = model_sampler_class(model_sampler_parameters)
+        self.model_sampler.setup(search_space=self.search_space)
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0) -> dict:
-        return {}
+        return {"training_time": 0}
 
     def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float, dict]:
+        # Currently we support only a single model.
+        model = self.get_models()[0]
 
-        # performance record for the current test.
-        self.performance.append({})
+        try:
+            candidate_test, estimated_objective, performance = self.model_sampler(model, remaining=remaining)
+        except:
+            raise
 
-        rounds = 0
-        invalid = 0
-
-        # Currently we use only the first model.
-        model = self.get_models(0)[0]
-
-        while True:
-            rounds += 1
-            new_test = model.generate_test().reshape(-1)
-            if self.search_space.is_valid(new_test) == 0:
-                invalid += 1
-                continue
-
-            break
-
-        # Save information on how many tests needed to be generated etc.
-        # -----------------------------------------------------------------
-        self.performance[-1]["N_tests_generated"] = rounds
-        self.performance[-1]["N_invalid_tests_generated"] = invalid
-
-        return new_test, 1.0
-
+        return candidate_test.reshape(-1), estimated_objective, performance

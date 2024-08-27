@@ -512,7 +512,7 @@ class Next(STL):
         return _range.copy() if _range is not None else None
 
     def eval(self, traces, signal_ranges=None):
-        formula_robustness, range, formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
+        formula_robustness, _range, formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         _range = self._compute_range(_range)
         robustness = np.roll(formula_robustness, -1)[:-1]
 
@@ -713,8 +713,8 @@ class Global(STL):
             if signal_ranges is not None:
                 effective_range_signal[current_time_pos] = formula_effective_range_signal[min_idx]
 
-            prev_lower_bound_pos = prev_lower_bound_pos
-            prev_upper_bound_pos = prev_upper_bound_pos
+            prev_lower_bound_pos = lower_bound_pos
+            prev_upper_bound_pos = upper_bound_pos
 
         return robustness, _range, effective_range_signal if signal_ranges is not None else None
 

@@ -335,7 +335,7 @@ class Apros(SystemUnderTest):
             values = [o.valueFloat for o in outputs]
             results.append((current_time, *values))
 
-        return np.asarray(results).T
+        return np.asarray(results).T, {}
 
     def reset(self):
         self.apros.load_ic(self.initial_condition)
