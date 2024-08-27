@@ -19,7 +19,7 @@ slprj
 *.fmu
 
 # Partial STGEM result
-.partial
+.partial*
 
 # Packaging/distribution artifacts
 stgem.egg-info

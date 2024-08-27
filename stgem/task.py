@@ -98,7 +98,6 @@ def falsify(sut,
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
-
     Returns:
         Results of generate_critical_tests() with limit = 1, i.e. one critical test result.
 
@@ -146,7 +145,6 @@ def generate_critical_tests(sut: SystemUnderTest,
         generator (str | ZeroLevelGenerator): The generator to be used for test generation. Default is "WOGAN".
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
-
     Returns:
         Tuple containing critical results, all results, and the tester object.
 
@@ -162,7 +160,6 @@ def generate_critical_tests(sut: SystemUnderTest,
 
     if generator is not None and test_heuristic is not None:
         raise ValueError("Specify either a generator or a test heuristic.")
-
     if test_heuristic is None:
         sut = as_SystemUnderTest(sut)
         exploit_generator = as_ZeroLevelGenerator(generator, sut)

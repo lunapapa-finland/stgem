@@ -23,7 +23,6 @@ class TestHeuristic():
     """
     Abstract base class for test heuristics. Defines the basic interface and common functionality
     for a test heuristic with a limit on resources or test executions.
-
     Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
     """
@@ -73,7 +72,6 @@ class TestHeuristic():
 
         # Start the limit tracking (in case of wall time etc.).
         self.limit.start()
-
         self.setup_done = True
 
     def step(self) -> dict:
@@ -96,7 +94,6 @@ class TestHeuristic():
 
     def _append_data(self, data: pd.DataFrame, step_result: dict):
         """Appends the results of a step to the collected data.
-
         Parameters:
         data (pd.DataFrame): The dataframe containing all collected data.
         step_result (dict): The results of the current step.
@@ -528,7 +525,6 @@ class ExploreExploitOneGoal(TestHeuristic):
         Args:
             seed (int, optional): Seed for random number generation. Defaults to None.
         """
-
         if self.setup_done: return
         super().setup(seed=seed, rng=rng)
 
@@ -589,7 +585,6 @@ class ExploreExploitOneGoal(TestHeuristic):
         input_fv, objective_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
         if "generation_time" in generation_performance:
             self.limit.add("generation_time", generation_performance["generation_time"])
-
         # Execute a test.
         output_fv, output_features = self.sut.execute_test_fv(input_fv)
         self.limit.add("executed_tests")

@@ -66,7 +66,6 @@ class RandomNumberGenerator:
         """Set this RNG Pytorch state to match the current state of Pytorch's
         global RNG and restore the Pytorch global RNG to the given state (if
         given)."""
-
         state_torch_global = torch.get_rng_state()
         self.rng_torch.set_state(state_torch_global)
         if prev_state_torch_global is not None:
