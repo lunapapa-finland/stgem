@@ -225,6 +225,8 @@ class STLRobustness(Monitor):
         robustness = robustness_signal[0]
 
         # Scale the robustness to [0,1] if required.
+        if scale is None:
+            scale = self.default_scale
         if scale:
             if effective_range_signal is None:
                 raise Exception("Scaling of robustness values requested but no scale available.")
