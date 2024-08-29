@@ -154,7 +154,10 @@ class Traces:
         # Find the minimum average gap and round it to closest power of 10.
         m = float("inf")
         for i in range(0, len(args), 3):
-            m = min(m, np.mean(np.diff(args[i+1])))
+            if len(args[i+1]) > 1:
+                m = min(m, np.mean(np.diff(args[i+1])))
+            else:
+                m = min(m, 1)
         default_sampling_period = 10**(round(log10(m), 0))
 
         if sampling_period is None:
