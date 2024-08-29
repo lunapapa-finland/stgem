@@ -15,6 +15,96 @@ from stgem.rng import RandomNumberGenerator
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
+import torch
+class _CheckpointRecorder:
+    """Utility class for managing checkpoints.
+    """
+
+    def __init__(self, filename: str, th):
+        self._filename = filename
+        self._file = open(filename, 'a+')
+        self._first = self._file.readline()
+        self._th = th
+
+    def record(self, data: pd.DataFrame | dict):
+        if isinstance(data, dict):
+            header, content = _dict_to_csv(data)
+        elif isinstance(data, pd.DataFrame):
+            header, content = _df_to_csv(data)
+        else:
+            raise Exception('Unknown data type')
+
+        if self._first != header:
+            print('prepending header')
+            content = f'{header}\n{content}'
+            self._first = header
+        print(f'writing {content}')
+        self._file.write(content)
+        self._file.flush()
+
+        def default(obj):
+            if isinstance(obj, np.ndarray):
+                return obj.tolist()
+            if isinstance(obj, torch.Tensor):
+                return obj.tolist()
+            raise TypeError(f'Could not encode {obj} of type {type(obj)}')
+
+        rng_states = self._th.rng.get_state()
+        rng = ''
+        for state in rng_states:
+            rng += json.dumps(state, default=default)
+            rng += '\n'
+        f = open(f'{self._filename}.rng', 'w')
+        f.write(rng)
+        f.close()
+
+    def resume(self, data: pd.DataFrame):
+        """Restore state of TestHeuristic to a previous exeuction
+        """
+        rng_name = f'{self._filename}.rng'
+        raw = pd.read_csv(self._filename)
+        entries = len(raw.index)
+
+        # Deserialise RNG states
+        rng_state = None
+        if os.path.exists(rng_name):
+            f = open(rng_name)
+            lines = f.readlines()
+            py_rng, np_rng, to_rng, *_ = lines
+            rng_state = [
+                tuple(tuple(x) if isinstance(x, list) else x for x in json.loads(py_rng)),
+                json.loads(np_rng),
+                torch.ByteTensor(json.loads(to_rng))
+            ]
+            f.close()
+            os.remove(rng_name)
+
+        # Train the generator up to the point where the process stopped last
+        for i in range(entries):
+            row = raw.loc[i]
+            # Simulate generating tests so we maintain the limits
+            self._th.limit.add('generated_tests')
+            result = self._th._train(row)
+            data = self._th._append_data(data, result)
+
+        # Restore RNG state
+        if rng_state:
+            self._th.rng.set_state(rng_state)
+
+        return data
+
+    def done(self, save: str | None = None):
+        """Called when recording is done and file should be finalised
+
+        Args:
+            save (str | None, optional): Whether the final data should be kept, if given, should be the name of the destination file. Defaults to None.
+        """
+        self._file.close()
+        if save:
+            os.rename(self._filename, save)
+        else:
+            os.remove(self._filename)
+
 # TODO: Currently when TestHeuristic.run is called a second time, there are
 # side effects from the previous run. How do we handle this? Do we want to be
 # able to call the run several times without side effects?
@@ -119,7 +209,10 @@ class TestHeuristic():
         raise NotImplementedError
 
 
-def run(th: TestHeuristic, seed=None, quiet=False, data: pd.DataFrame | None = None):
+def run(th: TestHeuristic,
+        seed=None,
+        quiet=False,
+        checkpoint_name: str | None = None):
     """
     Run the test heuristic by calling the method step repeatedly until
     the stopping condition defined by a Limit object is satisfied.
@@ -128,7 +221,7 @@ def run(th: TestHeuristic, seed=None, quiet=False, data: pd.DataFrame | None = N
         th: Test heuristic to run
         seed: Seed to run the test heuristic.
         quiet (bool, optional): If True, suppresses logging output. Defaults to False.
-        data (pd.DataFrame | None, optional): Existing data to append to, primarily used for resuming execution
+        checkpoint_name (str | None, optional): Name for checkpoint file, checkpoints not used if None
 
     Returns:
         pd.DataFrame: Collected data as a dataframe.
@@ -136,10 +229,16 @@ def run(th: TestHeuristic, seed=None, quiet=False, data: pd.DataFrame | None = N
 
     assert th is not None
 
-    if data is None:
-        data = pd.DataFrame()
+    data = pd.DataFrame()
 
     th.setup(seed=seed)
+
+    checkpoints = None
+    if checkpoint_name:
+        exists = os.path.exists(checkpoint_name)
+        checkpoints = _CheckpointRecorder(checkpoint_name, th)
+        if exists:
+            data = checkpoints.resume(data)
 
     def get_bar_text(limit, step_result):
         if step_result is None or "objective" not in step_result:
@@ -164,11 +263,15 @@ def run(th: TestHeuristic, seed=None, quiet=False, data: pd.DataFrame | None = N
             th.finalize_step(data, step_result)
             bar.text(get_bar_text(th.limit, step_result))
             bar(1 - th.limit.remaining())
-            _checkpoint(step_result, th)
+
+            if checkpoints:
+                checkpoints.record(step_result)
         bar.text(get_bar_text(th.limit, step_result))
         bar(1)
 
-    _remove_partial()
+    if checkpoints:
+        checkpoints.done()
+
     th.finalize_run(data)
     data = data.infer_objects()
     return data
@@ -249,34 +352,6 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
         done.append(r[1])
 
     return results, done
-
-def _remove_partial():
-    # We could also have functionality to just move the partial file to a results
-    # folder if we wanted to keep results as a file
-
-    os.remove('.partial')
-    os.remove('.partial.rng')
-
-import torch
-def _checkpoint(data: pd.DataFrame, th: TestHeuristic):
-    save_to_file('.partial', data)
-
-    # Serialise RNG state for the session
-    def default(obj):
-        if isinstance(obj, np.ndarray):
-            return obj.tolist()
-        if isinstance(obj, torch.Tensor):
-            return obj.tolist()
-        raise TypeError(f'Could not encode {obj} of type {type(obj)}')
-
-    rng_states = th.rng.get_state()
-    rng = ''
-    for state in rng_states:
-        rng += json.dumps(state, default=default)
-        rng += '\n'
-    f = open('.partial.rng', 'w')
-    f.write(rng)
-    f.close()
 
 def save_to_file(filename: str,
                  data: dict | pd.DataFrame
@@ -359,47 +434,6 @@ def _dict_to_csv(data: dict):
 
     content += ','.join(row) + '\n'
     return header, content
-
-def resume_from_file(th: TestHeuristic):
-    """Resumes the test from a partial file.
-    """
-
-    filename = '.partial'
-    raw = pd.read_csv(filename, index_col=False)
-
-    # Clean dataframe, as the data arrays in the csv are strings
-    data = pd.DataFrame()
-
-    th.setup()
-    entries = len(raw.index)
-
-    # Deserialise RNG states
-    rng_state = None
-    if os.path.exists('.partial.rng'):
-        f = open('.partial.rng')
-        lines = f.readlines()
-        py_rng, np_rng, to_rng = lines
-        rng_state = [
-            tuple(tuple(x) if isinstance(x, list) else x for x in json.loads(py_rng)),
-            json.loads(np_rng),
-            torch.ByteTensor(json.loads(to_rng))
-            ]
-        f.close()
-        os.remove('.partial.rng')
-
-    # Train the generator up to the point where the process stopped last
-    for i in range(entries):
-        row = raw.loc[i]
-        # Simulate generating tests so we maintain the limits
-        th.limit.add('generated_tests')
-        result = th._train(row)
-        data = th._append_data(data, result)
-
-    # Restore RNG state
-    if rng_state:
-        th.rng.set_state(rng_state)
-
-    return run(th, data=data)
 
 class OfflineTestGeneration(TestHeuristic):
     """
@@ -632,7 +666,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         r = {
             "generator": generator.__class__.__name__,
             "objective": objective,
-            # "estimated_objective": fitness
+            "estimated_objective": row['estimated_objective']
         }
         r = r | ifv.to_dict() | ofv.to_dict()
         return r

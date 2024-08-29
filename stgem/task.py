@@ -83,7 +83,8 @@ def falsify(sut,
             test_heuristic_parameters: dict = None,
             objective_threshold: float = 0.0,
             seed: int = None,
-            rng: RandomGenerator = None):
+            rng: RandomGenerator | None = None,
+            checkpoint_name: str | None = None):
     """Attempts to falsify an STL formula for a given system under test. The
     limit can be specified by either a Limit object or by the number of
     executions n.
@@ -122,7 +123,8 @@ def falsify(sut,
         test_heuristic_parameters=test_heuristic_parameters,
         objective_threshold=objective_threshold,
         seed=seed,
-        rng=rng
+        rng=rng,
+        checkpoint_name=checkpoint_name
     )
 
 def generate_critical_tests(sut: SystemUnderTest,
@@ -133,7 +135,8 @@ def generate_critical_tests(sut: SystemUnderTest,
                             test_heuristic_parameters: dict = None,
                             objective_threshold: float = 0,
                             seed: int = None,
-                            rng: RandomGenerator | None = None):
+                            rng: RandomGenerator | None = None,
+                            checkpoint_name: str | None = None):
     """Generates critical tests for a given system under test and STL formula.
 
     Parameters:
@@ -185,7 +188,7 @@ def generate_critical_tests(sut: SystemUnderTest,
 
     start = time.time()
     print("\nGenerating to falsify {} using {} ".format(formula, tester))
-    results = run(tester)
+    results = run(tester, checkpoint_name=checkpoint_name)
     end = time.time()
 
     print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
