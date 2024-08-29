@@ -154,12 +154,15 @@ class Traces:
         # Find the minimum average gap and round it to closest power of 10.
         m = float("inf")
         for i in range(0, len(args), 3):
-            m = min(m, np.mean(np.diff(args[i+1])))
+            if len(args[i+1]) > 1:
+                m = min(m, np.mean(np.diff(args[i+1])))
+            else:
+                m = min(m, 1)
         default_sampling_period = 10**(round(log10(m), 0))
 
         if sampling_period is None:
             sampling_period = default_sampling_period
-        
+
         if 10**(round(log10(sampling_period), 0)) > default_sampling_period:
             raise Exception("The specified sampling period {} differs significantly from the average timestamp gap {}.".format(sampling_period, default_sampling_period))
 
@@ -182,9 +185,9 @@ class Traces:
             name = args[i]
             signal_timestamps = args[i+1]
             signal_values = args[i+2]
-            
+
             assert len(signal_timestamps) == len(signal_values), "Signal must have equally many timestamps and values."
-            
+
             signals[name] = np.empty(shape=(len(timestamps)))
             pos = 0
             for n, t in enumerate(timestamps):
@@ -561,7 +564,7 @@ class Until(STL):
         robustness = np.empty(shape=(len(left_formula_robustness)))
         if signal_ranges is not None:
             effective_range_signal = np.empty(shape=(len(left_formula_effective_range_signal), 2))
-            
+
         # We save the previously found positions; see the corresponding comment
         # in eval of Global.
         prev_lower_bound_pos = len(traces.timestamps) - 1
@@ -662,7 +665,7 @@ class Until(STL):
 
             prev_lower_bound_pos = lower_bound_pos
             prev_upper_bound_pos = upper_bound_pos
-        
+
         return robustness, _range, effective_range_signal if signal_ranges is not None else None
 
 class Global(STL):
