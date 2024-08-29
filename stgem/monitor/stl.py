@@ -141,7 +141,7 @@ class STLRobustness(Monitor):
 
         return self._evaluate_signal_dict(args, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
 
-    def _evaluate_signal_dict(self, d, sampling_period: float | None = None, strict_horizon_check: bool = True, scale: bool = False) -> float:
+    def _evaluate_signal_dict(self, d, sampling_period: float, strict_horizon_check: bool = True, scale: bool = False) -> float:
         """
         Here we find the robustness at time 0.
 
@@ -169,6 +169,8 @@ class STLRobustness(Monitor):
                 # The variable contains a proper signal with timestamps. We
                 # just add undefined ranges.
                 v = [v[0], v[1], None]
+                if scale:
+                    raise Exception("Scaling of robustness values requested but no scale available.")
             elif len(v) != 3:
                 raise ValueError("Unsupported data for variable '{}'.".format(k))
 
@@ -177,8 +179,8 @@ class STLRobustness(Monitor):
             if scale:
                 signal_ranges[k] = v[2]
 
-        sampling_period = sampling_period if sampling_period is not None else self.default_sampling_period
         trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=sampling_period)
+        robustness_timestamps = trajectories.timestamps
 
         # Use integer timestamps.
         trajectories.timestamps = np.arange(len(trajectories.timestamps))
@@ -196,11 +198,35 @@ class STLRobustness(Monitor):
 
         # Reset time bounds. This allows reusing the formulas.
         self._reset_time_bounds()
+        
+        return robustness_timestamps, robustness_signal, robustness_range, effective_range_signal
+    
+    def robustness(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None, scale: bool = None):
+        """Compute the (traditional) STL robustness signal."""
 
-        # Robustness at time 0.
+        if strict_horizon_check is None:
+            strict_horizon_check = self.default_strict_horizon_check
+        if sampling_period is None:
+            sampling_period = self.default_sampling_period
+        if scale is None:
+            scale = self.default_scale
+        
+        if isinstance(obj, FeatureVector):
+            return self._evaluate_signal_fv(obj, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
+        else:
+            return self._evaluate_signal_dict(obj, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
+        
+    def __call__(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None, scale: bool = None) -> float:
+        """Return a possibly scaled robustness at time 0."""
+
+        _, robustness_signal, _, effective_range_signal = self.robustness(obj, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
+
+        # Robustness at 0.
         robustness = robustness_signal[0]
 
         # Scale the robustness to [0,1] if required.
+        if scale is None:
+            scale = self.default_scale
         if scale:
             if effective_range_signal is None:
                 raise Exception("Scaling of robustness values requested but no scale available.")
@@ -213,19 +239,7 @@ class STLRobustness(Monitor):
 
         return robustness
 
-    def __call__(self, obj: FeatureVector | dict, strict_horizon_check=None, scale=None) -> float:
-        if strict_horizon_check is None:
-            strict_horizon_check = self.default_strict_horizon_check
-        if scale is None:
-            scale = self.default_scale
-        if isinstance(obj, FeatureVector):
-            return self._evaluate_signal_fv(obj, strict_horizon_check=strict_horizon_check, scale=scale)
-        else:
-            return self._evaluate_signal_dict(obj, strict_horizon_check=strict_horizon_check, scale=scale)
-
-
 default = None
-
 
 def robustness(obj, formula, strict_horizon_check=True, scale=default):
     """

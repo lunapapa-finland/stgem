@@ -1,5 +1,7 @@
+from math import log10
+
 import numpy as np
-import copy
+
 # TODO: Save computed robustness values for efficiency and implement reset for reuse.
 
 class Window:
@@ -137,7 +139,9 @@ class Traces:
         finding the maximum signal length and using that as a signal length,
         dividing this length into pieces according to the sampling period
         (smallest observed difference between timestamps if None), and filling
-        values by assuming constant value.
+        values by assuming constant value. If no sampling period is defined, we
+        use the minimum average timestamp gap rounded to the nearest power of
+        10.
 
         The input is expected to be of the form
         name1, timestamps1, signal1, name2, timestamps2, signal2, ..."""
@@ -147,8 +151,17 @@ class Traces:
         1e-4, but this should be enough.
         """
 
+        # Find the minimum average gap and round it to closest power of 10.
+        m = float("inf")
+        for i in range(0, len(args), 3):
+            m = min(m, np.mean(np.diff(args[i+1])))
+        default_sampling_period = 10**(round(log10(m), 0))
+
         if sampling_period is None:
-            raise NotImplementedError()
+            sampling_period = default_sampling_period
+        
+        if 10**(round(log10(sampling_period), 0)) > default_sampling_period:
+            raise Exception("The specified sampling period {} differs significantly from the average timestamp gap {}.".format(sampling_period, default_sampling_period))
 
         # Check that all timestamps begin with 0. Otherwise the code below is
         # not valid.
@@ -162,8 +175,6 @@ class Traces:
         # New timestamps.
         timestamps = [i*sampling_period for i in range(0, int(T/sampling_period) + 1)]
 
-        # Check that all signals begin from time 0. Otherwise this does not work.
-
         # Fill the signals by assuming constant value.
         signals = {}
         eps = 1e-5
@@ -171,7 +182,9 @@ class Traces:
             name = args[i]
             signal_timestamps = args[i+1]
             signal_values = args[i+2]
-
+            
+            assert len(signal_timestamps) == len(signal_values), "Signal must have equally many timestamps and values."
+            
             signals[name] = np.empty(shape=(len(timestamps)))
             pos = 0
             for n, t in enumerate(timestamps):
@@ -540,6 +553,7 @@ class Until(STL):
             return [A, B]
 
     def eval(self, traces, signal_ranges=None):
+        # TODO: This is still rather slow.
         left_formula_robustness, left_range, left_formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         right_formula_robustness, right_range, right_formula_effective_range_signal = self.formulas[1].eval(traces, signal_ranges)
         _range = self._compute_range(left_range, right_range)
@@ -547,12 +561,13 @@ class Until(STL):
         robustness = np.empty(shape=(len(left_formula_robustness)))
         if signal_ranges is not None:
             effective_range_signal = np.empty(shape=(len(left_formula_effective_range_signal), 2))
-
+            
         # We save the previously found positions; see the corresponding comment
         # in eval of Global.
         prev_lower_bound_pos = len(traces.timestamps) - 1
         prev_upper_bound_pos = len(traces.timestamps) - 1
         window = Window(left_formula_robustness)
+        alternation = 0
         for current_time_pos in range(len(traces.timestamps) - 1, -1, -1):
             # Lower and upper times for the current time.
             lower_bound = traces.timestamps[current_time_pos] + self.lower_time_bound
@@ -599,7 +614,10 @@ class Until(STL):
             maximum = float("-inf")
             maximum_idx = None
             maximum_robustness = None
-            for window_end_pos in range(lower_bound_pos, upper_bound_pos + 1):
+            # Alternating the reading direction speeds up the computations.
+            R = range(lower_bound_pos, upper_bound_pos + 1) if alternation == 0 else range(upper_bound_pos, lower_bound_pos - 1, -1)
+            alternation = (alternation + 1) % 2
+            for window_end_pos in R:
                 # This is the infimum term.
                 if current_time_pos == window_end_pos:
                     # This is a special case where the infimum term is taken
@@ -642,6 +660,9 @@ class Until(STL):
                 if signal_ranges is not None:
                     effective_range_signal[current_time_pos] = right_formula_effective_range_signal[maximum_idx]
 
+            prev_lower_bound_pos = lower_bound_pos
+            prev_upper_bound_pos = upper_bound_pos
+        
         return robustness, _range, effective_range_signal if signal_ranges is not None else None
 
 class Global(STL):

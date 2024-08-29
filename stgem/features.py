@@ -672,7 +672,6 @@ class Signal(Feature):
         # Convert values.
         # We truncate the samples to timestamp length.
         v = v[:len(t)]
-        print("bort ", np.min(v), np.max(v))
         if self._has_range and self._clip:
             np.clip(v, self._min_value, self._max_value, out=v)
 

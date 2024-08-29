@@ -15,7 +15,7 @@ def test_arch():
             ce, all, tester = falsify(
                 sut=sut,
                 formula=STLRobustness(formula=formulas[0], default_strict_horizon_check=strict_horizon_check, default_scale=True),
-                n=10,
+                limit=10,
                 exploit_generator="Random"
             )
         pd.set_option("display.max_rows", None)
@@ -28,7 +28,11 @@ def test_matlab():
     ce, all, tester = falsify(
         sut=sut,
         formula=STLRobustness(formula=formulas[0], default_strict_horizon_check=strict_horizon, default_scale=True),
-        n=10,
+        limit=10,
         exploit_generator='Random'
     )
     print(all)
+
+if __name__ == "__main__":
+    test_arch()
+    test_matlab()

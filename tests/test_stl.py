@@ -137,42 +137,30 @@ class TestSTL(unittest.TestCase):
         eps = 1e-5
 
         formula = "(always[0,30] RPM <= 3000) -> (always[0,4] SPEED <= 35)"
-        correct_robustness = -4.55048
-        monitor = STLRobustness(formula)
+        correct_robustness = -4.5100706388202525
+        monitor = STLRobustness(formula, default_sampling_period=0.01)
         assert abs(monitor(d) - correct_robustness) < eps
-
+        
         formula = "(always[0,30] RPM <= 3000) -> (always[0,8] SPEED < 50)"
         correct_robustness = 4.936960098864567
-        monitor = STLRobustness(formula)
+        monitor = STLRobustness(formula, default_sampling_period=0.01)
         assert abs(monitor(d) - correct_robustness) < eps
 
         formula = "(always[0,30] RPM <= 3000) -> (always[0,20] SPEED < 65)"
-        correct_robustness = 19.936958
-        monitor = STLRobustness(formula)
-        assert abs(monitor(d) - correct_robustness) < eps
-
-        formula = "SPEED < 2.10 until[0.1,0.2] RPM > 2000"
-        correct_robustness = 0.0033535970602489584
-        monitor = STLRobustness(formula)
-        assert abs(monitor(d) - correct_robustness) < eps
-
-        formula = "(not (VERUM until[0,30] RPM > 3000)) -> (not (VERUM until[0,4] SPEED > 35))"
-        correct_robustness = -4.55048
-        monitor = STLRobustness(formula)
+        correct_robustness = 19.936960098864567
+        monitor = STLRobustness(formula, default_sampling_period=0.01)
         assert abs(monitor(d) - correct_robustness) < eps
 
         # ---------------------------------------------------------------------
         # Test until operator.
         formula = "SPEED < 2.10 until[0.1,0.2] RPM > 2000"
         correct_robustness = 0.0033535970602489584
-        monitor = STLRobustness(formula)
-
+        monitor = STLRobustness(formula, default_sampling_period=0.01)
         assert abs(monitor(d) - correct_robustness) < eps
 
         formula = "(not (VERUM until[0,30] RPM > 3000)) -> (not (VERUM until[0,4] SPEED > 35))"
-        correct_robustness = -4.55048
-        monitor = STLRobustness(formula)
-
+        correct_robustness = -4.5100706388202525
+        monitor = STLRobustness(formula, default_sampling_period=0.01)
         assert abs(monitor(d) - correct_robustness) < eps
 
         # ---------------------------------------------------------------------
@@ -277,4 +265,4 @@ class TestSTL(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    TestSTL().test_stl()
