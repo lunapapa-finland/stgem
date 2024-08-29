@@ -119,7 +119,7 @@ class TestHeuristic():
         raise NotImplementedError
 
 
-def run(th: TestHeuristic, seed=None, quiet=False):
+def run(th: TestHeuristic, seed=None, quiet=False, data: pd.DataFrame | None = None):
     """
     Run the test heuristic by calling the method step repeatedly until
     the stopping condition defined by a Limit object is satisfied.
@@ -128,6 +128,7 @@ def run(th: TestHeuristic, seed=None, quiet=False):
         th: Test heuristic to run
         seed: Seed to run the test heuristic.
         quiet (bool, optional): If True, suppresses logging output. Defaults to False.
+        data (pd.DataFrame | None, optional): Existing data to append to, primarily used for resuming execution
 
     Returns:
         pd.DataFrame: Collected data as a dataframe.
@@ -135,11 +136,9 @@ def run(th: TestHeuristic, seed=None, quiet=False):
 
     assert th is not None
 
-    # Check if partial results exist
-    if os.path.isfile('.partial'):
-        return resume_from_file(th)
+    if data is None:
+        data = pd.DataFrame()
 
-    data = pd.DataFrame()
     th.setup(seed=seed)
 
     def get_bar_text(limit, step_result):
@@ -305,7 +304,6 @@ def save_to_file(filename: str,
     f.write(content)
     f.close()
 
-# TODO Save also the current seed
 def _df_to_csv(data: pd.DataFrame):
 
     # Pandas to_csv is a lossy function when the dataframe
@@ -365,9 +363,9 @@ def _dict_to_csv(data: dict):
 def resume_from_file(th: TestHeuristic):
     """Resumes the test from a partial file.
     """
+
     filename = '.partial'
     raw = pd.read_csv(filename, index_col=False)
-    print(f'Resuming from partial file with {raw.shape[0]} entries')
 
     # Clean dataframe, as the data arrays in the csv are strings
     data = pd.DataFrame()
@@ -397,25 +395,11 @@ def resume_from_file(th: TestHeuristic):
         result = th._train(row)
         data = th._append_data(data, result)
 
+    # Restore RNG state
     if rng_state:
         th.rng.set_state(rng_state)
 
-    # print(f'Continuing execution')
-    # Resume execution
-    # NOTE: Unsure if this should be here or just call the run function,
-    # though that would require modifying it so the existing data can be passed to it
-    # Would also need to ensure that the setup doesn't reset the limits
-    while not th.limit.finished():
-        step_result = th.step()
-        th.limit.add('generated_tests')
-        data = th._append_data(data, step_result)
-        th.finalize_step(data, step_result)
-        _checkpoint(data, th)
-
-    _remove_partial()
-    th.finalize_run(data)
-    data = data.infer_objects()
-    return data
+    return run(th, data=data)
 
 class OfflineTestGeneration(TestHeuristic):
     """
