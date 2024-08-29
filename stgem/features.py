@@ -794,10 +794,9 @@ class PiecewiseLinearSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=True, round_duration=True):
-        super().__init__(N_control_points=len(piece_durations) + 1, min_value=min_value, max_value=max_value, name=name, clip=clip)
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False, round_duration=True):
+        super().__init__(N_control_points=len(piece_durations) + 1, sampling_period=sampling_period, min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations
-        self._sampling_period = sampling_period
         self._round_duration = round_duration
 
     def __str__(self):

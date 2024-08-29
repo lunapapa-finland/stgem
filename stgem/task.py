@@ -162,13 +162,13 @@ def generate_critical_tests(sut: SystemUnderTest,
 
     if generator is not None and test_heuristic is not None:
         raise ValueError("Specify either a generator or a test heuristic.")
+    sut = as_SystemUnderTest(sut)
     if test_heuristic is None:
-        sut = as_SystemUnderTest(sut)
         exploit_generator = as_ZeroLevelGenerator(generator, sut)
         resources_for_exploration = 0.2 if exploit_generator else 1
         tester = ExploreExploitOneGoal(
             sut=sut,
-            goal=as_robustness_monitor(formula),
+            goal=as_robustness_monitor(formula, input_fv=sut.new_ifv()),
             explore_generator=RandomGenerator(),
             exploit_generator=exploit_generator,
             limit=limit,
@@ -178,8 +178,8 @@ def generate_critical_tests(sut: SystemUnderTest,
         )
     else:
         tester = test_heuristic(
-            sut=as_SystemUnderTest(sut),
-            goal=as_robustness_monitor(formula),
+            sut=sut,
+            goal=as_robustness_monitor(formula, input_fv=sut.new_ifv()),
             limit=limit,
             parameters=test_heuristic_parameters if test_heuristic_parameters is not None else {},
         )
