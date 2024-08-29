@@ -564,7 +564,7 @@ class Until(STL):
         robustness = np.empty(shape=(len(left_formula_robustness)))
         if signal_ranges is not None:
             effective_range_signal = np.empty(shape=(len(left_formula_effective_range_signal), 2))
-
+            
         # We save the previously found positions; see the corresponding comment
         # in eval of Global.
         prev_lower_bound_pos = len(traces.timestamps) - 1
