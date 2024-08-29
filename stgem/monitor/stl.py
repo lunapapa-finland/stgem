@@ -166,11 +166,17 @@ class STLRobustness(Monitor):
                 if scale:
                     raise Exception("Scaling of robustness values requested but no scale available.")
             elif len(v) == 2:
-                # The variable contains a proper signal with timestamps. We
-                # just add undefined ranges.
-                v = [v[0], v[1], None]
-                if scale:
-                    raise Exception("Scaling of robustness values requested but no scale available.")
+                if np.isscalar(v[0]):
+                    # The variable value is a single scalar with range
+                    # information. We transform it to a signal with one
+                    # timestamp 0.
+                    v = [[0], [v[0]], v[1]]
+                else:
+                    # The variable contains a proper signal with timestamps but
+                    # without range information. We just add undefined ranges.
+                    v = [v[0], v[1], None]
+                    if scale:
+                        raise Exception("Scaling of robustness values requested but no scale available.")
             elif len(v) != 3:
                 raise ValueError("Unsupported data for variable '{}'.".format(k))
 
