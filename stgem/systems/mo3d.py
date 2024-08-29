@@ -37,9 +37,9 @@ class MO3D(SystemUnderTest):
 
     def new_ofv(self) -> FeatureVector:
         return FeatureVector(features=[
-            Real("y1", 0, 350),
-            Real("y2", 0, 350),
-            Real("y3", 0, 350)
+            Real("y1", 0, 350, clip=True),
+            Real("y2", 0, 350, clip=True),
+            Real("y3", 0, 350, clip=True)
         ])
 
     def from_ifv_to_testinput(self, input_fv):
