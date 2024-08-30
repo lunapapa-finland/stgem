@@ -35,10 +35,8 @@ class _CheckpointRecorder:
             raise Exception('Unknown data type')
 
         if self._first != header:
-            print('prepending header')
             content = f'{header}\n{content}'
             self._first = header
-        print(f'writing {content}')
         self._file.write(content)
         self._file.flush()
 
