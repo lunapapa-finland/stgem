@@ -13,9 +13,9 @@ from stgem.generator.wogan import WOGAN, WOGAN_Model
 from stgem.generator.wogan import get_parameters as get_WOGAN_parameters
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
-from stgem.rng import RandomNumberGenerator
 from stgem.sut import SystemUnderTest, as_SystemUnderTest
-from stgem.testheuristic import run, TestHeuristic, ExploreExploitOneGoal, OfflineTestGeneration
+from stgem.testheuristic import ExploreExploitOneGoal, TestHeuristic, run, OfflineTestGeneration
+
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
 # TODO: Parameter naming exploit_generator vs. generator in falsify and generate_critical_tests.
@@ -25,18 +25,18 @@ from stgem.testheuristic import run, TestHeuristic, ExploreExploitOneGoal, Offli
 def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGenerator:
     """Converts a string into a generator based on some default settings.
     Otherwise returns the generator as is.
-    
+
     Parameters:
         generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual ZeroLevelGenerator instance.
         sut (SystemUnderTest or None): The SUT (only used when generator is a string).
-    
+
     Returns:
         ZeroLevelGenerator: The corresponding generator object or None if specified.
 
     Raises:
         Exception: If an unknown generator string is provided.
     """
-    
+
     if not isinstance(generator, str):
         return generator
 
@@ -83,11 +83,12 @@ def falsify(sut,
             test_heuristic_parameters: dict = None,
             objective_threshold: float = 0.0,
             seed: int = None,
-            rng: RandomGenerator = None):
+            rng: RandomGenerator | None = None,
+            checkpoint_name: str | None = None):
     """Attempts to falsify an STL formula for a given system under test. The
     limit can be specified by either a Limit object or by the number of
     executions n.
-    
+
     Parameters:
         sut (SystemUnderTest): The system under test.
         formula (str | STLRobustness): The STL formula to be falsified.
@@ -97,7 +98,6 @@ def falsify(sut,
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
-    
     Returns:
         Results of generate_critical_tests() with limit = 1, i.e. one critical test result.
 
@@ -107,7 +107,7 @@ def falsify(sut,
 
     if limit == 0 or limit is None:
         raise ValueError("Specify either the number of executions or a Limit object.")
-    
+
     if type(limit) == int:
         limit = ExecutionCount(limit)
 
@@ -123,20 +123,22 @@ def falsify(sut,
         test_heuristic_parameters=test_heuristic_parameters,
         objective_threshold=objective_threshold,
         seed=seed,
-        rng=rng
+        rng=rng,
+        checkpoint_name=checkpoint_name
     )
 
-def generate_critical_tests(sut,
+def generate_critical_tests(sut: SystemUnderTest,
                             formula: str | STLRobustness,
                             limit: int | Limit = None,
-                            generator: str | ZeroLevelGenerator = None,
-                            test_heuristic: TestHeuristic = None,
+                            generator: str | ZeroLevelGenerator | None = None,
+                            test_heuristic: TestHeuristic | None = None,
                             test_heuristic_parameters: dict = None,
                             objective_threshold: float = 0,
                             seed: int = None,
-                            rng: RandomGenerator = None):
+                            rng: RandomGenerator | None = None,
+                            checkpoint_name: str | None = None):
     """Generates critical tests for a given system under test and STL formula.
-    
+
     Parameters:
         sut (SystemUnderTest): The system under test.
         formula (str | STLRobustness): The STL formula to be tested.
@@ -145,10 +147,9 @@ def generate_critical_tests(sut,
         generator (str | ZeroLevelGenerator): The generator to be used for test generation. Default is "WOGAN".
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
-    
     Returns:
-        Tuple containing critical results, all results, and the tester object. 
-    
+        Tuple containing critical results, all results, and the tester object.
+
     Raises:
         ValueError: If both n and limit are specified.
     """
@@ -161,7 +162,6 @@ def generate_critical_tests(sut,
 
     if generator is not None and test_heuristic is not None:
         raise ValueError("Specify either a generator or a test heuristic.")
-    
     sut = as_SystemUnderTest(sut)
     if test_heuristic is None:
         exploit_generator = as_ZeroLevelGenerator(generator, sut)
@@ -188,7 +188,7 @@ def generate_critical_tests(sut,
 
     start = time.time()
     print("\nGenerating to falsify {} using {} ".format(formula, tester))
-    results = run(tester)
+    results = run(tester, checkpoint_name=checkpoint_name)
     end = time.time()
 
     print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
@@ -223,16 +223,16 @@ def generate_critical_tests(sut,
 def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform"):
     """
     Generates tests offline for a given system under test (SUT).
-    
+
     Parameters:
         sut: The system under test.
         n (int): Number of tests to generate (optional if limit is provided).
         generator (str): The generator to be used for test generation. Default is "Uniform".
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-    
+
     Returns:
         pd.DataFrame: DataFrame containing the results of the test generation process.
-    
+
     Raises:
         ValueError: If both n and limit are specified.
         AssertionError: If LHS sampling plan is used without specifying the number of tests.

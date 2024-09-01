@@ -53,7 +53,7 @@ class Feature:
 
     def set(self, value):
         """
-        Set the value of the feature. 
+        Set the value of the feature.
 
         This method must be specifically implemented in more concrete subclasses depending on the structure of the feature.
 
@@ -448,7 +448,7 @@ class FeatureVector(Feature):
             f.unpack(v)
             i += f.dimension
         return self
-        
+
     def flatten_to_list(self):
         """Return a flattened list of all Feature objects, including nested ones."""
         features = []
@@ -497,7 +497,7 @@ class RealVector(Feature):
                 "The minimum value {} cannot exceed the maximum value {}.".format(self._min_value, self._max_value))
 
     def __str__(self):
-        """Return a string representation of the real vector."""       
+        """Return a string representation of the real vector."""
         return "RealVector(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
 
     @property
@@ -657,7 +657,7 @@ class Signal(Feature):
         """
         # Convert timestamps.
         if np.isscalar(values[0]):
-            # TODO the condition is not robust if calling like 
+            # TODO the condition is not robust if calling like
             # values = [1, [12, 5, 8, 3, -2]], 1 could be the starting point of the timestamp
             # signal.set(values), i.e. only checking the values[0] is not enough
 
@@ -842,11 +842,11 @@ class PiecewiseLinearSignal(SignalRepresentation):
 
             # Relative time in the current segment.
             T = self._sampling_period*t - offset
-            
+
             # Sample from segment i.
             v = a*T + b
             values[t] = v
-        
+
         return [timestamps, values]
 
 class Real(Feature):
@@ -943,7 +943,7 @@ class Real(Feature):
 def find_min_sampling_period(fv):
     """Finds the minimum sampling period of the features of the given feature
     vector if it exists. Otherwise return None."""
-    
+
     m = None
     for feature in fv.flatten_to_list():
         if isinstance(feature, SignalRepresentation):
@@ -951,5 +951,5 @@ def find_min_sampling_period(fv):
                 m = feature._sampling_period
             else:
                 m = min(m, feature._sampling_period)
-    
+
     return m

@@ -162,7 +162,7 @@ class Traces:
 
         if sampling_period is None:
             sampling_period = default_sampling_period
-        
+
         if 10**(round(log10(sampling_period), 0)) > default_sampling_period:
             raise Exception("The specified sampling period {} differs significantly from the average timestamp gap {}.".format(sampling_period, default_sampling_period))
 
@@ -185,9 +185,9 @@ class Traces:
             name = args[i]
             signal_timestamps = args[i+1]
             signal_values = args[i+2]
-            
+
             assert len(signal_timestamps) == len(signal_values), "Signal must have equally many timestamps and values."
-            
+
             signals[name] = np.empty(shape=(len(timestamps)))
             pos = 0
             for n, t in enumerate(timestamps):
@@ -665,7 +665,7 @@ class Until(STL):
 
             prev_lower_bound_pos = lower_bound_pos
             prev_upper_bound_pos = upper_bound_pos
-        
+
         return robustness, _range, effective_range_signal if signal_ranges is not None else None
 
 class Global(STL):
