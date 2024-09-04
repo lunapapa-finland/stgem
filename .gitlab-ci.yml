@@ -33,9 +33,6 @@ before_script:
 
 pytest:
   stage: test
-  hooks:
-      pre_get_sources_script:
-      - rm -rf /builds/aidoart/stgem2 
   script:
   - export PYTHONPATH=`pwd`
   - cd tests
