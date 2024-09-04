@@ -1,11 +1,10 @@
-import copy, importlib
+import importlib
 
 import torch
 import torch.nn as nn
 from sklearn.ensemble import RandomForestRegressor
 
 from stgem import config, filter_arguments, logging, SearchSpace
-from stgem.exceptions import AlgorithmException
 from stgem.generators.model import Model
 
 
@@ -58,7 +57,7 @@ class Diffusion_Model(Model):
             self.modelA = RandomForestRegressor(random_state=self.search_space.get_rng("numpy"))
 
         # Load and setup the specified DDPM model unless it is already loaded.
-        module = importlib.import_module("stgem.generator.diffusion.ddpm")
+        module = importlib.import_module("stgem.generators.diffusion.ddpm")
         ddpm_class = getattr(module, self.ddpm)
         backward_model_class = getattr(module, self.backward_model)
         if self.modelDDPM is None:
