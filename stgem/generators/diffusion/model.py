@@ -6,7 +6,8 @@ from sklearn.ensemble import RandomForestRegressor
 
 from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.exceptions import AlgorithmException
-from stgem.generator.model import Model
+from stgem.generators.model import Model
+
 
 class Diffusion_Model(Model):
     """Implements the diffusion model consisting of an analyzer and a DDPM
@@ -18,22 +19,22 @@ class Diffusion_Model(Model):
         },
         "backward_model": "UNet",
         "backward_model_parameters": {
-            "time_embedding_dim":  20,
+            "time_embedding_dim": 20,
             "residual_connection": True,
-            "max_depth":           5
+            "max_depth": 5
         },
         "ddpm": "DDPM",
         "ddpm_parameters": {
-            "N_steps":  75,
-            "min_beta": 10**(-4),
+            "N_steps": 75,
+            "min_beta": 10 ** (-4),
             "max_beta": 0.02
         },
         "ddpm_optimizer_parameters": {
             "optimizer": "Adam",
-            "lr":        0.001
+            "lr": 0.001
         },
         "train_settings": {
-            "epochs":     20,
+            "epochs": 20,
             "batch_size": 32
         }
     }
@@ -62,8 +63,10 @@ class Diffusion_Model(Model):
         backward_model_class = getattr(module, self.backward_model)
         if self.modelDDPM is None:
             rng = self.search_space.rng
-            backward_model = backward_model_class(device=config.device, rng=rng, **self.backward_model_parameters).to(config.device)
-            self.modelDDPM = ddpm_class(backward_model=backward_model, device=config.device, rng=rng, **self.ddpm_parameters).to(config.device)
+            backward_model = backward_model_class(device=config.device, rng=rng, **self.backward_model_parameters).to(
+                config.device)
+            self.modelDDPM = ddpm_class(backward_model=backward_model, device=config.device, rng=rng,
+                                        **self.ddpm_parameters).to(config.device)
         else:
             self.modelDDPM = self.modelDDPM.to(config.device)
 
@@ -74,7 +77,8 @@ class Diffusion_Model(Model):
         module = importlib.import_module("torch.optim")
         parameters = self.ddpm_optimizer_parameters
         ddpm_optimizer_class = getattr(module, parameters["optimizer"])
-        self.optimizerDDPM = ddpm_optimizer_class(self.modelDDPM.parameters(), **filter_arguments(parameters, ddpm_optimizer_class))
+        self.optimizerDDPM = ddpm_optimizer_class(self.modelDDPM.parameters(),
+                                                  **filter_arguments(parameters, ddpm_optimizer_class))
 
     def _generate_test(self, N=1, device=None):
         if self.modelDDPM is None:
@@ -138,7 +142,7 @@ class Diffusion_Model(Model):
         # Timesteps to train on.
         # TODO: Check the importance sampling of the Improved Denoising
         # Diffusion Probabilistic Models paper.
-        t = torch.randint(0, self.modelDDPM.N_steps, (n, ), generator=rng, device=config.device)
+        t = torch.randint(0, self.modelDDPM.N_steps, (n,), generator=rng, device=config.device)
         # Add noise to x0 at the given timesteps.
         noisy_images = self.modelDDPM(x0, t, noise=noise)
         # Get the model estimated noise.
@@ -149,7 +153,7 @@ class Diffusion_Model(Model):
         self.optimizerDDPM.zero_grad()
         loss.backward()
         self.optimizerDDPM.step()
-        
+
         logging.debug("DDPM batch loss: {}".format(loss.item()))
 
         self.modelDDPM.train(training)

@@ -3,14 +3,14 @@ import time
 import pandas as pd
 
 from stgem.features import PiecewiseConstantSignal
-from stgem.generator import ZeroLevelGenerator
-from stgem.generator.diffusion import Diffusion, Diffusion_Model
-from stgem.generator.diffusion import get_parameters as get_DIFFUSION_parameters
-from stgem.generator.ogan import OGAN, OGAN_Model
-from stgem.generator.ogan import get_parameters as get_OGAN_parameters
-from stgem.generator.random import RandomGenerator, Uniform, LHS, Halton
-from stgem.generator.wogan import WOGAN, WOGAN_Model
-from stgem.generator.wogan import get_parameters as get_WOGAN_parameters
+from stgem.generators import Generator
+from stgem.generators.diffusion import Diffusion, Diffusion_Model
+from stgem.generators.diffusion import get_parameters as get_DIFFUSION_parameters
+from stgem.generators.ogan import OGAN, OGAN_Model
+from stgem.generators.ogan import get_parameters as get_OGAN_parameters
+from stgem.generators.random import RandomGenerator, Uniform, LHS, Halton
+from stgem.generators.wogan import WOGAN, WOGAN_Model
+from stgem.generators.wogan import get_parameters as get_WOGAN_parameters
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import SystemUnderTest, as_SystemUnderTest
@@ -22,16 +22,16 @@ from stgem.testheuristic import ExploreExploitOneGoal, TestHeuristic, run, Offli
 # TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
 # TODO: Check also when n < 0 for safety.
 
-def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGenerator:
+def as_Generator(generator, sut: SystemUnderTest = None) -> Generator:
     """Converts a string into a generator based on some default settings.
     Otherwise returns the generator as is.
 
     Parameters:
-        generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual ZeroLevelGenerator instance.
+        generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual Generator instance.
         sut (SystemUnderTest or None): The SUT (only used when generator is a string).
 
     Returns:
-        ZeroLevelGenerator: The corresponding generator object or None if specified.
+        Generator: The corresponding generator object or None if specified.
 
     Raises:
         Exception: If an unknown generator string is provided.
@@ -75,10 +75,11 @@ def as_ZeroLevelGenerator(generator, sut: SystemUnderTest = None) -> ZeroLevelGe
 
     return generator
 
+
 def falsify(sut,
             formula: str | STLRobustness,
             limit: int | Limit = None,
-            exploit_generator: str | ZeroLevelGenerator = None,
+            exploit_generator: str | Generator = None,
             test_heuristic: TestHeuristic = None,
             test_heuristic_parameters: dict = None,
             objective_threshold: float = 0.0,
@@ -94,7 +95,7 @@ def falsify(sut,
         formula (str | STLRobustness): The STL formula to be falsified.
         n (int): Number of test executions (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-        exploit_generator (str | ZeroLevelGenerator): The generator to be used for exploitation phase. Default is "OGAN".
+        exploit_generator (str | Generator): The generator to be used for exploitation phase. Default is "OGAN".
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
@@ -127,10 +128,11 @@ def falsify(sut,
         checkpoint_name=checkpoint_name
     )
 
+
 def generate_critical_tests(sut: SystemUnderTest,
                             formula: str | STLRobustness,
                             limit: int | Limit = None,
-                            generator: str | ZeroLevelGenerator | None = None,
+                            generator: str | Generator | None = None,
                             test_heuristic: TestHeuristic | None = None,
                             test_heuristic_parameters: dict = None,
                             objective_threshold: float = 0,
@@ -144,7 +146,7 @@ def generate_critical_tests(sut: SystemUnderTest,
         formula (str | STLRobustness): The STL formula to be tested.
         n (int): Number of critical tests to generate (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-        generator (str | ZeroLevelGenerator): The generator to be used for test generation. Default is "WOGAN".
+        generator (str | Generator): The generator to be used for test generation. Default is "WOGAN".
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
     Returns:
@@ -164,7 +166,7 @@ def generate_critical_tests(sut: SystemUnderTest,
         raise ValueError("Specify either a generator or a test heuristic.")
     sut = as_SystemUnderTest(sut)
     if test_heuristic is None:
-        exploit_generator = as_ZeroLevelGenerator(generator, sut)
+        exploit_generator = as_Generator(generator, sut)
         resources_for_exploration = 0.2 if exploit_generator else 1
         tester = ExploreExploitOneGoal(
             sut=sut,
@@ -191,7 +193,8 @@ def generate_critical_tests(sut: SystemUnderTest,
     results = run(tester, checkpoint_name=checkpoint_name)
     end = time.time()
 
-    print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
+    print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
+                                                                        len(results) / (end - start)))
 
     critical_results = results[results["objective"] <= objective_threshold]
     if objective_threshold == 0:
@@ -220,6 +223,7 @@ def generate_critical_tests(sut: SystemUnderTest,
 
     return critical_results, results, tester
 
+
 def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform"):
     """
     Generates tests offline for a given system under test (SUT).
@@ -245,7 +249,7 @@ def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uni
     if type(limit) == int:
         limit = TestCount(limit)
 
-    if not isinstance(generator, ZeroLevelGenerator):
+    if not isinstance(generator, Generator):
         match generator:
             case "Uniform":
                 mo = Uniform()

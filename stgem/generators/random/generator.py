@@ -4,13 +4,14 @@ from typing import List
 import numpy as np
 
 from stgem import SearchSpace
-from stgem.generator import ZeroLevelGenerator
-from stgem.generator.random.model import Model, Uniform
+from stgem.generators import Generator
+from stgem.generators.random.model import Model, Uniform
 
-class Random(ZeroLevelGenerator):
+
+class Random(Generator):
     """Generator that generates tests by sampling a model. By default, the
     sampling is uniform random search on the search space."""
-    
+
     default_parameters = {
         "model_sampler": "ModelSampler"
     }
@@ -21,11 +22,11 @@ class Random(ZeroLevelGenerator):
         super().__init__(models, parameters)
         if len(self.models) == 0:
             self.models = [Uniform()]
-    
+
     def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
         if self.setup_done: return
         super().setup(search_space=search_space, input_dimension=input_dimension)
-        
+
         # Set up the model sampler.
         module = importlib.import_module("stgem.generator.sampler")
         model_sampler_class = getattr(module, self.parameters["model_sampler"])

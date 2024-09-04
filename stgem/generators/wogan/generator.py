@@ -1,15 +1,15 @@
-import importlib, time
+import importlib
+import time
 
 import numpy as np
 
 from stgem import logging, SearchSpace
-from stgem.exceptions import GenerationException
-from stgem.generator import ZeroLevelGenerator
-from stgem.generator.model import Model
-from stgem.generator.wogan.model import WOGAN_Model
-from stgem.generator.wogan.sampler import Sampler
+from stgem.generators import Generator
+from stgem.generators.model import Model
+from stgem.generators.wogan.model import WOGAN_Model
 
-class WOGAN(ZeroLevelGenerator):
+
+class WOGAN(Generator):
     """A test generator based on training and sampling a Wasserstein generative
     adversarial network."""
 
@@ -22,14 +22,14 @@ class WOGAN(ZeroLevelGenerator):
             "sampling_bins": 10,
             "sample_with_replacement": False,
             "omit_initial_empty": False,
-            "quantile_start": 1/3,
-            "quantile_end": 1/3,
+            "quantile_start": 1 / 3,
+            "quantile_end": 1 / 3,
             "zero_minimum": True,
             "shift_function_parameters": {"initial": 0, "final": 3}
         },
         "model_sampler": "RejectionSampler",
         "model_sampler_parameters": {
-            "objective_coef":    0.95,
+            "objective_coef": 0.95,
             "invalid_threshold": 100
         }
     }
@@ -41,7 +41,7 @@ class WOGAN(ZeroLevelGenerator):
         super().__init__(models, parameters)
         if len(self.models) == 0:
             self.models = [WOGAN_Model(parameters=model_parameters)]
-        
+
         self.model_sampler = None
         self.first_training = True
 
@@ -61,7 +61,7 @@ class WOGAN(ZeroLevelGenerator):
         self.model_sampler = model_sampler_class(self.model_sampler_parameters)
         self.model_sampler.setup(search_space=self.search_space)
 
-        self.model_trained = 0 # Keeps track on how many tests were generated when a model was previously trained.
+        self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
         performance = {}
@@ -78,10 +78,10 @@ class WOGAN(ZeroLevelGenerator):
         model = self.get_models()[0]
 
         time_start = time.perf_counter()
-        
+
         # Latest tests (indices) recorded to the search space since previous training.
         latest = kwargs["latest"] if "latest" in kwargs else []
-        
+
         BS = min(self.wgan_batch_size, len(O))
 
         if len(O) < 2:

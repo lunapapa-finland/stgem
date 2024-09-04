@@ -4,15 +4,16 @@ import numpy as np
 from scipy.stats import qmc
 
 from stgem import SearchSpace
-from stgem.generator.model import Model
+from stgem.generators.model import Model
+
 
 class Random_Model(Model):
     """Base class for random generator models."""
-    
+
     def __init__(self, parameters: dict = None):
         super().__init__(parameters)
         self.random_func = None
-    
+
     def setup(self, search_space: SearchSpace):
         super().setup(search_space)
         rng = self.search_space.get_rng("numpy")
@@ -30,6 +31,7 @@ class Random_Model(Model):
 
     def predict_objective(self, test):
         return np.array([1.0])
+
 
 class Uniform(Random_Model):
     """Samples the search space uniformly randomly."""
@@ -74,6 +76,7 @@ class Uniform(Random_Model):
 
         return result
 
+
 class Halton(Random_Model):
     """Random sampling using a Halton sequence. The current implementation is
     nondeterministic: restoring random number state does not guarantee same
@@ -83,12 +86,13 @@ class Halton(Random_Model):
         super().setup(search_space)
 
         # Get a random seed using the search space RNG.
-        seed = int(self.search_space.get_rng("numpy").uniform() * 2**32)
+        seed = int(self.search_space.get_rng("numpy").uniform() * 2 ** 32)
         # TODO: Next line should be rerun somehow to ensure determinism when
         # the search space RNG state is restored.
         self.hal = qmc.Halton(d=self.search_space.input_dimension, scramble=True, seed=seed)
 
-        self.random_func = lambda: 2*self.hal.random().reshape(-1) - 1
+        self.random_func = lambda: 2 * self.hal.random().reshape(-1) - 1
+
 
 class LHS(Random_Model):
     """Random sampling based on Latin hypercube design. The current
@@ -103,16 +107,17 @@ class LHS(Random_Model):
 
     def setup(self, search_space: SearchSpace):
         super().setup(search_space)
-        
+
         if "samples" not in self.parameters:
-            raise ValueError("The 'samples' key must be provided for the algorithm for determining the random sample size.")
+            raise ValueError(
+                "The 'samples' key must be provided for the algorithm for determining the random sample size.")
 
         self.rng = self.search_space.get_rng("numpy")
 
         # Create the design immediately.
         # TODO: Next line should be rerun somehow to ensure determinism when
         # the search space RNG state is restored.
-        self.random_tests = 2*(self.lhs(self.search_space.input_dimension, samples=self.samples) - 0.5)
+        self.random_tests = 2 * (self.lhs(self.search_space.input_dimension, samples=self.samples) - 0.5)
 
         self.current = -1
 

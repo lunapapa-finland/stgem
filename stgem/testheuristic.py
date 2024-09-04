@@ -1,21 +1,21 @@
 import gc
-import os
 import json
+import os
 
 import numpy as np
 import pandas as pd
-
+import torch
 from joblib import Parallel, delayed
 
 from stgem import logging, merge_dictionary
-from stgem.generator import ZeroLevelGenerator
+from stgem.generators import Generator
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 
-import torch
+
 class _CheckpointRecorder:
     """Utility class for managing checkpoints.
     """
@@ -102,6 +102,7 @@ class _CheckpointRecorder:
             os.rename(self._filename, save)
         else:
             os.remove(self._filename)
+
 
 # TODO: Currently when TestHeuristic.run is called a second time, there are
 # side effects from the previous run. How do we handle this? Do we want to be
@@ -243,10 +244,10 @@ def run(th: TestHeuristic,
             return str(limit)
         else:
             if "estimated_objective" in step_result:
-                return str(limit) + " O:{:.3f} ({:.3f})".format(step_result["objective"], step_result["estimated_objective"])
+                return str(limit) + " O:{:.3f} ({:.3f})".format(step_result["objective"],
+                                                                step_result["estimated_objective"])
             else:
                 return str(limit) + " O:{:.3f}".format(step_result["objective"])
-
 
     # This loops forever if the step method does not ensure that the
     # stopping condition is eventually satisfied.
@@ -351,6 +352,7 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
 
     return results, done
 
+
 def save_to_file(filename: str,
                  data: dict | pd.DataFrame
                  ):
@@ -377,8 +379,8 @@ def save_to_file(filename: str,
     f.write(content)
     f.close()
 
-def _df_to_csv(data: pd.DataFrame):
 
+def _df_to_csv(data: pd.DataFrame):
     # Pandas to_csv is a lossy function when the dataframe
     # contains structures like numpy arrays
     # content = data.to_csv(filename, index=False)
@@ -409,6 +411,7 @@ def _df_to_csv(data: pd.DataFrame):
 
     return header, content
 
+
 def _dict_to_csv(data: dict):
     row = []
     header = ','.join(data.keys())
@@ -433,26 +436,27 @@ def _dict_to_csv(data: dict):
     content += ','.join(row) + '\n'
     return header, content
 
+
 class OfflineTestGeneration(TestHeuristic):
     """
     Implements a test heuristic for offline test generation using a specified generator.
 
     Parameters:
         sut (SystemUnderTest): The system under test.
-        generator (ZeroLevelGenerator): The generator used for test generation.
+        generator (Generator): The generator used for test generation.
         ss (SearchSpace, optional): The search space. Defaults to None.
     """
 
     def __init__(self,
                  sut: SystemUnderTest,
-                 generator: ZeroLevelGenerator,
+                 generator: Generator,
                  limit: Limit):
         """
         Initializes the OfflineTestGeneration with a system under test, generator, and limit.
 
         Args:
             sut (SystemUnderTest): The system under test.
-            generator (ZeroLevelGenerator): The generator used for test generation.
+            generator (Generator): The generator used for test generation.
             limit (Limit): The limit object to define resource or execution limits.
         """
 
@@ -487,8 +491,8 @@ class ExploreExploitOneGoal(TestHeuristic):
 
     Parameters:
         sut (SystemUnderTest): The system under test.
-        explore_generator (ZeroLevelGenerator): The generator used for exploration.
-        exploit_generator (ZeroLevelGenerator): The generator used for exploitation.
+        explore_generator (Generator): The generator used for exploration.
+        exploit_generator (Generator): The generator used for exploitation.
         goal (Monitor): The monitor defining the goal.
         resources_for_exploration (float): Proportion of resources allocated for exploration.
         resources_for_training (float): Proportion of resources allocated for training.
@@ -498,8 +502,8 @@ class ExploreExploitOneGoal(TestHeuristic):
 
     def __init__(self,
                  sut: SystemUnderTest,
-                 explore_generator: ZeroLevelGenerator,
-                 exploit_generator: ZeroLevelGenerator,
+                 explore_generator: Generator,
+                 exploit_generator: Generator,
                  goal: Monitor,
                  limit: Limit,
                  resources_for_exploration: float = 0.2,
@@ -510,8 +514,8 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         Args:
             sut (SystemUnderTest): The system under test.
-            explore_generator (ZeroLevelGenerator): The generator used for exploration.
-            exploit_generator (ZeroLevelGenerator): The generator used for exploitation.
+            explore_generator (Generator): The generator used for exploration.
+            exploit_generator (Generator): The generator used for exploitation.
             goal (Monitor): The monitor defining the goal.
             limit (Limit): The limit object to define resource or execution limits.
             resources_for_exploration (float, optional): Proportion of resources allocated for exploration. Defaults to 0.2.
@@ -556,7 +560,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         """Selects an appropriate generator based on the used resources.
 
         Returns:
-            ZeroLevelGenerator: The selected generator.
+            Generator: The selected generator.
         """
 
         resources_remaining = self.limit.resources_remaining()
@@ -680,7 +684,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
         Selects and trains the appropriate generator based on a probabilistic mechanism.
 
         Returns:
-            ZeroLevelGenerator: The selected generator (explore or exploit).
+            Generator: The selected generator (explore or exploit).
         """
         if self.search_space.rng.rand() < self.min_objective + 0.05:
             generator = self.explore_generator

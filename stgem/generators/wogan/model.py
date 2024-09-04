@@ -5,7 +5,8 @@ import torch
 
 from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.exceptions import AlgorithmException
-from stgem.generator.model import Model
+from stgem.generators.model import Model
+
 
 class WOGAN_Model(Model):
     """Implements an online Wasserstein generative adversarial network (WOGAN) for test generation.
@@ -15,7 +16,7 @@ class WOGAN_Model(Model):
         modelG (Model): An instance of a Generator model, generates tests.
         modelC (Model): An instance of a Critic model, used to train the WGAN.
     """
-    
+
     default_parameters = {
         "critic_optimizer": "Adam",
         "critic_lr": 0.0001,
@@ -79,7 +80,8 @@ class WOGAN_Model(Model):
         self.noise_dim = self.generator_mlm_parameters["noise_dim"]
 
         # Infer input and output dimensions for ML models.
-        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
+        self.parameters["analyzer_parameters"]["analyzer_mlm_parameters"][
+            "input_shape"] = self.search_space.input_dimension
         self.parameters["generator_mlm_parameters"]["output_shape"] = self.search_space.input_dimension
         self.parameters["critic_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
 
@@ -108,10 +110,12 @@ class WOGAN_Model(Model):
         module = importlib.import_module("torch.optim")
         generator_optimizer_class = getattr(module, self.generator_optimizer)
         generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
-        self.optimizerG = generator_optimizer_class(self.modelG.parameters(), **filter_arguments(generator_parameters, generator_optimizer_class))
+        self.optimizerG = generator_optimizer_class(self.modelG.parameters(),
+                                                    **filter_arguments(generator_parameters, generator_optimizer_class))
         critic_optimizer_class = getattr(module, self.critic_optimizer)
         critic_parameters = {k[7:]: v for k, v in self.parameters.items() if k.startswith("critic")}
-        self.optimizerC = critic_optimizer_class(self.modelC.parameters(), **filter_arguments(critic_parameters, critic_optimizer_class))
+        self.optimizerC = critic_optimizer_class(self.modelC.parameters(),
+                                                 **filter_arguments(critic_parameters, critic_optimizer_class))
 
     def _generate_test(self, N=1):
         if self.modelG is None:
@@ -123,7 +127,8 @@ class WOGAN_Model(Model):
         training_G = self.modelG.training
 
         # Generate uniform noise in [-1, 1].
-        noise = (2 * torch.rand(N, self.modelG.input_shape, generator=self.search_space.rng.get_rng("torch")) - 1).to(config.device)
+        noise = (2 * torch.rand(N, self.modelG.input_shape, generator=self.search_space.rng.get_rng("torch")) - 1).to(
+            config.device)
 
         # Pass the noise through the generator.
         self.modelG.train(False)
@@ -185,7 +190,9 @@ class WOGAN_Model(Model):
             losses.append(loss)
 
         m = np.mean(losses)
-        logging.debug("Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0], losses[-1], m))
+        logging.debug(
+            "Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0],
+                                                                  losses[-1], m))
 
         return losses
 
@@ -272,7 +279,11 @@ class WOGAN_Model(Model):
 
         m1 = np.mean(C_losses)
         m2 = np.mean(gradient_penalties)
-        logging.debug("Critic steps {}, Loss: {} -> {} (mean {}), GP: {} -> {} (mean {})".format(critic_steps, C_losses[0], C_losses[-1], m1, gradient_penalties[0], gradient_penalties[-1], m2))
+        logging.debug(
+            "Critic steps {}, Loss: {} -> {} (mean {}), GP: {} -> {} (mean {})".format(critic_steps, C_losses[0],
+                                                                                       C_losses[-1], m1,
+                                                                                       gradient_penalties[0],
+                                                                                       gradient_penalties[-1], m2))
 
         self.modelC.train(False)
 
@@ -295,7 +306,8 @@ class WOGAN_Model(Model):
             self.optimizerG.step()
 
         m = np.mean(G_losses)
-        logging.debug("Generator steps {}, Loss: {} -> {} (mean {})".format(generator_steps, G_losses[0], G_losses[-1], m))
+        logging.debug(
+            "Generator steps {}, Loss: {} -> {} (mean {})".format(generator_steps, G_losses[0], G_losses[-1], m))
 
         self.modelG.train(False)
 

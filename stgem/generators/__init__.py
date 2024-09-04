@@ -4,9 +4,10 @@ import numpy as np
 
 from stgem import merge_dictionary, SearchSpace
 from stgem.features import FeatureVector
-from stgem.generator.model import Model
+from stgem.generators.model import Model
 
-class ZeroLevelGenerator:
+
+class Generator:
     """Base class for all generators."""
 
     default_parameters = {}
@@ -33,7 +34,7 @@ class ZeroLevelGenerator:
         self.setup_done = False
 
     def __str__(self):
-        return self.__class__.__name__ + " ZeroLevelGenerator"
+        return self.__class__.__name__ + " Generator"
 
     def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
         """Set up a generator. Consequent calls to this function do nothing.
@@ -42,9 +43,9 @@ class ZeroLevelGenerator:
             search_space (SearchSpace): The search space for the generator. Optional if input_dimension defined. Defaults to None.
             input_dimension (int): Specifies the input dimension when a search space is not defined. Defaults to 0.
         """
-        
+
         if self.setup_done: return
-        
+
         if search_space is None:
             if input_dimension == 0:
                 raise ValueError("If no search space is defined, input dimension must be given.")
@@ -55,9 +56,9 @@ class ZeroLevelGenerator:
         # Set up the models.
         for model in self.models:
             model.setup(self.search_space)
-        
+
         self.setup_done = True
-    
+
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)

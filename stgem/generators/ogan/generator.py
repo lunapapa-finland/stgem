@@ -1,18 +1,20 @@
-import importlib, time
+import importlib
+import time
 from typing import List
 
 from stgem import logging, SearchSpace
-from stgem.generator import ZeroLevelGenerator
-from stgem.generator.ogan.model import Model, OGAN_Model
+from stgem.generators import Generator
+from stgem.generators.ogan.model import Model, OGAN_Model
 
-class OGAN(ZeroLevelGenerator):
+
+class OGAN(Generator):
     """Implements the test generator for the online generative adversarial
     network (OGAN) algorithm."""
 
     default_parameters = {
         "model_sampler": "RejectionSampler",
         "model_sampler_parameters": {
-            "objective_coef":    0.95,
+            "objective_coef": 0.95,
             "invalid_threshold": 100
         }
     }
@@ -26,9 +28,9 @@ class OGAN(ZeroLevelGenerator):
             raise NotImplementedError("The OGAN generator currently supports only one model.")
         if len(self.models) == 0:
             self.models = [OGAN_Model(parameters=model_parameters)]
-        
+
         self.model_sampler = None
-    
+
     def setup(self, search_space: SearchSpace = None, input_dimension: int = 0):
         if self.setup_done: return
         super().setup(search_space=search_space, input_dimension=input_dimension)
@@ -45,15 +47,15 @@ class OGAN(ZeroLevelGenerator):
         generator_losses = []
         performance["discriminator_losses"] = discriminator_losses
         performance["generator_losses"] = generator_losses
-        
+
         # Currently we support only a single OGAN model.
         model = self.get_models()[0]
-        
+
         # TODO: Check that we have previously generated at least a couple of
         #       tests. Otherwise we get a cryptic error.
-        
+
         time_start = time.perf_counter()
-        
+
         logging.debug("Training the OGAN model...")
         train_settings = model.train_settings
         epochs = train_settings["epochs"]
@@ -64,11 +66,11 @@ class OGAN(ZeroLevelGenerator):
                                                         )
             discriminator_losses.append(D_losses)
             generator_losses.append(G_losses)
-        
+
         performance["training_time"] = time.perf_counter() - time_start
-        
+
         return performance
-    
+
     def generate_next_normalized(self, remaining=1.0):
         # Currently we support only a single OGAN model.
         model = self.get_models()[0]

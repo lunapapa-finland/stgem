@@ -1,8 +1,8 @@
 import math
 
 from stgem.features import Real
-from stgem.generator.random import RandomGenerator
-from stgem.generator.random.model import LHS
+from stgem.generators.random import RandomGenerator
+from stgem.generators.random.model import LHS
 from stgem.limit import WallTime, TestCount
 from stgem.sut import as_SystemUnderTest
 from stgem.task import generate_tests_offline, generate_critical_tests
