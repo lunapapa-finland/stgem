@@ -33,6 +33,9 @@ before_script:
 
 pytest:
   stage: test
+  hooks:
+      pre_get_sources_script:
+      - ls 
   script:
   - export PYTHONPATH=`pwd`
   - cd tests
