@@ -86,7 +86,7 @@ class WOGAN_Model(Model):
         self.parameters["critic_mlm_parameters"]["input_shape"] = self.search_space.input_dimension
 
         # Load the specified analyzer unless it is already loaded.
-        module = importlib.import_module("stgem.generator.wogan.analyzer")
+        module = importlib.import_module("stgem.generators.wogan.analyzer")
         analyzer_class = getattr(module, self.analyzer)
         if self.modelA is None:
             self.modelA = analyzer_class(parameters=self.analyzer_parameters)
@@ -94,7 +94,7 @@ class WOGAN_Model(Model):
         self.modelA.setup(rng=self.search_space.rng)
 
         # Load the specified generator and critic unless they are already loaded.
-        module = importlib.import_module("stgem.generator.wogan.mlm")
+        module = importlib.import_module("stgem.generators.wogan.mlm")
         generator_class = getattr(module, self.generator_mlm)
         critic_class = getattr(module, self.critic_mlm)
         if self.modelG is None:

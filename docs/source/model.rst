@@ -1,11 +1,11 @@
-stgem.generator.model Module
+stgem.generators.model Module
 ============================
 
 .. include:: files/Model.md
    :parser: myst_parser.sphinx_
 
-stgem.generator.model Module
+stgem.generators.model Module
 ----------------------------
-.. automodule:: stgem.generator.model
+.. automodule:: stgem.generators.model
    :members:
    :show-inheritance:

@@ -1,6 +1,5 @@
-
 ========================================
-stgem.generator.zerogenerator Module
+stgem.generators.zerogenerator Module
 ========================================
 
 .. include:: files/ZeroGenerator.md
@@ -8,6 +7,6 @@ stgem.generator.zerogenerator Module
 
 stgem.generator Module
 -----------------------------
-.. automodule:: stgem.generator.__init__
+.. automodule:: stgem.generators.__init__
    :members:
    :show-inheritance:

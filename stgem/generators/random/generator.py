@@ -28,7 +28,7 @@ class Random(Generator):
         super().setup(search_space=search_space, input_dimension=input_dimension)
 
         # Set up the model sampler.
-        module = importlib.import_module("stgem.generator.sampler")
+        module = importlib.import_module("stgem.generators.sampler")
         model_sampler_class = getattr(module, self.parameters["model_sampler"])
         model_sampler_parameters = self.model_sampler_parameters if "model_sampler_parameters" in self.parameters else {}
         self.model_sampler = model_sampler_class(model_sampler_parameters)
