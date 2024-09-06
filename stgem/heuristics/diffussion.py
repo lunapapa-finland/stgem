@@ -1,5 +1,5 @@
 from stgem.generators.diffusion.generator import Diffusion
-from stgem.generators.wogan.testheuristic import WOGAN_TestHeuristic
+from stgem.heuristics.wogan import WOGAN_TestHeuristic
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.sut import SystemUnderTest
@@ -21,3 +21,6 @@ class Diffusion_TestHeuristic(WOGAN_TestHeuristic):
                  parameters: dict = None):
         super().__init__(sut, goal, limit, parameters)
         self.generator_class = Diffusion
+
+
+DiffusionAlgorithm = Diffusion_TestHeuristic

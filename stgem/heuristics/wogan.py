@@ -1,5 +1,5 @@
-from stgem.generators.wogan.generator import WOGAN
 from stgem.generators.random import RandomGenerator, Uniform
+from stgem.generators.wogan.generator import WOGAN
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
@@ -89,3 +89,6 @@ class WOGAN_TestHeuristic(ExploreExploitOneGoal):
             self.not_trained_count += 1
 
         return training_performance
+
+
+WOGANAlgorithm = WOGAN_TestHeuristic

@@ -1,4 +1,4 @@
-from stgem.generators.ogan import OGANAlgorithm
+from stgem.heuristics.ogan import OGANAlgorithm
 from stgem.limit import ExecutionCount
 from stgem.systems.mo3d import MO3D
 from stgem.task import falsify

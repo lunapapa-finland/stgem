@@ -1,4 +1,5 @@
-from stgem.generators.diffusion import DiffusionAlgorithm
+from stgem.heuristics.diffussion import DiffusionAlgorithm
+
 from stgem.limit import ExecutionCount
 from stgem.systems.mo3d import MO3D
 from stgem.task import falsify

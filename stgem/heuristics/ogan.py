@@ -113,3 +113,6 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
             self.not_trained_count += 1
 
         return training_performance
+
+
+OGANAlgorithm = OGAN_TestHeuristic
