@@ -4,13 +4,13 @@ import time
 import numpy as np
 
 from stgem import logging, SearchSpace
-from stgem.generators import Generator
-from stgem.generators.diffusion.model import Diffusion_Model
-from stgem.generators.model import Model
-from stgem.generators.sampler import ModelSampler
+from stgem.testgenerator import TestGenerator
+from stgem.testgenerator.diffusion.model import Diffusion_Model
+from stgem.testgenerator.model import Model
+from stgem.testgenerator.sampler import ModelSampler
 
 
-class Diffusion(Generator):
+class Diffusion(TestGenerator):
     """A test generator based on training and sampling a diffusion model."""
 
     default_parameters = {
@@ -46,13 +46,13 @@ class Diffusion(Generator):
         super().setup(search_space=search_space, input_dimension=input_dimension)
 
         # Load the training data sampler.
-        module = importlib.import_module("stgem.generators.wogan.sampler")
+        module = importlib.import_module("stgem.testgenerator.wogan.sampler")
         sampler_class = getattr(module, self.training_data_sampler)
         self.training_data_sampler = sampler_class(parameters=self.training_data_sampler_parameters)
         self.training_data_sampler.setup(search_space=self.search_space)
 
         # Set up the samplers.
-        module = importlib.import_module("stgem.generators.sampler")
+        module = importlib.import_module("stgem.testgenerator.sampler")
         model_sampler_class = getattr(module, self.parameters["model_sampler"])
         self.model_sampler = model_sampler_class(self.model_sampler_parameters)
         self.model_sampler.setup(search_space=self.search_space)

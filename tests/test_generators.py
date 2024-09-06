@@ -1,11 +1,11 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from stgem.generators.diffusion import Diffusion
-from stgem.generators.ogan import OGANGenerator
-from stgem.generators.random import RandomGenerator, Uniform
-from stgem.generators.wogan import WOGAN
 from stgem.search import SearchSpace
+from stgem.testgenerator.diffusion import Diffusion
+from stgem.testgenerator.ogan import OGANGenerator
+from stgem.testgenerator.random import RandomGenerator
+from stgem.testgenerator.wogan import WOGAN
 
 
 def test_ogan(plot=False):

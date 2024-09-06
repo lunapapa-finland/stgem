@@ -1,10 +1,10 @@
-from stgem.generators.ogan.generator import OGAN
-from stgem.generators.random import RandomGenerator, Uniform, LHS
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
 from stgem.sut import SystemUnderTest
-from stgem.testheuristic import ExploreExploitOneGoal, TestHeuristic
+from stgem.testgenerator.ogan.generator import OGAN
+from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
+from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 
 
 class OGAN_TestHeuristic(ExploreExploitOneGoal):
@@ -27,7 +27,7 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
                  goal: Monitor,
                  limit: Limit,
                  parameters: dict = None):
-        TestHeuristic.__init__(self, sut=sut, limit=limit, parameters=parameters)
+        TestSuiteGenerator.__init__(self, sut=sut, limit=limit, parameters=parameters)
         self.goal = goal
 
         self.random_exploration = False
@@ -42,7 +42,7 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
         if self.setup_done: return
         # The inheritance is a bit complicated. We want to use the step method
         # from ExploreExploitGoal but its __init__ is quite different.
-        TestHeuristic.setup(self, seed=seed, rng=rng)
+        TestSuiteGenerator.setup(self, seed=seed, rng=rng)
 
         self.random_search_limit = (1 - self.random_search_proportion) * self.limit.remaining()
         match self.random_search.lower():

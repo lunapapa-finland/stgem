@@ -4,11 +4,11 @@ import numpy as np
 
 from stgem import merge_dictionary, SearchSpace
 from stgem.features import FeatureVector
-from stgem.generators.model import Model
+from stgem.testgenerator.model import Model
 
 
-class Generator:
-    """Base class for all generators."""
+class TestGenerator:
+    """Base class for all test case generators."""
 
     default_parameters = {}
 

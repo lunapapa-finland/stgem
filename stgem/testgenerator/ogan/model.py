@@ -6,7 +6,7 @@ import torch
 
 from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.exceptions import AlgorithmException
-from stgem.generators.model import Model
+from stgem.testgenerator.model import Model
 
 
 class OGAN_Model(Model):
@@ -61,7 +61,7 @@ class OGAN_Model(Model):
     def _initialize(self, hard_reset=False):
         # Load the specified generator and discriminator machine learning
         # models unless they are already loaded.
-        module = importlib.import_module("stgem.generators.ogan.mlm")
+        module = importlib.import_module("stgem.testgenerator.ogan.mlm")
         generator_class = getattr(module, self.generator_mlm)
         discriminator_class = getattr(module, self.discriminator_mlm)
 

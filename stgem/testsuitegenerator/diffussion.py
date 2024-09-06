@@ -1,8 +1,8 @@
-from stgem.generators.diffusion.generator import Diffusion
-from stgem.heuristics.wogan import WOGAN_TestHeuristic
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.sut import SystemUnderTest
+from stgem.testgenerator.diffusion.generator import Diffusion
+from stgem.testsuitegenerator.wogan import WOGAN_TestHeuristic
 
 
 class Diffusion_TestHeuristic(WOGAN_TestHeuristic):

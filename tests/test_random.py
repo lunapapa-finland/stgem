@@ -1,11 +1,9 @@
-import numpy as np
-
 from stgem import SearchSpace
-from stgem.generators.random import RandomGenerator
-from stgem.generators.random.model import Uniform, Halton, LHS
 from stgem.limit import ExecutionCount
-from stgem.systems.mo3d import MO3D
+from stgem.system.mo3d import MO3D
 from stgem.task import falsify
+from stgem.testgenerator.random import RandomGenerator
+from stgem.testgenerator.random.model import Uniform, Halton, LHS
 
 
 def test_random_generator():

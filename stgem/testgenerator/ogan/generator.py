@@ -3,11 +3,11 @@ import time
 from typing import List
 
 from stgem import logging, SearchSpace
-from stgem.generators import Generator
-from stgem.generators.ogan.model import Model, OGAN_Model
+from stgem.testgenerator import TestGenerator
+from stgem.testgenerator.ogan.model import Model, OGAN_Model
 
 
-class OGAN(Generator):
+class OGAN(TestGenerator):
     """Implements the test generator for the online generative adversarial
     network (OGAN) algorithm."""
 
@@ -36,7 +36,7 @@ class OGAN(Generator):
         super().setup(search_space=search_space, input_dimension=input_dimension)
 
         # Set up the model sampler.
-        module = importlib.import_module("stgem.generators.sampler")
+        module = importlib.import_module("stgem.testgenerator.sampler")
         model_sampler_class = getattr(module, self.parameters["model_sampler"])
         self.model_sampler = model_sampler_class(self.model_sampler_parameters)
         self.model_sampler.setup(search_space=self.search_space)

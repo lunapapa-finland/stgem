@@ -45,7 +45,7 @@ class Analyzer_NN(Analyzer):
 
         # Load the specified analyzer machine learning model unless it is already loaded.
         if self.modelA is None:
-            module = importlib.import_module("stgem.generators.wogan.mlm")
+            module = importlib.import_module("stgem.testgenerator.wogan.mlm")
             analyzer_class = getattr(module, self.analyzer_mlm)
             self.modelA = analyzer_class(rng=self.rng,
                                          **filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(

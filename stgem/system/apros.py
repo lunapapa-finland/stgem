@@ -1,29 +1,33 @@
-from importlib import resources
-import time
 import os
+import time
+from importlib import resources
 
-from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
-from stgem.sut import SystemUnderTest
 import numpy as np
 from grpc import RpcError, insecure_channel
 from grpc_tools import protoc
 
+from stgem.features import FeatureVector, PiecewiseConstantSignal
+from stgem.sut import SystemUnderTest
+
 # If these modules are missing, run
 # python -m grpc_tools.protoc -Istgem/systems --python_out=stgem/systems --grpc_python_out=stgem/systems stgem/systems/apros.proto
 try:
-    from stgem.systems import apros_pb2_grpc
-    from stgem.systems import apros_pb2 as sc
+    from stgem.system import apros_pb2_grpc
+    from stgem.system import apros_pb2 as sc
 except:
     print('Compiling gRPC components as they are missing')
     # Library includes for compiling
     proto_include = str((resources.files('grpc_tools') / '_proto').resolve())
-    protoc.main(['-Istgem/systems', f'I{proto_include}', '--python_out=stgem/systems', '--grpc_python_out=stgem/systems', 'stgem/systems/apros.py'])
-    from stgem.systems import apros_pb2_grpc
-    from stgem.systems import apros_pb2 as sc
+    protoc.main(
+        ['-Istgem/systems', f'I{proto_include}', '--python_out=stgem/systems', '--grpc_python_out=stgem/systems',
+         'stgem/systems/apros.py'])
+    from stgem.system import apros_pb2_grpc
+    from stgem.system import apros_pb2 as sc
 
 
 class _AprosError(Exception):
     pass
+
 
 # Keys for property names used in gRPC with Apros
 _DataTypeDouble = 'double'
@@ -33,6 +37,7 @@ _DataTypeBoolean = 'boolean'
 _DataKeyName = 'name'
 _DataKeyType = 'dataType'
 _DataKeyValue = 'value'
+
 
 def _asValuePair(name, dataType, value):
     if name is None or dataType is None or value is None:
@@ -50,15 +55,16 @@ def _asValuePair(name, dataType, value):
     else:
         pass
 
+
 def _createInputEntry(name, dataType, value):
     return {_DataKeyName: name, _DataKeyType: dataType, _DataKeyValue: value}
+
 
 # Backend code modified from example implementation file provided by Semantum OY, with permission
 class _AprosBackend():
     def __init__(self, stub):
         self.stub = stub
         self.ioset_filename = None
-
 
     # def upload_model(self, model_chunks):
     #     result = self.stub.UploadModel(model_chunks)
@@ -83,7 +89,6 @@ class _AprosBackend():
         if not success:
             raise _AprosError(f'HealthCheck got no response in {n} tries')
 
-
     def check_experiment_health(self):
         # Kludge to avoid receiving the state of the previous experiment
         time.sleep(0.5)
@@ -98,7 +103,7 @@ class _AprosBackend():
 
         if result.statusCode != 0:
             raise _AprosError('HealthCheck returned error code {}: {}'
-                           .format(result.statusCode, result.reply))
+                              .format(result.statusCode, result.reply))
 
     def load_ic(self, ic_name):
         try:
@@ -140,8 +145,8 @@ class _AprosBackend():
                 self.stub.Execute(sc.ExecuteRequestMsg(
                     request='', aproscommand=command))
             except RpcError as err:
-                    raise _AprosError(
-                        'gRPC error in Execute("{}"): {}'.format(command, str(err))) from err
+                raise _AprosError(
+                    'gRPC error in Execute("{}"): {}'.format(command, str(err))) from err
 
     # def monitor_simulation_time(self, future):
     #     '''Monitor the simulation time until the future is done.'''
@@ -169,7 +174,7 @@ class _AprosBackend():
                 v
                 for entry in inputs
                 for v in _asValuePair(entry[_DataKeyName], entry[_DataKeyType], entry[_DataKeyValue])
-                ]
+            ]
 
             self.stub.Write(sc.WriteMsg(
                 values=inputsAsValuePairs))
@@ -200,7 +205,10 @@ class _AprosBackend():
         except RpcError as err:
             raise _AprosError(f'gRPC error in FlushExperiment {str(err)}') from err
 
+
 _sep = '#'
+
+
 class Apros(SystemUnderTest):
     """Test adapter for Apros Thermal using gRPC for communication
 
@@ -214,11 +222,12 @@ class Apros(SystemUnderTest):
     Raises:
         Exception: Raised if any necessary arguments are missing or if the model failed to initialise.
     """
+
     def __init__(self,
-                 inputs:FeatureVector=None,
-                 outputs:FeatureVector=None,
+                 inputs: FeatureVector = None,
+                 outputs: FeatureVector = None,
                  apros_grpc_address=os.getenv('APROS_GRPC_ADDRESS', 'localhost:11111'),
-                 model:str='Model',
+                 model: str = 'Model',
                  initial_condition='Initial Condition',
                  ) -> None:
         super().__init__()

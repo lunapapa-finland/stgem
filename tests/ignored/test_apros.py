@@ -2,7 +2,7 @@ import os
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.limit import ExecutionCount
-from stgem.systems.apros import Apros
+from stgem.system.apros import Apros
 from stgem.task import generate_critical_tests
 
 
@@ -33,6 +33,7 @@ def test_apros():
     )
 
     print(all_tests)
+
 
 if __name__ == '__main__':
     test_apros()

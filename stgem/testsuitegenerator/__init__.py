@@ -7,13 +7,11 @@ import pandas as pd
 import torch
 from joblib import Parallel, delayed
 
-from stgem import logging, merge_dictionary
-from stgem.generators import Generator
+from stgem import merge_dictionary, RandomNumberGenerator, SearchSpace, logging
 from stgem.limit import Limit
 from stgem.monitor import Monitor
-from stgem.rng import RandomNumberGenerator
-from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
+from stgem.testgenerator import TestGenerator
 
 
 class _CheckpointRecorder:
@@ -108,10 +106,11 @@ class _CheckpointRecorder:
 # side effects from the previous run. How do we handle this? Do we want to be
 # able to call the run several times without side effects?
 
-class TestHeuristic():
+
+class TestSuiteGenerator():
     """
-    Abstract base class for test heuristics. Defines the basic interface and common functionality
-    for a test heuristic with a limit on resources or test executions.
+    Abstract base class for test suite generators. Defines the basic interface and common functionality
+    for a test suite generator with a limit on resources or test executions.
     Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
     """
@@ -208,7 +207,7 @@ class TestHeuristic():
         raise NotImplementedError
 
 
-def run(th: TestHeuristic,
+def run(tsg: TestSuiteGenerator,
         seed=None,
         quiet=False,
         checkpoint_name: str | None = None):
@@ -217,7 +216,7 @@ def run(th: TestHeuristic,
     the stopping condition defined by a Limit object is satisfied.
 
     Args:
-        th: Test heuristic to run
+        tsg: TestSuiteGenerator to run
         seed: Seed to run the test heuristic.
         quiet (bool, optional): If True, suppresses logging output. Defaults to False.
         checkpoint_name (str | None, optional): Name for checkpoint file, checkpoints not used if None
@@ -226,16 +225,16 @@ def run(th: TestHeuristic,
         pd.DataFrame: Collected data as a dataframe.
     """
 
-    assert th is not None
+    assert tsg is not None
 
     data = pd.DataFrame()
 
-    th.setup(seed=seed)
+    tsg.setup(seed=seed)
 
     checkpoints = None
     if checkpoint_name:
         exists = os.path.exists(checkpoint_name)
-        checkpoints = _CheckpointRecorder(checkpoint_name, th)
+        checkpoints = _CheckpointRecorder(checkpoint_name, tsg)
         if exists:
             data = checkpoints.resume(data)
 
@@ -254,24 +253,24 @@ def run(th: TestHeuristic,
     logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
     step_result = None
     with logging_display as bar:
-        while not th.limit.finished():
-            step_result = th.step()
+        while not tsg.limit.finished():
+            step_result = tsg.step()
             # TODO: Is this the right place?
-            th.limit.add("generated_tests")
-            data = th._append_data(data, step_result)
-            th.finalize_step(data, step_result)
-            bar.text(get_bar_text(th.limit, step_result))
-            bar(1 - th.limit.remaining())
+            tsg.limit.add("generated_tests")
+            data = tsg._append_data(data, step_result)
+            tsg.finalize_step(data, step_result)
+            bar.text(get_bar_text(tsg.limit, step_result))
+            bar(1 - tsg.limit.remaining())
 
             if checkpoints:
                 checkpoints.record(step_result)
-        bar.text(get_bar_text(th.limit, step_result))
+        bar.text(get_bar_text(tsg.limit, step_result))
         bar(1)
 
     if checkpoints:
         checkpoints.done()
 
-    th.finalize_run(data)
+    tsg.finalize_run(data)
     data = data.infer_objects()
     return data
 
@@ -312,7 +311,7 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
         if not idx in done:
             algorithm = cls()
             algorithm.setup(seed=seed)
-            result = algorithm.run()
+            result = stgem.testsuitegenerator.run()
 
             result.insert(0, "Replica", idx)
             result.insert(1, "Seed", seed)
@@ -437,26 +436,26 @@ def _dict_to_csv(data: dict):
     return header, content
 
 
-class OfflineTestGeneration(TestHeuristic):
+class OfflineTestGeneration(TestSuiteGenerator):
     """
     Implements a test heuristic for offline test generation using a specified generator.
 
     Parameters:
         sut (SystemUnderTest): The system under test.
-        generator (Generator): The generator used for test generation.
+        generator (TestGenerator): The generator used for test generation.
         ss (SearchSpace, optional): The search space. Defaults to None.
     """
 
     def __init__(self,
                  sut: SystemUnderTest,
-                 generator: Generator,
+                 generator: TestGenerator,
                  limit: Limit):
         """
         Initializes the OfflineTestGeneration with a system under test, generator, and limit.
 
         Args:
             sut (SystemUnderTest): The system under test.
-            generator (Generator): The generator used for test generation.
+            generator (TestGenerator): The generator used for test generation.
             limit (Limit): The limit object to define resource or execution limits.
         """
 
@@ -485,14 +484,14 @@ class OfflineTestGeneration(TestHeuristic):
         return input_fv.to_dict()
 
 
-class ExploreExploitOneGoal(TestHeuristic):
+class ExploreExploitOneGoal(TestSuiteGenerator):
     """
     Implements a test heuristic that explores and exploits to achieve a single goal.
 
     Parameters:
         sut (SystemUnderTest): The system under test.
-        explore_generator (Generator): The generator used for exploration.
-        exploit_generator (Generator): The generator used for exploitation.
+        explore_generator (TestGenerator): The generator used for exploration.
+        exploit_generator (TestGenerator): The generator used for exploitation.
         goal (Monitor): The monitor defining the goal.
         resources_for_exploration (float): Proportion of resources allocated for exploration.
         resources_for_training (float): Proportion of resources allocated for training.
@@ -502,8 +501,8 @@ class ExploreExploitOneGoal(TestHeuristic):
 
     def __init__(self,
                  sut: SystemUnderTest,
-                 explore_generator: Generator,
-                 exploit_generator: Generator,
+                 explore_generator: TestGenerator,
+                 exploit_generator: TestGenerator,
                  goal: Monitor,
                  limit: Limit,
                  resources_for_exploration: float = 0.2,
@@ -514,8 +513,8 @@ class ExploreExploitOneGoal(TestHeuristic):
 
         Args:
             sut (SystemUnderTest): The system under test.
-            explore_generator (Generator): The generator used for exploration.
-            exploit_generator (Generator): The generator used for exploitation.
+            explore_generator (TestGenerator): The generator used for exploration.
+            exploit_generator (TestGenerator): The generator used for exploitation.
             goal (Monitor): The monitor defining the goal.
             limit (Limit): The limit object to define resource or execution limits.
             resources_for_exploration (float, optional): Proportion of resources allocated for exploration. Defaults to 0.2.
@@ -560,7 +559,7 @@ class ExploreExploitOneGoal(TestHeuristic):
         """Selects an appropriate generator based on the used resources.
 
         Returns:
-            Generator: The selected generator.
+            TestGenerator: The selected generator.
         """
 
         resources_remaining = self.limit.resources_remaining()
@@ -684,7 +683,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
         Selects and trains the appropriate generator based on a probabilistic mechanism.
 
         Returns:
-            Generator: The selected generator (explore or exploit).
+            TestGenerator: The selected generator (explore or exploit).
         """
         if self.search_space.rng.rand() < self.min_objective + 0.05:
             generator = self.explore_generator

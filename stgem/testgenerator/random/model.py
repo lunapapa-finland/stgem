@@ -4,7 +4,7 @@ import numpy as np
 from scipy.stats import qmc
 
 from stgem import SearchSpace
-from stgem.generators.model import Model
+from stgem.testgenerator.model import Model
 
 
 class Random_Model(Model):

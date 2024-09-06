@@ -1,7 +1,7 @@
-from stgem.generators.wogan import WOGANAlgorithm
 from stgem.limit import ExecutionCount
-from stgem.systems.mo3d import MO3D
+from stgem.system.mo3d import MO3D
 from stgem.task import falsify
+from stgem.testsuitegenerator.wogan import WOGANAlgorithm
 
 
 def test_falsify_WOGAN():

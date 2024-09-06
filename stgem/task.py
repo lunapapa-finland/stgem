@@ -3,18 +3,18 @@ import time
 import pandas as pd
 
 from stgem.features import PiecewiseConstantSignal
-from stgem.generators import Generator
-from stgem.generators.diffusion import Diffusion, Diffusion_Model
-from stgem.generators.diffusion import get_parameters as get_DIFFUSION_parameters
-from stgem.generators.ogan import OGAN, OGAN_Model
-from stgem.generators.ogan import get_parameters as get_OGAN_parameters
-from stgem.generators.random import RandomGenerator, Uniform, LHS, Halton
-from stgem.generators.wogan import WOGAN, WOGAN_Model
-from stgem.generators.wogan import get_parameters as get_WOGAN_parameters
 from stgem.limit import CriticalTestCount, ExecutionCount, TestCount, Limit
 from stgem.monitor.stl import STLRobustness, as_robustness_monitor
 from stgem.sut import SystemUnderTest, as_SystemUnderTest
-from stgem.testheuristic import ExploreExploitOneGoal, TestHeuristic, run, OfflineTestGeneration
+from stgem.testgenerator import TestGenerator
+from stgem.testgenerator.diffusion import Diffusion, Diffusion_Model
+from stgem.testgenerator.diffusion import get_parameters as get_DIFFUSION_parameters
+from stgem.testgenerator.ogan import OGAN, OGAN_Model
+from stgem.testgenerator.ogan import get_parameters as get_OGAN_parameters
+from stgem.testgenerator.random import RandomGenerator, Uniform, LHS, Halton
+from stgem.testgenerator.wogan import WOGAN, WOGAN_Model
+from stgem.testgenerator.wogan import get_parameters as get_WOGAN_parameters
+from stgem.testsuitegenerator import TestSuiteGenerator, run, OfflineTestGeneration, ExploreExploitOneGoal
 
 
 # TODO: Why different generator defaults in falsify and generate_critical_tests?
@@ -22,7 +22,7 @@ from stgem.testheuristic import ExploreExploitOneGoal, TestHeuristic, run, Offli
 # TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
 # TODO: Check also when n < 0 for safety.
 
-def as_Generator(generator, sut: SystemUnderTest = None) -> Generator:
+def as_Generator(generator, sut: SystemUnderTest = None) -> TestGenerator:
     """Converts a string into a generator based on some default settings.
     Otherwise returns the generator as is.
 
@@ -31,7 +31,7 @@ def as_Generator(generator, sut: SystemUnderTest = None) -> Generator:
         sut (SystemUnderTest or None): The SUT (only used when generator is a string).
 
     Returns:
-        Generator: The corresponding generator object or None if specified.
+        TestGenerator: The corresponding generator object or None if specified.
 
     Raises:
         Exception: If an unknown generator string is provided.
@@ -79,8 +79,8 @@ def as_Generator(generator, sut: SystemUnderTest = None) -> Generator:
 def falsify(sut,
             formula: str | STLRobustness,
             limit: int | Limit = None,
-            exploit_generator: str | Generator = None,
-            test_heuristic: TestHeuristic = None,
+            exploit_generator: str | TestGenerator = None,
+            test_heuristic: TestSuiteGenerator = None,
             test_heuristic_parameters: dict = None,
             objective_threshold: float = 0.0,
             seed: int = None,
@@ -95,7 +95,7 @@ def falsify(sut,
         formula (str | STLRobustness): The STL formula to be falsified.
         n (int): Number of test executions (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-        exploit_generator (str | Generator): The generator to be used for exploitation phase. Default is "OGAN".
+        exploit_generator (str | TestGenerator): The generator to be used for exploitation phase. Default is "OGAN".
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
@@ -132,8 +132,8 @@ def falsify(sut,
 def generate_critical_tests(sut: SystemUnderTest,
                             formula: str | STLRobustness,
                             limit: int | Limit = None,
-                            generator: str | Generator | None = None,
-                            test_heuristic: TestHeuristic | None = None,
+                            generator: str | TestGenerator | None = None,
+                            test_heuristic: TestSuiteGenerator | None = None,
                             test_heuristic_parameters: dict = None,
                             objective_threshold: float = 0,
                             seed: int = None,
@@ -146,7 +146,7 @@ def generate_critical_tests(sut: SystemUnderTest,
         formula (str | STLRobustness): The STL formula to be tested.
         n (int): Number of critical tests to generate (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-        generator (str | Generator): The generator to be used for test generation. Default is "WOGAN".
+        generator (str | TestGenerator): The generator to be used for test generation. Default is "WOGAN".
         objective_threshold (float): Threshold for determining objective. Default is 0.0.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
     Returns:
@@ -249,7 +249,7 @@ def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uni
     if type(limit) == int:
         limit = TestCount(limit)
 
-    if not isinstance(generator, Generator):
+    if not isinstance(generator, TestGenerator):
         match generator:
             case "Uniform":
                 mo = Uniform()
