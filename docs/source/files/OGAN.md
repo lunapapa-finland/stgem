@@ -5,10 +5,10 @@ generate test cases using neural network models.
 
 ## Main Components
 
-### 1. OGAN (ZeroLevelGenerator)
+### 1. OGAN (TestGenerator)
 
 - **Description**: The `OGAN` class implements the online generative adversarial network algorithm. It inherits
-  from `ZeroLevelGenerator` and is responsible for generating and validating test cases using GANs.
+  from `TestGenerator` and is responsible for generating and validating test cases using GANs.
 - **Key Points**:
     - Uses GANs to generate test cases.
     - Manages the training process, performance metrics, and test generation.
@@ -22,9 +22,9 @@ generate test cases using neural network models.
     - Manages the GAN's generator (`GeneratorNetwork`) and discriminator (`DiscriminatorNetwork`
       or `DiscriminatorNetwork1dConv`).
     - Provides methods to train the GAN, generate tests, and predict objective values.
-    - Integrates neural network models from `stgem.generators.ogan.mlm`.
+    - Integrates neural network models from `stgem.testgenerator.ogan.mlm`.
 
-### 3. Neural Network Models (stgem.generators.ogan.mlm)
+### 3. Neural Network Models (stgem.testgenerator.ogan.mlm)
 
 #### GeneratorNetwork (nn.Module)
 
@@ -49,13 +49,13 @@ generate test cases using neural network models.
 
 ## Class Hierarchy and Relationships
 
-    OGAN (ZeroLevelGenerator)
+    OGAN (TestGenerator)
     │
     ├── OGAN_Model (Model)
     │   ├── GeneratorNetwork (nn.Module)
     │   ├── DiscriminatorNetwork (nn.Module)
     │   └── DiscriminatorNetwork1dConv (nn.Module)
-    └── stgem.generators.ogan.mlm
+    └── stgem.testgenerator.ogan.mlm
         ├── GeneratorNetwork (nn.Module)
         ├── DiscriminatorNetwork (nn.Module)
         └── DiscriminatorNetwork1dConv (nn.Module)

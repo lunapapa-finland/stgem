@@ -1,11 +1,13 @@
 # Definition
 
-The `TestHeuristics` represent strategies used to generate and execute tests on a system under test, typically within
+The `TestSuiteGenerator` represent strategies used to generate and execute tests on a system under test, typically
+within
 specified resource or execution limits.
 
 ## Interface
 
-All classes inherit from the abstract base class `TestHeuristic`. The primary requirement for a heuristic class is to
+All classes inherit from the abstract base class `TestSuiteGenerator`. The primary requirement for a heuristic class is
+to
 provide methods for setting up, stepping through, and finalizing test runs, as well as managing resource limits.
 
 - **Attributes**:
@@ -23,10 +25,10 @@ provide methods for setting up, stepping through, and finalizing test runs, as w
 
 ## Class Inheritance
 
-*TestHeuristic*
+*Testsuitegenerator*
 
-- *OfflineTestGeneration(TestHeuristic)*
-- *ExploreExploitOneGoal(TestHeuristic)*
+- *OfflineTestGeneration(Testsuitegenerator)*
+- *ExploreExploitOneGoal(Testsuitegenerator)*
     - *ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal)*
 
 ### OfflineTestGeneration

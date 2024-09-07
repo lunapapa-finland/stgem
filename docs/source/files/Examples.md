@@ -32,7 +32,7 @@ critical, all, tester = falsify(f1, "result>0", limit=WallTime(10) & ExecutionCo
 
 ```
 
-    Generating tests for not(result>0) using ExploreExploitOneGoal(Random ZeroLevelGenerator,OGAN ZeroLevelGenerator) 
+    Generating tests for not(result>0) using ExploreExploitOneGoal(Random TestGenerator,OGAN TestGenerator) 
 
 
     |████████████████████████████████████████| 100% in 4.1s (0.24%/s) 
@@ -193,7 +193,7 @@ Functionally it works the same, except without the implicit goal of 1 test.
 critical, all, tester = generate_critical_tests(f1, "result>0",  limit=WallTime(20) & ExecutionCount(1000))
 ```
 
-    Generating tests for not(result>0) using ExploreExploitOneGoal(Random ZeroLevelGenerator,WOGAN ZeroLevelGenerator) 
+    Generating tests for not(result>0) using ExploreExploitOneGoal(Random TestGenerator,WOGAN TestGenerator) 
 
 
     |████████████████████████████████████████| 100% in 18.6s (0.05%/s) 
@@ -218,7 +218,7 @@ plt.scatter(range(len(all)), all['robustness'])
 ![png](files/Examples_files/Examples_10_1.png)
 
 By defauly falsify uses OGAN, and generate_critical_tests uses WOGAN. These can both be changed to use any of the
-ZeroLevelGenerators.  
+TestGenerators.  
 Currently implemented generators are:
 
 - OGAN

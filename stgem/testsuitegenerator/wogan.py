@@ -7,7 +7,7 @@ from stgem.testgenerator.wogan.generator import WOGAN
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 
 
-class WOGAN_TestHeuristic(ExploreExploitOneGoal):
+class WOGAN_Testsuitegenerator(ExploreExploitOneGoal):
     """Implements the WOGAN algorithm/test heuristic."""
 
     default_parameters = {
@@ -91,4 +91,4 @@ class WOGAN_TestHeuristic(ExploreExploitOneGoal):
         return training_performance
 
 
-WOGANAlgorithm = WOGAN_TestHeuristic
+WOGANAlgorithm = WOGAN_Testsuitegenerator

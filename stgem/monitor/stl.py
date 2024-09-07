@@ -33,11 +33,12 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    def __init__(self, formula: str | STL.STL, default_sampling_period: float | None = None, default_strict_horizon_check=True, default_scale=False):
+    def __init__(self, formula: str | STL.STL, default_sampling_period: float | None = None,
+                 default_strict_horizon_check=True, scale=False):
         super().__init__()
 
         self.default_sampling_period = default_sampling_period
-        self.default_scale = default_scale
+        self.default_scale = scale
         self.default_strict_horizon_check = default_strict_horizon_check
 
         if isinstance(formula, STL.STL):
@@ -112,7 +113,8 @@ class STLRobustness(Monitor):
             x.lower_time_bound = x.old_lower_time_bound
             x.upper_time_bound = x.old_upper_time_bound
 
-    def _evaluate_signal_fv(self, fv: FeatureVector, sampling_period: float | None = None, strict_horizon_check: bool = True, scale: bool = False) -> float:
+    def _evaluate_signal_fv(self, fv: FeatureVector, sampling_period: float | None = None,
+                            strict_horizon_check: bool = True, scale: bool = False) -> float:
         ranges = fv.ranges
 
         # TODO: Do signals and scalars work well when mixed?
@@ -123,11 +125,12 @@ class STLRobustness(Monitor):
             if not var in fv:
                 raise ValueError("Variable '{}' not found in the given feature vector.".format(var))
             if scale and ranges[var] is None:
-                raise ValueError("STL robustness scaling is enabled but no range is provided for variable '{}'.".format(var))
+                raise ValueError(
+                    "STL robustness scaling is enabled but no range is provided for variable '{}'.".format(var))
 
             if isinstance(fv.feature(var), Signal):
-                timestamps = fv[var][0,:]
-                values = fv[var][1,:]
+                timestamps = fv[var][0, :]
+                values = fv[var][1, :]
             elif isinstance(fv.feature(var), SignalRepresentation):
                 timestamps, values = fv.feature(var).synthesize_signal()
             elif np.isscalar(fv[var]):
@@ -139,9 +142,11 @@ class STLRobustness(Monitor):
 
             args[var] = [timestamps, values, ranges[var]]
 
-        return self._evaluate_signal_dict(args, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
+        return self._evaluate_signal_dict(args, sampling_period=sampling_period,
+                                          strict_horizon_check=strict_horizon_check, scale=scale)
 
-    def _evaluate_signal_dict(self, d, sampling_period: float, strict_horizon_check: bool = True, scale: bool = False) -> float:
+    def _evaluate_signal_dict(self, d, sampling_period: float, strict_horizon_check: bool = True,
+                              scale: bool = False) -> float:
         """
         Here we find the robustness at time 0.
 
@@ -198,16 +203,20 @@ class STLRobustness(Monitor):
         if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
             adjusted_max_time = int(trajectories.timestamps[-1] * sampling_period)
             self._reset_time_bounds()
-            raise Exception("The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(self.horizon, adjusted_max_time))
+            raise Exception(
+                "The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(
+                    self.horizon, adjusted_max_time))
 
-        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories, signal_ranges=signal_ranges)
+        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories,
+                                                                                        signal_ranges=signal_ranges)
 
         # Reset time bounds. This allows reusing the formulas.
         self._reset_time_bounds()
-        
+
         return robustness_timestamps, robustness_signal, robustness_range, effective_range_signal
-    
-    def robustness(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None, scale: bool = None):
+
+    def robustness(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None,
+                   scale: bool = None):
         """Compute the (traditional) STL robustness signal."""
 
         if strict_horizon_check is None:
@@ -216,16 +225,21 @@ class STLRobustness(Monitor):
             sampling_period = self.default_sampling_period
         if scale is None:
             scale = self.default_scale
-        
+
         if isinstance(obj, FeatureVector):
-            return self._evaluate_signal_fv(obj, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
+            return self._evaluate_signal_fv(obj, sampling_period=sampling_period,
+                                            strict_horizon_check=strict_horizon_check, scale=scale)
         else:
-            return self._evaluate_signal_dict(obj, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
-        
-    def __call__(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None, scale: bool = None) -> float:
+            return self._evaluate_signal_dict(obj, sampling_period=sampling_period,
+                                              strict_horizon_check=strict_horizon_check, scale=scale)
+
+    def __call__(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None,
+                 scale: bool = None) -> float:
         """Return a possibly scaled robustness at time 0."""
 
-        _, robustness_signal, _, effective_range_signal = self.robustness(obj, sampling_period=sampling_period, strict_horizon_check=strict_horizon_check, scale=scale)
+        _, robustness_signal, _, effective_range_signal = self.robustness(obj, sampling_period=sampling_period,
+                                                                          strict_horizon_check=strict_horizon_check,
+                                                                          scale=scale)
 
         # Robustness at 0.
         robustness = robustness_signal[0]
@@ -245,7 +259,9 @@ class STLRobustness(Monitor):
 
         return robustness
 
+
 default = None
+
 
 def robustness(obj, formula, strict_horizon_check=True, scale=default):
     """
@@ -281,7 +297,8 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
 robustness_monitor = STLRobustness
 
 
-def as_robustness_monitor(formula: Union[str, STLRobustness], input_fv: FeatureVector | None = None, sampling_period: float | None = None, scale=True, strict_horizon_check=True) -> STLRobustness:
+def as_robustness_monitor(formula: Union[str, STLRobustness], input_fv: FeatureVector | None = None,
+                          sampling_period: float | None = None, scale=True, strict_horizon_check=True) -> STLRobustness:
     """Create an STLRobustness monitor from a formula.
 
     Args:
@@ -294,14 +311,15 @@ def as_robustness_monitor(formula: Union[str, STLRobustness], input_fv: FeatureV
     Returns:
         STLRobustness: The STLRobustness monitor.
     """
-    
+
     if input_fv is not None and sampling_period is not None:
         raise ValueError("Specify either the input feature vector or the sampling period.")
-    
+
     if input_fv is not None:
         sampling_period = find_min_sampling_period(input_fv)
 
     if type(formula) is str:
-        return STLRobustness(formula, default_sampling_period=sampling_period, default_scale=scale, default_strict_horizon_check=strict_horizon_check)
+        return STLRobustness(formula, default_sampling_period=sampling_period, scale=scale,
+                             default_strict_horizon_check=strict_horizon_check)
     else:
         return formula

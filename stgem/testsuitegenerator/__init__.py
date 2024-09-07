@@ -55,7 +55,7 @@ class _CheckpointRecorder:
         f.close()
 
     def resume(self, data: pd.DataFrame):
-        """Restore state of TestHeuristic to a previous exeuction
+        """Restore state of Testsuitegenerator to a previous exeuction
         """
         rng_name = f'{self._filename}.rng'
         raw = pd.read_csv(self._filename)
@@ -167,7 +167,7 @@ class TestSuiteGenerator():
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
-        raise NotImplementedError("TestHeuristic step not implemented.")
+        raise NotImplementedError("Testsuitegenerator step not implemented.")
 
     def finalize_step(self, data: pd.DataFrame, step_result: dict):
         pass
@@ -279,7 +279,7 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
     Runs multiple replicas of the test heuristic in parallel.
 
     Parameters:
-    cls: A TestHeuristic class
+    cls: A Testsuitegenerator class
     n_replicas (int): Number of replicas to run.
     seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
     done (list, optional): A list of completed replicas. Default is None.

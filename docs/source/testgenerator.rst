@@ -1,12 +1,13 @@
 ========================================
-stgem.generators.zerogenerator Module
+Test Generator
 ========================================
 
-.. include:: files/ZeroGenerator.md
+.. include:: files/TestGenerator.md
    :parser: myst_parser.sphinx_
 
-stgem.generator Module
+stgem.testgenerator Module
 -----------------------------
-.. automodule:: stgem.generators.__init__
+.. automodule:: stgem.testgenerator
    :members:
    :show-inheritance:
+

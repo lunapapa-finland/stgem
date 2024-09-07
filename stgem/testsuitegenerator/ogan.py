@@ -7,7 +7,7 @@ from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 
 
-class OGAN_TestHeuristic(ExploreExploitOneGoal):
+class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
     """Implements the OGAN algorithm/test heuristic as described in the paper
 
     J. Peltomäki, I. Porres: Requirement falsification for cyber-physical
@@ -115,4 +115,4 @@ class OGAN_TestHeuristic(ExploreExploitOneGoal):
         return training_performance
 
 
-OGANAlgorithm = OGAN_TestHeuristic
+OGANAlgorithm = OGAN_Testsuitegenerator

@@ -2,14 +2,14 @@
 Generator
 =========
 
-stgem.generator Package
+stgem.testgenerator Package
 ==========================
 
 .. toctree::
    :maxdepth: 3
    
    model
-   zerogenerator
+   testgenerator
    ogan
    wogan
    random

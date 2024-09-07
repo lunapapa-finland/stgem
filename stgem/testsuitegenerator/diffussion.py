@@ -2,10 +2,10 @@ from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.sut import SystemUnderTest
 from stgem.testgenerator.diffusion.generator import Diffusion
-from stgem.testsuitegenerator.wogan import WOGAN_TestHeuristic
+from stgem.testsuitegenerator.wogan import WOGAN_Testsuitegenerator
 
 
-class Diffusion_TestHeuristic(WOGAN_TestHeuristic):
+class Diffusion_Testsuitegenerator(WOGAN_Testsuitegenerator):
     """Implements the Diffusion algorithm/test heuristic."""
 
     default_parameters = {
@@ -23,4 +23,4 @@ class Diffusion_TestHeuristic(WOGAN_TestHeuristic):
         self.generator_class = Diffusion
 
 
-DiffusionAlgorithm = Diffusion_TestHeuristic
+DiffusionAlgorithm = Diffusion_Testsuitegenerator

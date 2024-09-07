@@ -1,28 +1,28 @@
 ================================
-stgem.generators.wogan Package
+stgem.testgenerator.wogan Package
 ================================
 
 .. include:: files/WOGAN.md
    :parser: myst_parser.sphinx_
 
-stgem.generators.wogan Package
+stgem.testgenerator.wogan Package
 -----------------------------
-.. automodule:: stgem.generators.wogan.analyzer
+.. automodule:: stgem.testgenerator.wogan.analyzer
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generators.wogan.generator
+.. automodule:: stgem.testgenerator.wogan.generator
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generators.wogan.mlm
+.. automodule:: stgem.testgenerator.wogan.mlm
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generators.wogan.model
+.. automodule:: stgem.testgenerator.wogan.model
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generators.wogan.sampler
+.. automodule:: stgem.testgenerator.wogan.sampler
    :members:
    :show-inheritance:

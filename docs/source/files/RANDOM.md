@@ -5,12 +5,12 @@ techniques.
 
 ## Main Components
 
-### 1. Random (ZeroLevelGenerator)
+### 1. Random (TestGenerator)
 
 - **Description**: The `Random` class implements a generator that creates tests by sampling from a model. By default,
   the model uses `Uniform` random search on the input space.
 - **Key Points**:
-    - Inherits from `ZeroLevelGenerator`.
+    - Inherits from `TestGenerator`.
     - Uses models like `Uniform`, `Halton`, and `LHS` for generating tests.
     - Provides methods to train the model and generate test cases.
 
@@ -31,13 +31,13 @@ techniques.
 
 ## Class Hierarchy and Relationships
 
-    Random (ZeroLevelGenerator)
+    Random (TestGenerator)
     │
     ├── Random_Model (Model)
     │   ├── Uniform (Random_Model)
     │   ├── Halton (Random_Model)
     │   └── LHS (Random_Model)
-    └── stgem.generators.random.model
+    └── stgem.testgenerator.random.model
         ├── Uniform (Random_Model)
         ├── Halton (Random_Model)
         └── LHS (Random_Model)

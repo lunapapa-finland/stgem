@@ -4,11 +4,11 @@ The `WOGAN` (Wasserstein Online Generative Adversarial Networks) generator is de
 
 ## Main Components
 
-### 1. WOGAN (ZeroLevelGenerator)
+### 1. WOGAN (TestGenerator)
 
 - **Description**: Implements the test suite generation based on online Wasserstein generative adversarial networks.
 - **Key Points**:
-    - Inherits from `ZeroLevelGenerator`.
+    - Inherits from `TestGenerator`.
     - Uses models like `WOGAN_Model` for generating tests.
     - Provides methods to train the model and generate test cases.
 
@@ -34,12 +34,12 @@ The `WOGAN` (Wasserstein Online Generative Adversarial Networks) generator is de
 
 ## Class Hierarchy and Relationships
 
-    WOGAN (ZeroLevelGenerator)
+    WOGAN (TestGenerator)
     │
-    ├── WOGAN_Model (Model)  --import--> stgem.generators.wogan.analyzer
-    │   └── WOGAN_RandomModel (WOGAN_Model) --import--> stgem.generators.wogan.analyzer
+    ├── WOGAN_Model (Model)  --import--> stgem.testgenerator.wogan.analyzer
+    │   └── WOGAN_RandomModel (WOGAN_Model) --import--> stgem.testgenerator.wogan.analyzer
     │
-    ├── stgem.generators.wogan.mlm
+    ├── stgem.testgenerator.wogan.mlm
     │   ├── WOGAN_NN (nn.Module)
     │   │   ├── CriticNetwork (WOGAN_NN)
     │   │   ├── GeneratorNetwork (WOGAN_NN)
@@ -47,14 +47,14 @@ The `WOGAN` (Wasserstein Online Generative Adversarial Networks) generator is de
     │   │   └── AnalyzerNetwork_classifier (WOGAN_NN)
     │   └── AnalyzerNetwork_conv (nn.Module)
     │
-    ├── stgem.generators.wogan.sampler
+    ├── stgem.testgenerator.wogan.sampler
     │   └── Sampler
     │       ├── SBST_Sampler (Sampler)
     │       │   ├── Quantile_Sampler (SBST_Sampler)
     │       │   └── Random_Bin_Sampler (SBST_Sampler)
     │       └── Random_Sampler (Sampler)
     │
-    └── stgem.generators.wogan.analyzer
+    └── stgem.testgenerator.wogan.analyzer
         └── Analyzer
             ├── Analyzer_NN (Analyzer)
             │   └── Analyzer_NN_classifier (Analyzer_NN)
