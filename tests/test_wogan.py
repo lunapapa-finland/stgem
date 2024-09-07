@@ -15,5 +15,5 @@ def test_WOGAN():
         sut=MO3D(),
         formula="y1 > 10",
         limit=ExecutionCount(30),
-        test_heuristic=WOGANAlgorithm
+        testsuite_generator=WOGANAlgorithm
     )

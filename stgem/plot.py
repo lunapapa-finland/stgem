@@ -9,7 +9,7 @@ from stgem.features import PiecewiseConstantSignal, Signal, Real
 
 def plotting(data, sequence):
     """
-    Implementation of plotly which require data to have specific fotmat.
+    Implementation of plotly which require data to have specific format.
 
     Parameters:
         data (pd.Series): A pandas Series containing the signal data for multiple executions. 
@@ -122,36 +122,36 @@ def plotting_feature(data, sequence, feature):
         raise Exception("Unknown Feature object")
 
 
-def get_fitness_cumavg(data):
+def get_robustness_cumavg(data):
     """
-    Using the cumulative average fitness score as a surrogate for the Kaplan-Meier survival curve.
+    Using the cumulative average robustness score as a surrogate for the Kaplan-Meier survival curve.
     
-    We suppose the fitness scores will be positive during the initial running of several executions of the test generators due to the nature of the exploration.
-    With time (execution) goes on, the fitness scores will decrease due to the fact that the generator will have a higher chance to generate test cases 
-    which can be treated as Critical task (Fitness < Threshold) or even counterexamples (Fitness <= 0) due to its exploitation nature.
-    Thus, using cumulated average fitness score could be a choice to synthesize the Kaplan-Meier Survival Curve.
+    We suppose the robustness scores will be positive during the initial running of several executions of the test generators due to the nature of the exploration.
+    With time (execution) goes on, the robustness scores will decrease due to the fact that the generator will have a higher chance to generate test cases
+    which can be treated as Critical task (robustness < Threshold) or even counterexamples (robustness <= 0) due to its exploitation nature.
+    Thus, using cumulated average robustness score could be a choice to synthesize the Kaplan-Meier Survival Curve.
 
     Parameters:
-        data (pd.Series): A pandas Series containing the fitness data for multiple executions given by the test results.
+        data (pd.Series): A pandas Series containing the robustness data for multiple executions given by the test results.
 
     Returns:
-        fitness_cumavg (pd.Series): A pandas Series containing the result of the fitness_cumavg
+        robustness_cumavg (pd.Series): A pandas Series containing the result of the robustness_cumavg
     """
     # Calculate the cumulative sum
     cumsum = data.cumsum()
     # Calculate the cumulative count
     count = pd.Series(range(1, len(data) + 1), index=data.index)
     # Calculate the cumulative average
-    fitness_cumavg = cumsum / count
-    return fitness_cumavg
+    robustness_cumavg = cumsum / count
+    return robustness_cumavg
 
 
-def plotting_survival_curve(data, name='Fitness Survival Curve'):
+def plotting_survival_curve(data, name='Robustness Survival Curve'):
     """
-    Plots Fitness Survival Curve.
+    Plots Robustness Survival Curve.
 
     Parameters:
-        data (pd.Series): A pandas Series containing the fitness data for multiple executions given by the test results.
+        data (pd.Series): A pandas Series containing the robustness data for multiple executions given by the test results.
         name (str): The name of the plot.
 
     Returns:
@@ -159,15 +159,15 @@ def plotting_survival_curve(data, name='Fitness Survival Curve'):
     """
 
     # Calculate the cumulated average score in a way to substitute the concept of the survivial probabilities of Kaplan-Meier Survival Curve
-    fitness_cumavg = get_fitness_cumavg(data)
+    robustness_cumavg = get_robustness_cumavg(data)
 
     # Create a plotly figure
     fig = go.Figure()
 
     # Add a trace for the survival curve
     fig.add_trace(go.Scatter(
-        x=fitness_cumavg.index,
-        y=fitness_cumavg.values,
+        x=robustness_cumavg.index,
+        y=robustness_cumavg.values,
         mode='lines',
         name=name
     ))
@@ -176,7 +176,7 @@ def plotting_survival_curve(data, name='Fitness Survival Curve'):
     fig.update_layout(
         title=name,
         xaxis_title='Number of Executions',
-        yaxis_title='Cumulated Average Fitness Score'
+        yaxis_title='Cumulated Average Robustness Score'
     )
 
     return fig
@@ -221,13 +221,13 @@ def results_plotting(sut, results):
             if fig:
                 fig.show()
 
-    # Plotting Fitness survival curve
+    # Plotting robustness survival curve
     if list(results.index) == list(range(results.index[0], results.index[0] + len(results))):
-        fig = plotting_survival_curve(data=results['fitness'], name='Fitness Survival Curve')
+        fig = plotting_survival_curve(data=results['robustness'], name='robustness Survival Curve')
         if fig:
             fig.show()
     else:
-        print("It is better to draw the 'Fitness Survival Curve' based on the entire executions'")
+        print("It is better to draw the 'Robustness Survival Curve' based on the entire executions'")
 
 
 def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):

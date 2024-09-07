@@ -1,10 +1,9 @@
+import numpy as np
+from gymnasium.spaces.box import Box
+from gymnasium.spaces.discrete import Discrete
+
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.sut import SystemUnderTest
-
-from gymnasium.spaces.discrete import Discrete
-from gymnasium.spaces.box import Box
-
-import numpy as np
 
 
 class GYM(SystemUnderTest):
@@ -71,7 +70,7 @@ class GYM(SystemUnderTest):
         fv.set(to_set)
         return fv
 
-    # TODO: Make use of the reward as a fitness function
+    # TODO: Make use of the reward as a robustness function
     # TODO: Make a custom reward function (multi-req)
     def execute_test(self, test_input):
         results = []
@@ -103,7 +102,7 @@ class GYM(SystemUnderTest):
             if terminated or truncated:
                 break
 
-        if time < stop_time-1:
+        if time < stop_time - 1:
             time_remaining = stop_time - time
             results += [(time + i, *observation) for i in range(time_remaining)]
 

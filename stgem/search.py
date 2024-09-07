@@ -5,6 +5,7 @@ import numpy as np
 from stgem.features import FeatureVector
 from stgem.rng import RandomNumberGenerator
 
+
 class SearchSpace:
     """
     Represents an n-dimensional search space
@@ -15,7 +16,7 @@ class SearchSpace:
                  input_vector: FeatureVector = None,
                  input_dimension: int = 0,
                  output_dimension: int = 1,
-                 constraint = None,
+                 constraint=None,
                  rng: RandomNumberGenerator = None):
         """
         Initializes the SearchSpace object.
@@ -43,7 +44,7 @@ class SearchSpace:
         self.rng = rng if rng is not None else RandomNumberGenerator(seed=None)
 
         self.constraint = constraint
-    
+
     def get_rng(self, rng_id):
         return self.rng.get_rng(rng_id)
 
@@ -54,6 +55,7 @@ class SearchSpace:
         Returns:
         FeatureVector: A new feature vector with the same features.
         """
+        assert self.input_vector, "Input vector is not defined"
         return self.input_vector(name=self.input_vector.name)
 
     def is_valid(self, input: np.array) -> bool:
@@ -72,6 +74,11 @@ class SearchSpace:
             return True
         else:
             return self.constraint(input)
+
+    def sample_input_vector(self, max_trials=10000) -> FeatureVector:
+        ifv = self.new_ifv()
+        ifv.set_packed(self.sample_input_space(max_trials))
+        return ifv
 
     def sample_input_space(self, max_trials=10000) -> np.array:
         """
@@ -130,7 +137,7 @@ class SearchSpace:
         output (Union[np.array, float]): The output.
         """
         self.record_normalized(ifv.pack(), output)
-    
+
     @property
     def recorded_inputs(self):
         return len(self.I)

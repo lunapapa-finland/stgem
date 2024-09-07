@@ -1,6 +1,6 @@
 # Examples
-This document provides a few examples on how to use this library
 
+This document provides a few examples on how to use this library
 
 ```python
 import math
@@ -10,8 +10,8 @@ from stgem.features import *
 from stgem.task import falsify, generate_critical_tests
 ```
 
-The following is an example of how a python function is defined as the SUT. Here, the argument annotations are used as a way for defining the input and output features (see [features](./files/Feature.md)).
-
+The following is an example of how a python function is defined as the SUT. Here, the argument annotations are used as a
+way for defining the input and output features (see [features](./files/Feature.md)).
 
 ```python
 def f1(
@@ -23,15 +23,15 @@ def f1(
     return result
 ```
 
-Here, we use the task falsify to find a counterexample for the formula `result > 0` for the function f1. We give it a combined search budget of 10 seconds or 250 executions, whichever it reaches first. The falsify task also has an implicit goal budget of 1, meaning it will return as soon as it finds 1 counterexample, if it finds one.
-
+Here, we use the task falsify to find a counterexample for the formula `result > 0` for the function f1. We give it a
+combined search budget of 10 seconds or 250 executions, whichever it reaches first. The falsify task also has an
+implicit goal budget of 1, meaning it will return as soon as it finds 1 counterexample, if it finds one.
 
 ```python
 critical, all, tester = falsify(f1, "result>0", limit=WallTime(10) & ExecutionCount(250))
 
 ```
 
-    
     Generating tests for not(result>0) using ExploreExploitOneGoal(Random ZeroLevelGenerator,OGAN ZeroLevelGenerator) 
 
 
@@ -42,19 +42,15 @@ critical, all, tester = falsify(f1, "result>0", limit=WallTime(10) & ExecutionCo
 
     82 tests executed in 4.51 seconds, 18.20 tests/s.
     Found 1 counterexample for formula result>0.
-       generator  fitness        x1        x2        x3    result
+       generator  robustness        x1        x2        x3    result
     82      OGAN      0.0  1.640278  3.980349  0.524535 -2.181323
 
-
-The return parameters contain the results and the test heuristic used. The first parameter cotains the critical tests, i.e. the counterexamples. The second one contains all tests, and the third the heuristic used.
-
+The return parameters contain the results and the test heuristic used. The first parameter cotains the critical tests,
+i.e. the counterexamples. The second one contains all tests, and the third the heuristic used.
 
 ```python
 all
 ```
-
-
-
 
 <div>
 <style scoped>
@@ -69,13 +65,14 @@ all
     .dataframe thead th {
         text-align: right;
     }
+
 </style>
 <table border="1" class="dataframe">
   <thead>
     <tr style="text-align: right;">
       <th></th>
       <th>generator</th>
-      <th>fitness</th>
+      <th>robustness</th>
       <th>x1</th>
       <th>x2</th>
       <th>x3</th>
@@ -189,14 +186,13 @@ all
 
 
 
-If we want to generate as many critical tests as possible, the function we should use is `generate_critical_tests`. Functionally it works the same, except without the implicit goal of 1 test.
-
+If we want to generate as many critical tests as possible, the function we should use is `generate_critical_tests`.
+Functionally it works the same, except without the implicit goal of 1 test.
 
 ```python
 critical, all, tester = generate_critical_tests(f1, "result>0",  limit=WallTime(20) & ExecutionCount(1000))
 ```
 
-    
     Generating tests for not(result>0) using ExploreExploitOneGoal(Random ZeroLevelGenerator,WOGAN ZeroLevelGenerator) 
 
 
@@ -207,33 +203,24 @@ critical, all, tester = generate_critical_tests(f1, "result>0",  limit=WallTime(
 
     1000 tests executed in 18.62 seconds, 53.70 tests/s.
     Found 4 counterexamples for formula result>0, 0.40% of all executed tests
-        generator  fitness        x1        x2        x3    result
+        generator  robustness        x1        x2        x3    result
     710     WOGAN      0.0  1.610890  0.699874  2.572457 -0.503921
     799     WOGAN      0.0  1.583482  0.706854  0.559600 -1.159756
     838     WOGAN      0.0  1.567339  0.762239  0.513974 -2.848979
     969     WOGAN      0.0  1.510320  0.786961  0.505842 -2.671584
 
-
-
 ```python
-plt.scatter(range(len(all)), all['fitness'])
+plt.scatter(range(len(all)), all['robustness'])
 ```
-
-
-
 
     <matplotlib.collections.PathCollection at 0x7f4440741570>
 
-
-
-
-    
 ![png](files/Examples_files/Examples_10_1.png)
-    
 
-
-By defauly falsify uses OGAN, and generate_critical_tests uses WOGAN. These can both be changed to use any of the ZeroLevelGenerators.  
+By defauly falsify uses OGAN, and generate_critical_tests uses WOGAN. These can both be changed to use any of the
+ZeroLevelGenerators.  
 Currently implemented generators are:
+
 - OGAN
 - WOGAN
 - Random

@@ -23,7 +23,7 @@ from stgem.testsuitegenerator import TestSuiteGenerator, run, OfflineTestGenerat
 # TODO: Check also when n < 0 for safety.
 
 def as_Generator(generator, sut: SystemUnderTest = None) -> TestGenerator:
-    """Converts a string into a generator based on some default settings.
+    """Converts a string into a test generator based on some default settings.
     Otherwise returns the generator as is.
 
     Parameters:
@@ -80,8 +80,8 @@ def falsify(sut,
             formula: str | STLRobustness,
             limit: int | Limit = None,
             exploit_generator: str | TestGenerator = None,
-            test_heuristic: TestSuiteGenerator = None,
-            test_heuristic_parameters: dict = None,
+            testsuite_generator: TestSuiteGenerator = None,
+            testsuite_generator_parameters: dict = None,
             objective_threshold: float = 0.0,
             seed: int = None,
             rng: RandomGenerator | None = None,
@@ -120,8 +120,8 @@ def falsify(sut,
         formula=formula,
         limit=limit,
         generator=exploit_generator,
-        test_heuristic=test_heuristic,
-        test_heuristic_parameters=test_heuristic_parameters,
+        testsuite_generator=testsuite_generator,
+        testsuite_generator_parameters=testsuite_generator_parameters,
         objective_threshold=objective_threshold,
         seed=seed,
         rng=rng,
@@ -133,8 +133,8 @@ def generate_critical_tests(sut: SystemUnderTest,
                             formula: str | STLRobustness,
                             limit: int | Limit = None,
                             generator: str | TestGenerator | None = None,
-                            test_heuristic: TestSuiteGenerator | None = None,
-                            test_heuristic_parameters: dict = None,
+                            testsuite_generator: TestSuiteGenerator | None = None,
+                            testsuite_generator_parameters: dict = None,
                             objective_threshold: float = 0,
                             seed: int = None,
                             rng: RandomGenerator | None = None,
@@ -162,10 +162,10 @@ def generate_critical_tests(sut: SystemUnderTest,
     if type(limit) == int:
         limit = ExecutionCount(limit)
 
-    if generator is not None and test_heuristic is not None:
+    if generator is not None and testsuite_generator is not None:
         raise ValueError("Specify either a generator or a test heuristic.")
     sut = as_SystemUnderTest(sut)
-    if test_heuristic is None:
+    if testsuite_generator is None:
         exploit_generator = as_Generator(generator, sut)
         resources_for_exploration = 0.2 if exploit_generator else 1
         tester = ExploreExploitOneGoal(
@@ -179,11 +179,11 @@ def generate_critical_tests(sut: SystemUnderTest,
             objective_threshold=objective_threshold
         )
     else:
-        tester = test_heuristic(
+        tester = testsuite_generator(
             sut=sut,
             goal=as_robustness_monitor(formula, input_fv=sut.new_ifv()),
             limit=limit,
-            parameters=test_heuristic_parameters if test_heuristic_parameters is not None else {},
+            parameters=testsuite_generator_parameters if testsuite_generator_parameters is not None else {},
         )
 
     tester.setup(seed=seed, rng=rng)

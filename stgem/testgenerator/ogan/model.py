@@ -254,7 +254,7 @@ class OGAN_Model(Model):
         # We generate noise and label it to have output 0 (min objective).
         # Training the generator in this way should shift it to generate tests
         # with low output values (low objective). Notice that we need to
-        # validate the generated tests as no invalid tests with high fitness
+        # validate the generated tests as no invalid tests with high robustness
         # exist.
         self.modelG.train(False)
         inputs = np.zeros(shape=(self.noise_batch_size, self.modelG.input_shape))

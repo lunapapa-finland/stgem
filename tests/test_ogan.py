@@ -15,5 +15,5 @@ def test_OGAN():
         sut=MO3D(),
         formula="y1 > 10",
         limit=ExecutionCount(10),
-        test_heuristic=OGANAlgorithm
+        testsuite_generator=OGANAlgorithm
     )

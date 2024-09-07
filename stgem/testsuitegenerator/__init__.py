@@ -102,11 +102,6 @@ class _CheckpointRecorder:
             os.remove(self._filename)
 
 
-# TODO: Currently when TestHeuristic.run is called a second time, there are
-# side effects from the previous run. How do we handle this? Do we want to be
-# able to call the run several times without side effects?
-
-
 class TestSuiteGenerator():
     """
     Abstract base class for test suite generators. Defines the basic interface and common functionality
@@ -206,6 +201,10 @@ class TestSuiteGenerator():
     def _train(data: pd.DataFrame):
         raise NotImplementedError
 
+
+# TODO: Currently when run is called a second time, there are
+# side effects from the previous run. How do we handle this? Do we want to be
+# able to call the run several times without side effects?
 
 def run(tsg: TestSuiteGenerator,
         seed=None,

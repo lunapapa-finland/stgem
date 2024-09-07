@@ -15,5 +15,5 @@ def test_Diffusion():
         sut=MO3D(),
         formula="y1 > 10",
         limit=ExecutionCount(30),
-        test_heuristic=DiffusionAlgorithm,
+        testsuite_generator=DiffusionAlgorithm,
     )

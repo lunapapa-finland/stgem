@@ -6,6 +6,7 @@ a very simple approach without continuous logging to files.
 """
 
 import inspect
+
 import alive_progress
 
 NOTSET = 0
@@ -42,5 +43,5 @@ def info(msg):
 
 
 def info_bar(*args, **kwargs):
-    # TODO Return dummy bar is level > INFO
+    # TODO Return dummy bar only if level > INFO
     return alive_progress.alive_bar(*args, **kwargs)
