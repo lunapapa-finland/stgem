@@ -18,4 +18,4 @@ def test_generare_critical_tests():
         generate_critical_tests(f1, "result>0",
                                 generator="WOGAN",
                                 limit=WallTime(5),
-                                objective_threshold=0.2)
+                                robustness_threshold=0.2)

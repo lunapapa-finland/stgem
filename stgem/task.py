@@ -82,7 +82,7 @@ def falsify(sut,
             exploit_generator: str | TestGenerator = None,
             testsuite_generator: TestSuiteGenerator = None,
             testsuite_generator_parameters: dict = None,
-            objective_threshold: float = 0.0,
+            robustness_thresshold: float = 0.0,
             seed: int = None,
             rng: RandomGenerator | None = None,
             checkpoint_name: str | None = None):
@@ -96,7 +96,7 @@ def falsify(sut,
         n (int): Number of test executions (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
         exploit_generator (str | TestGenerator): The generator to be used for exploitation phase. Default is "OGAN".
-        objective_threshold (float): Threshold for determining objective. Default is 0.0.
+        robustness_thresshold (float): Threshold for determining objective. Default is 0.0.
         seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
     Returns:
@@ -115,6 +115,9 @@ def falsify(sut,
     # We stop when the first critical test has been found.
     limit = limit & CriticalTestCount(1)
 
+    if exploit_generator == None and testsuite_generator == None:
+        exploit_generator = "OGAN"
+
     return generate_critical_tests(
         sut=sut,
         formula=formula,
@@ -122,7 +125,7 @@ def falsify(sut,
         generator=exploit_generator,
         testsuite_generator=testsuite_generator,
         testsuite_generator_parameters=testsuite_generator_parameters,
-        objective_threshold=objective_threshold,
+        robustness_threshold=robustness_thresshold,
         seed=seed,
         rng=rng,
         checkpoint_name=checkpoint_name
@@ -135,7 +138,7 @@ def generate_critical_tests(sut: SystemUnderTest,
                             generator: str | TestGenerator | None = None,
                             testsuite_generator: TestSuiteGenerator | None = None,
                             testsuite_generator_parameters: dict = None,
-                            objective_threshold: float = 0,
+                            robustness_threshold: float = 0,
                             seed: int = None,
                             rng: RandomGenerator | None = None,
                             checkpoint_name: str | None = None):
@@ -147,7 +150,7 @@ def generate_critical_tests(sut: SystemUnderTest,
         n (int): Number of critical tests to generate (optional if limit is provided).
         limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
         generator (str | TestGenerator): The generator to be used for test generation. Default is "WOGAN".
-        objective_threshold (float): Threshold for determining objective. Default is 0.0.
+        robustness_threshold (float): Threshold for determining objective. Default is 0.0.
         rng (RandomNumberGenerator): The random number generator used in the falsification.
     Returns:
         Tuple containing critical results, all results, and the tester object.
@@ -163,7 +166,11 @@ def generate_critical_tests(sut: SystemUnderTest,
         limit = ExecutionCount(limit)
 
     if generator is not None and testsuite_generator is not None:
-        raise ValueError("Specify either a generator or a test heuristic.")
+        raise ValueError("Specify either a generator or a test testsuite generator.")
+
+    if generator == None and testsuite_generator == None:
+        exploit_generator = "WOGAN"
+
     sut = as_SystemUnderTest(sut)
     if testsuite_generator is None:
         exploit_generator = as_Generator(generator, sut)
@@ -176,7 +183,7 @@ def generate_critical_tests(sut: SystemUnderTest,
             limit=limit,
             resources_for_exploration=resources_for_exploration,
             resources_for_training=1.0,
-            objective_threshold=objective_threshold
+            robustness_threshold=robustness_threshold
         )
     else:
         tester = testsuite_generator(
@@ -189,15 +196,15 @@ def generate_critical_tests(sut: SystemUnderTest,
     tester.setup(seed=seed, rng=rng)
 
     start = time.time()
-    print("\nGenerating to falsify {} using {} ".format(formula, tester))
+    print("\nAttempting to falsify {} using {} ".format(formula, tester))
     results = run(tester, checkpoint_name=checkpoint_name)
     end = time.time()
 
-    print("{} tests executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
-                                                                        len(results) / (end - start)))
+    print("{} tests generated and executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
+                                                                                      len(results) / (end - start)))
 
-    critical_results = results[results["objective"] <= objective_threshold]
-    if objective_threshold == 0:
+    critical_results = results[results["robustness"] <= robustness_threshold]
+    if robustness_threshold == 0:
         what = "counterexample"
     else:
         what = "critical test"
@@ -214,12 +221,12 @@ def generate_critical_tests(sut: SystemUnderTest,
     pd.set_option('display.width', None)
 
     if len(critical_results) > 0:
-        if objective_threshold > 0:
+        if robustness_threshold > 0:
             print()
-            print(critical_results.sort_values(by="objective", ascending=True))
+            print(critical_results.sort_values(by="robustness", ascending=True).to_string(index=False))
         else:
             print()
-            print(critical_results)
+            print(critical_results.to_string(index=False))
 
     return critical_results, results, tester
 

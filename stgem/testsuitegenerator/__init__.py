@@ -55,7 +55,7 @@ class _CheckpointRecorder:
         f.close()
 
     def resume(self, data: pd.DataFrame):
-        """Restore state of Testsuitegenerator to a previous exeuction
+        """Restore state of TestSuiteGenerator to a previous exeuction
         """
         rng_name = f'{self._filename}.rng'
         raw = pd.read_csv(self._filename)
@@ -80,7 +80,7 @@ class _CheckpointRecorder:
             row = raw.loc[i]
             # Simulate generating tests so we maintain the limits
             self._th.limit.add('generated_tests')
-            result = self._th._train(row)
+            result = self._th._train(row)  # TODO Why a new method?
             data = self._th._append_data(data, result)
 
         # Restore RNG state
@@ -124,7 +124,7 @@ class TestSuiteGenerator():
         self.rng = None
         self.search_space = None
 
-        self.min_objective = 1
+        self.min_robustness = 1
 
         self.setup_done = False
 
@@ -238,14 +238,14 @@ def run(tsg: TestSuiteGenerator,
             data = checkpoints.resume(data)
 
     def get_bar_text(limit, step_result):
-        if step_result is None or "objective" not in step_result:
+        if step_result is None or "robustness" not in step_result:
             return str(limit)
         else:
-            if "estimated_objective" in step_result:
-                return str(limit) + " O:{:.3f} ({:.3f})".format(step_result["objective"],
-                                                                step_result["estimated_objective"])
+            if "estimated_robustness" in step_result:
+                return str(limit) + " O:{:.3f} ({:.3f})".format(step_result["robustness"],
+                                                                step_result["estimated_robustness"])
             else:
-                return str(limit) + " O:{:.3f}".format(step_result["objective"])
+                return str(limit) + " O:{:.3f}".format(step_result["robustness"])
 
     # This loops forever if the step method does not ensure that the
     # stopping condition is eventually satisfied.
@@ -274,12 +274,12 @@ def run(tsg: TestSuiteGenerator,
     return data
 
 
-def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1):
+def run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_workers=1):
     """
     Runs multiple replicas of the test heuristic in parallel.
 
     Parameters:
-    cls: A Testsuitegenerator class
+    cls: A TestSuiteGenerator class
     n_replicas (int): Number of replicas to run.
     seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
     done (list, optional): A list of completed replicas. Default is None.
@@ -291,11 +291,11 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
     Raises:
         SystemExit: If the number of workers is less than 1.
     """
-    if seed_factory is None:
+    if seed_generator is None:
         seed_iterator = iter(range(1, n_replicas + 1))
-        seed_factory = (lambda: next(seed_iterator))
+        seed_generator = (lambda: next(seed_iterator))
     else:
-        seed_factory = seed_factory
+        seed_generator = seed_generator
 
     # This is because the CI pipeline gets a segmentation fault for calling
     # garbage collection for some reason.
@@ -306,11 +306,11 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
         if done is None:
             done = []
 
-        seed = seed_factory()
+        seed = seed_generator()
         if not idx in done:
-            algorithm = cls()
-            algorithm.setup(seed=seed)
-            result = stgem.testsuitegenerator.run()
+            tsg = cls()
+            tsg.setup(seed=seed)
+            result = run(tsg)
 
             result.insert(0, "Replica", idx)
             result.insert(1, "Seed", seed)
@@ -321,7 +321,7 @@ def run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers
         # Delete generator and force garbage collection. This is
         # especially important when using Matleb SUTs as several
         # Matlab instances take quite a lot of memory.
-        del algorithm
+        del tsg
         if garbage_collect:
             gc.collect()
 
@@ -494,8 +494,7 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
         goal (Monitor): The monitor defining the goal.
         resources_for_exploration (float): Proportion of resources allocated for exploration.
         resources_for_training (float): Proportion of resources allocated for training.
-        objective_threshold (float): Threshold for objective to be considered critical.
-        min_objective (float): Minimum objective observed.
+        robustness_threshold (float): Threshold for robustness to be considered critical.
     """
 
     def __init__(self,
@@ -506,7 +505,7 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
                  limit: Limit,
                  resources_for_exploration: float = 0.2,
                  resources_for_training: float = 0.8,
-                 objective_threshold: float = 0.0):
+                 robustness_threshold: float = 0.0):
         """
         Initializes the ExploreExploitOneGoal with system under test, generators, goal, and limits.
 
@@ -518,7 +517,7 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
             limit (Limit): The limit object to define resource or execution limits.
             resources_for_exploration (float, optional): Proportion of resources allocated for exploration. Defaults to 0.2.
             resources_for_training (float, optional): Proportion of resources allocated for training. Defaults to 0.8.
-            objective_threshold (float, optional): Threshold for objective to be considered critical. Defaults to 0.0.
+            robustness_threshold (float, optional): Threshold for robustness to be considered critical. Defaults to 0.0.
         """
         super().__init__(sut=sut, limit=limit)
 
@@ -530,8 +529,8 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
         self.resources_for_exploration = resources_for_exploration
         self.resources_for_training = resources_for_training
 
-        self.min_objective = 1.0
-        self.objective_threshold = objective_threshold
+        self.min_robustness = 1.0
+        self.robustness_threshold = robustness_threshold
 
     def __str__(self):
         return self.__class__.__name__ + "(" + str(self.explore_generator) + "," + str(self.exploit_generator) + ")"
@@ -586,7 +585,7 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
         Performs a single step of the explore-exploit heuristic.
 
         Returns:
-            dict: The result of the step, including generator used, objective, input and output feature vectors.
+            dict: The result of the step, including generator used, robustness, input and output feature vectors.
         """
 
         # Select the generator to be trained and which is to be used to
@@ -600,7 +599,7 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
 
         # Generate a test.
         resources_remaining = self.limit.remaining()
-        input_fv, objective_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
+        input_fv, robustness_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
         if "generation_time" in generation_performance:
             self.limit.add("generation_time", generation_performance["generation_time"])
 
@@ -610,18 +609,18 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
         if "execution_time" in output_features:
             self.limit.add("execution_time", output_features["execution_time"])
 
-        # Find objective for the system trace.
-        objective = self.goal(input_fv | output_fv)
-        if objective <= self.objective_threshold:
+        # Find robustness for the system trace.
+        robustness = self.goal(input_fv | output_fv)
+        if robustness <= self.robustness_threshold:
             self.limit.add("critical_test_count")
-        self.min_objective = min(objective, self.min_objective)
+        self.min_robustness = min(robustness, self.min_robustness)
 
-        self.search_space.record(input_fv, objective)
+        self.search_space.record(input_fv, robustness)
 
         r = {
             "generator": generator.__class__.__name__,
-            "objective": objective,
-            "estimated_objective": objective_estimate
+            "robustness": robustness,
+            "estimated_robustness": robustness_estimate
         }
         r = r | input_fv.to_dict() | output_fv.to_dict()
         return r
@@ -656,17 +655,17 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
             outputs.append(np.array(o))
         ofv.set(outputs)
 
-        objective = row['objective']
-        if objective <= self.objective_threshold:
+        robustness = row['robustness']
+        if robustness <= self.robustness_threshold:
             self.limit.add('critical_test_count')
 
-        self.min_objective = min(objective, self.min_objective)
-        self.search_space.record(ifv, objective)
+        self.min_robustness = min(robustness, self.min_robustness)
+        self.search_space.record(ifv, robustness)
 
         r = {
             "generator": generator.__class__.__name__,
-            "objective": objective,
-            "estimated_objective": row['estimated_objective']
+            "robustness": robustness,
+            "estimated_robustness": row['estimated_robustness']
         }
         r = r | ifv.to_dict() | ofv.to_dict()
         return r
@@ -684,7 +683,7 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
         Returns:
             TestGenerator: The selected generator (explore or exploit).
         """
-        if self.search_space.rng.rand() < self.min_objective + 0.05:
+        if self.search_space.rng.rand() < self.min_robustness + 0.05:
             generator = self.explore_generator
         else:
             generator = self.exploit_generator

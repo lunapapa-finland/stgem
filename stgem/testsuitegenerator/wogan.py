@@ -7,7 +7,7 @@ from stgem.testgenerator.wogan.generator import WOGAN
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 
 
-class WOGAN_Testsuitegenerator(ExploreExploitOneGoal):
+class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
     """Implements the WOGAN algorithm/test heuristic."""
 
     default_parameters = {
@@ -28,7 +28,7 @@ class WOGAN_Testsuitegenerator(ExploreExploitOneGoal):
         self.generator_class = WOGAN
         self.generator = None
 
-        self.objective_threshold = 0.0
+        self.robustness_threshold = 0.0
 
     def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
         if self.setup_done: return
@@ -91,4 +91,4 @@ class WOGAN_Testsuitegenerator(ExploreExploitOneGoal):
         return training_performance
 
 
-WOGANAlgorithm = WOGAN_Testsuitegenerator
+WOGANAlgorithm = WOGAN_TestSuiteGenerator

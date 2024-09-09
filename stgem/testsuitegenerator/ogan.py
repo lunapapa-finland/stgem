@@ -36,7 +36,7 @@ class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
         self.ogan_generator = None
         self.ogan_selected = 0
 
-        self.objective_threshold = 0.0
+        self.robustness_threshold = 0.0
 
     def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
         if self.setup_done: return
