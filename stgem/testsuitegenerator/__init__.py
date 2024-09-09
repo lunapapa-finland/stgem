@@ -1,3 +1,4 @@
+import copy
 import gc
 import os
 
@@ -19,7 +20,7 @@ class _CheckpointRecorder:
 
     def __init__(self, filename: str, th):
         self._filename = filename
-        self._th = th
+        self._tsg = th
 
     def record(self, data):
         with open(self._filename, 'wb') as file:
@@ -28,25 +29,27 @@ class _CheckpointRecorder:
             # save the generator
             try:
                 # sut cannnot serialized
-                sut = self._th.sut
-                self._th.sut = None
-                pickle.dump(self._th, file)
+                sut = self._tsg.sut
+                self._tsg.sut = None
+                pickle.dump(self._tsg, file)
             finally:
-                self._th.sut = sut
+                self._tsg.sut = sut
 
     def resume(self):
         """Restore state of TestSuiteGenerator to a previous exeuction
                 """
         # sut cannot be serialized
-        sut = self._th.sut
+        sut = self._tsg.sut
 
         with open(self._filename, 'rb') as file:
             data = pickle.load(file)
-            self._th = pickle.load(file)
+            new_tsg = pickle.load(file)
 
-        self._th.sut = sut
+        new_tsg.sut = sut
+        # move everything to the existing TestSuiteGenerator
+        self._tsg.__dict__.update(copy.copy(new_tsg.__dict__))
 
-        return self._th, data
+        return (self._tsg, data)
 
     def done(self, save: str | None = None):
         """Called when recording is done and file should be finalised
