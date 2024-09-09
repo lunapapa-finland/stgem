@@ -1,7 +1,9 @@
-import os, random
+import os
+import random
 
 import numpy as np
 import torch
+
 
 class RandomNumberGenerator:
     """For consistent results, wrap Python's, Numpy's, and Torch's random
@@ -12,7 +14,7 @@ class RandomNumberGenerator:
     def __init__(self, seed=None):
         if seed is None:
             # Select a random seed.
-            seed = random.randint(0, 2**15)
+            seed = random.randint(0, 2 ** 15)
 
         self.seed = seed
         self.reset()

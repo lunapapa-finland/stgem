@@ -1,11 +1,11 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from stgem.generator.diffusion import Diffusion
-from stgem.generator.ogan import OGANGenerator
-from stgem.generator.random import RandomGenerator, Uniform
-from stgem.generator.wogan import WOGAN
 from stgem.search import SearchSpace
+from stgem.testgenerator.diffusion import Diffusion
+from stgem.testgenerator.ogan import OGANGenerator
+from stgem.testgenerator.random import RandomGenerator
+from stgem.testgenerator.wogan import WOGAN
 
 
 def test_ogan(plot=False):
@@ -69,6 +69,7 @@ def test_wogan(plot=False):
         ax.vlines(x=25, ymin=0, ymax=1, colors='r')
         plt.title("WOGAN")
         plt.show()
+
 
 def test_diffusion(plot=False):
     def function(x1: float, x2: float, x3: float) -> float:

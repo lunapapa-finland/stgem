@@ -1,11 +1,11 @@
 ===================
-System Unser Test
+System Under Test
 ===================
 
 .. include:: files/Systems.md
    :parser: myst_parser.sphinx_
 
-stgem.systems Package
+stgem.system Package
 =====================
 
 stgem.sut module
@@ -15,17 +15,17 @@ stgem.sut module
    :members:
    :show-inheritance:
 
-stgem.systems.matlab module
+stgem.system.matlab module
 ---------------------------
 
-.. automodule:: stgem.systems.matlab
+.. automodule:: stgem.system.matlab
    :members:
    :show-inheritance:
 
 
-stgem.systems.fmu module
+stgem.system.fmu module
 ---------------------------
 
-.. automodule:: stgem.systems.fmu
+.. automodule:: stgem.system.fmu
    :members:
    :show-inheritance:

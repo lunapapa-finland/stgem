@@ -1,17 +1,16 @@
-
 ================================
-stgem.generator.random Package
+stgem.testgenerator.random Package
 ================================
 
 .. include:: files/RANDOM.md
    :parser: myst_parser.sphinx_
 
-stgem.generator.random Package
+stgem.testgenerator.random Package
 -------------------------------
-.. automodule:: stgem.generator.random.generator
+.. automodule:: stgem.testgenerator.random.generator
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generator.random.model
+.. automodule:: stgem.testgenerator.random.model
    :members:
    :show-inheritance:

@@ -1,21 +1,20 @@
-
 ============================
-stgem.generator.ogan Package
+stgem.testgenerator.ogan Package
 ============================
 
 .. include:: files/OGAN.md
    :parser: myst_parser.sphinx_
 
-stgem.generator.ogan Package
+stgem.testgenerator.ogan Package
 -----------------------------
-.. automodule:: stgem.generator.ogan.generator
+.. automodule:: stgem.testgenerator.ogan.generator
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generator.ogan.mlm
+.. automodule:: stgem.testgenerator.ogan.mlm
    :members:
    :show-inheritance:
 
-.. automodule:: stgem.generator.ogan.model
+.. automodule:: stgem.testgenerator.ogan.model
    :members:
    :show-inheritance:

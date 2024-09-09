@@ -2,15 +2,15 @@
 Classes
 =======
 
-These are the classes of stgem
+These are the main classes in stgem
 
 .. toctree::
    :maxdepth: 3
 
-   generator
+   features
    monitor
    system
-   features
-   limit
    searchspace
-   testheuristic
+   limit
+   testgenerator
+   testsuitegenerator

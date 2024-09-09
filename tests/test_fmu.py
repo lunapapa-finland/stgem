@@ -3,7 +3,7 @@ import urllib.request
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.limit import ExecutionCount
-from stgem.systems.fmu import FMU
+from stgem.system.fmu import FMU
 from stgem.task import generate_critical_tests
 
 
