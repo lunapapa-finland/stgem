@@ -1,10 +1,10 @@
+import copy
 import gc
-import json
 import os
 
+import dill as pickle
 import numpy as np
 import pandas as pd
-import torch
 from joblib import Parallel, delayed
 
 from stgem import merge_dictionary, RandomNumberGenerator, SearchSpace, logging
@@ -20,74 +20,36 @@ class _CheckpointRecorder:
 
     def __init__(self, filename: str, th):
         self._filename = filename
-        self._file = open(filename, 'a+')
-        self._first = self._file.readline()
-        self._th = th
+        self._tsg = th
 
-    def record(self, data: pd.DataFrame | dict):
-        if isinstance(data, dict):
-            header, content = _dict_to_csv(data)
-        elif isinstance(data, pd.DataFrame):
-            header, content = _df_to_csv(data)
-        else:
-            raise Exception('Unknown data type')
+    def record(self, data):
+        with open(self._filename, 'wb') as file:
+            # save the data file
+            pickle.dump(data, file)
+            # save the generator
+            try:
+                # sut cannnot serialized
+                sut = self._tsg.sut
+                self._tsg.sut = None
+                pickle.dump(self._tsg, file)
+            finally:
+                self._tsg.sut = sut
 
-        if self._first != header:
-            content = f'{header}\n{content}'
-            self._first = header
-        self._file.write(content)
-        self._file.flush()
-
-        def default(obj):
-            if isinstance(obj, np.ndarray):
-                return obj.tolist()
-            if isinstance(obj, torch.Tensor):
-                return obj.tolist()
-            raise TypeError(f'Could not encode {obj} of type {type(obj)}')
-
-        rng_states = self._th.rng.get_state()
-        rng = ''
-        for state in rng_states:
-            rng += json.dumps(state, default=default)
-            rng += '\n'
-        f = open(f'{self._filename}.rng', 'w')
-        f.write(rng)
-        f.close()
-
-    def resume(self, data: pd.DataFrame):
+    def resume(self):
         """Restore state of TestSuiteGenerator to a previous exeuction
-        """
-        rng_name = f'{self._filename}.rng'
-        raw = pd.read_csv(self._filename)
-        entries = len(raw.index)
+                """
+        # sut cannot be serialized
+        sut = self._tsg.sut
 
-        # Deserialise RNG states
-        rng_state = None
-        if os.path.exists(rng_name):
-            f = open(rng_name)
-            lines = f.readlines()
-            py_rng, np_rng, to_rng, *_ = lines
-            rng_state = [
-                tuple(tuple(x) if isinstance(x, list) else x for x in json.loads(py_rng)),
-                json.loads(np_rng),
-                torch.ByteTensor(json.loads(to_rng))
-            ]
-            f.close()
-            os.remove(rng_name)
+        with open(self._filename, 'rb') as file:
+            data = pickle.load(file)
+            new_tsg = pickle.load(file)
 
-        # Train the generator up to the point where the process stopped last
-        for i in range(entries):
-            row = raw.loc[i]
-            # Simulate generating tests so we maintain the limits
-            self._th.limit.add('generated_tests')
-            result = self._th._train(row)  # TODO Why a new method?
-            data = self._th._append_data(data, result)
+        new_tsg.sut = sut
+        # move everything to the existing TestSuiteGenerator
+        self._tsg.__dict__.update(copy.copy(new_tsg.__dict__))
 
-        # Restore RNG state
-        if rng_state:
-            self._th.rng.set_state(rng_state)
-
-        return data
+        return (self._tsg, data)
 
     def done(self, save: str | None = None):
         """Called when recording is done and file should be finalised
@@ -95,7 +57,6 @@ class _CheckpointRecorder:
         Args:
             save (str | None, optional): Whether the final data should be kept, if given, should be the name of the destination file. Defaults to None.
         """
-        self._file.close()
         if save:
             os.rename(self._filename, save)
         else:
@@ -121,7 +82,6 @@ class TestSuiteGenerator():
         self.sut = sut
         self.limit = limit
 
-        self.rng = None
         self.search_space = None
 
         self.min_robustness = 1
@@ -148,10 +108,8 @@ class TestSuiteGenerator():
         if rng is None:
             rng = RandomNumberGenerator(seed=seed)
 
-        self.rng = rng
-
         # Setup the search space.
-        self.search_space = SearchSpace(input_vector=self.sut.new_ifv(), rng=self.rng)
+        self.search_space = SearchSpace(input_vector=self.sut.new_ifv(), rng=rng)
 
         # Start the limit tracking (in case of wall time etc.).
         self.limit.start()
@@ -197,10 +155,6 @@ class TestSuiteGenerator():
         data = pd.concat([data, new_data])
         return data
 
-    # Used by checkpoints when resuming execution
-    def _train(data: pd.DataFrame):
-        raise NotImplementedError
-
 
 # TODO: Currently when run is called a second time, there are
 # side effects from the previous run. How do we handle this? Do we want to be
@@ -235,7 +189,7 @@ def run(tsg: TestSuiteGenerator,
         exists = os.path.exists(checkpoint_name)
         checkpoints = _CheckpointRecorder(checkpoint_name, tsg)
         if exists:
-            data = checkpoints.resume(data)
+            tsg, data = checkpoints.resume()
 
     def get_bar_text(limit, step_result):
         if step_result is None or "robustness" not in step_result:
@@ -262,7 +216,8 @@ def run(tsg: TestSuiteGenerator,
             bar(1 - tsg.limit.remaining())
 
             if checkpoints:
-                checkpoints.record(step_result)
+                checkpoints.record(data)
+
         bar.text(get_bar_text(tsg.limit, step_result))
         bar(1)
 
@@ -623,51 +578,6 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
             "estimated_robustness": robustness_estimate
         }
         r = r | input_fv.to_dict() | output_fv.to_dict()
-        return r
-
-    # Part of the resume from checkpoint routine
-    # Trains the generator and maintains the limits for resuming
-    def _train(self, row: pd.Series):
-        generator = self.select_generator()
-
-        training_performance = self.train_generator(generator)
-        if 'training_time' in training_performance:
-            self.limit.add('training_time', training_performance['training_time'])
-
-        # We "execute" tests to maintain the limits
-        self.limit.add('executed_tests')
-
-        ifv = self.sut.new_ifv()
-        inputs = []
-        for input in ifv:
-            i = row[input.name]
-            if isinstance(i, str):
-                i = json.loads(i)
-            inputs.append(np.array(i))
-        ifv.set(inputs)
-
-        ofv = self.sut.new_ofv()
-        outputs = []
-        for output in ofv:
-            o = row[output.name]
-            if isinstance(o, str):
-                o = json.loads(o)
-            outputs.append(np.array(o))
-        ofv.set(outputs)
-
-        robustness = row['robustness']
-        if robustness <= self.robustness_threshold:
-            self.limit.add('critical_test_count')
-
-        self.min_robustness = min(robustness, self.min_robustness)
-        self.search_space.record(ifv, robustness)
-
-        r = {
-            "generator": generator.__class__.__name__,
-            "robustness": robustness,
-            "estimated_robustness": row['estimated_robustness']
-        }
-        r = r | ifv.to_dict() | ofv.to_dict()
         return r
 
 

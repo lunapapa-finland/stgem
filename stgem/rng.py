@@ -42,12 +42,29 @@ class RandomNumberGenerator:
 
         return rng
 
+    def __getstate__(self):
+        # This method is used for serialization
+        return {
+            "seed": self.seed,
+            "state_python": self.rng_python.getstate(),
+            "state_numpy": self.rng_numpy.__getstate__(),
+            "state_torch": self.rng_torch.get_state(),
+        }
+
     def get_state(self):
         state_python = self.rng_python.getstate()
         state_numpy = self.rng_numpy.__getstate__()
         state_torch = self.rng_torch.get_state()
 
         return (state_python, state_numpy, state_torch)
+
+    def __setstate__(self, state):
+        # This method is used for de-serialization
+        self.seed = state["seed"]
+        self.reset()
+        self.rng_python.setstate(state["state_python"])
+        self.rng_numpy.__setstate__(state["state_numpy"])
+        self.rng_torch.set_state(state["state_torch"])
 
     def set_state(self, state):
         self.rng_python.setstate(state[0])
