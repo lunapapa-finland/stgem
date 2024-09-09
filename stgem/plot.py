@@ -91,7 +91,7 @@ def plotting(data, sequence):
 
 def plotting_feature(data, sequence, feature):
     """
-    Plots single faeture data based on feature type. Current, supporting PiecewiseConstantSignal and Signal
+    Plots single feature data based on feature type. Current, supporting PiecewiseConstantSignal and Signal
 
     Parameters:
         data (pd.Series): A pandas Series containing the feature data for multiple executions given by the test results.
