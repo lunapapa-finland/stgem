@@ -25,7 +25,17 @@ def f2(x1: Real(min_value=0, max_value=2 * math.pi),
     return 300 - 101 * (math.sin(x1) + math.sin(x2 * 2) + math.sin(x3 * 3))
 
 
+import traceback
+
+import os
+
+
 def test_resume():
+    try:
+        os.remove(".partial")
+    except:
+        pass
+
     try:
         critical, all, tester = generate_critical_tests(
             sut=f1,
@@ -35,7 +45,7 @@ def test_resume():
         )
     except Exception as e:
         print(e)
-
+        print(traceback.format_exc())
     # time.sleep(15)
     critical, all, tester = generate_critical_tests(
         sut=f2,
