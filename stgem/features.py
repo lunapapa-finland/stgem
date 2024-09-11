@@ -676,8 +676,11 @@ class Signal(Feature):
             np.clip(v, self._min_value, self._max_value, out=v)
 
         self._value = np.empty(shape=(2, len(t)))
-        self._value[0,:] = t
-        self._value[1,:] = v
+        self._value[0, :] = t
+        self._value[1, :] = v
+
+    def synthesize_signal(self):
+        return self._value
 
 
 class SignalRepresentation(RealVector):
@@ -699,7 +702,8 @@ class SignalRepresentation(RealVector):
         self._N_control_points = N_control_points
 
     def __str__(self):
-        return "SignalRepresentation(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value, self._max_value)
+        return "SignalRepresentation(\'{}\', {}, [{}, {}])".format(self._name, self.__dimension, self._min_value,
+                                                                   self._max_value)
 
     def synthesize_signal(self):
         """
@@ -716,7 +720,8 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False, round_duration=True):
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False,
+                 round_duration=True):
         """
         Initialize the PiecewiseConstantSignal object.
 
@@ -729,7 +734,8 @@ class PiecewiseConstantSignal(SignalRepresentation):
             clip (bool, optional): Indicates if control points should be clipped to range. Defaults to False.
             round_duration (bool, optional): Indicates if the summed durations should be rounded to the nearest integer. Defaults to True.
         """
-        super().__init__(N_control_points=len(piece_durations), sampling_period=sampling_period, min_value=min_value, max_value=max_value, name=name, clip=clip)
+        super().__init__(N_control_points=len(piece_durations), sampling_period=sampling_period, min_value=min_value,
+                         max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations
         self._round_duration = round_duration
 
@@ -794,8 +800,10 @@ class PiecewiseLinearSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False, round_duration=True):
-        super().__init__(N_control_points=len(piece_durations) + 1, sampling_period=sampling_period, min_value=min_value, max_value=max_value, name=name, clip=clip)
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False,
+                 round_duration=True):
+        super().__init__(N_control_points=len(piece_durations) + 1, sampling_period=sampling_period,
+                         min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations
         self._round_duration = round_duration
 
@@ -803,13 +811,16 @@ class PiecewiseLinearSignal(SignalRepresentation):
         duration = sum(self._piece_durations)
         if self._round_duration:
             duration = round(duration, 0)
-        return "PiecewiseLinearSignal(\'{}\', [{}, {}], control_points={}, duration={}, piece_durations={}, sampling_period={})".format(self._name, self._min_value, self._max_value, self._N_control_points, duration, self._piece_durations, self._sampling_period)
+        return "PiecewiseLinearSignal(\'{}\', [{}, {}], control_points={}, duration={}, piece_durations={}, sampling_period={})".format(
+            self._name, self._min_value, self._max_value, self._N_control_points, duration, self._piece_durations,
+            self._sampling_period)
 
     def synthesize_signal(self):
         control_points = self._value
 
         if len(control_points) != self._N_control_points:
-            raise ValueError("Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
+            raise ValueError(
+                "Expected {} control points instead of {}.".format(self._N_control_points, len(control_points)))
 
         total_duration = sum(self._piece_durations)
         # We round to the nearest integer to avoid problems when the piece
@@ -830,24 +841,25 @@ class PiecewiseLinearSignal(SignalRepresentation):
         b = control_points[0]
         for t in range(N_samples):
             # Update in which segment we are in.
-            if self._sampling_period*t - offset >= self._piece_durations[i]:
+            if self._sampling_period * t - offset >= self._piece_durations[i]:
                 offset += self._piece_durations[i]
                 i += 1
                 if offset < total_duration:
-                    a = (control_points[i+1] - control_points[i]) / self._piece_durations[i]
+                    a = (control_points[i + 1] - control_points[i]) / self._piece_durations[i]
                     b = control_points[i]
                 else:
                     a = (control_points[-2] - control_points[-1]) / self._piece_durations[-1]
                     b = control_points[-1]
 
             # Relative time in the current segment.
-            T = self._sampling_period*t - offset
+            T = self._sampling_period * t - offset
 
             # Sample from segment i.
-            v = a*T + b
+            v = a * T + b
             values[t] = v
 
         return [timestamps, values]
+
 
 class Real(Feature):
     """A real number (float)."""
@@ -939,6 +951,7 @@ class Real(Feature):
                 "Cannot set a value '{}' that is smaller than the minimum value '{}'.".format(value, self._min_value))
 
         self._value = value
+
 
 def find_min_sampling_period(fv):
     """Finds the minimum sampling period of the features of the given feature
