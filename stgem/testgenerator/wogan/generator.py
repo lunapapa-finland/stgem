@@ -7,37 +7,21 @@ from stgem import logging, SearchSpace
 from stgem.testgenerator import TestGenerator
 from stgem.testgenerator.model import Model
 from stgem.testgenerator.wogan.model import WOGAN_Model
-
+from stgem.testsuitegenerator.parameters import get_WOGAN_parameters as get_parameters
 
 class WOGAN(TestGenerator):
     """A test generator based on training and sampling a Wasserstein generative
     adversarial network."""
 
-    default_parameters = {
-        "wgan_batch_size": 32,
-        "training_data_sampler": "SBST_Sampler",
-        "training_data_sampler_parameters": {
-            "shift_function": "linear",
-            "bins": 10,
-            "sampling_bins": 10,
-            "sample_with_replacement": False,
-            "omit_initial_empty": False,
-            "quantile_start": 1 / 3,
-            "quantile_end": 1 / 3,
-            "zero_minimum": True,
-            "shift_function_parameters": {"initial": 0, "final": 3}
-        },
-        "model_sampler": "RejectionSampler",
-        "model_sampler_parameters": {
-            "objective_coef": 0.95,
-            "invalid_threshold": 100
-        }
-    }
+    # The default parameters will be fetched via the function get_parameters.
+    default_parameters = {}
 
     def __init__(self,
                  models: Model = None,
                  parameters: dict = None,
                  model_parameters: dict = None):
+        if parameters is None:
+            parameters = get_parameters("default")["generator_parameters"]
         super().__init__(models, parameters)
         if len(self.models) == 0:
             self.models = [WOGAN_Model(parameters=model_parameters)]

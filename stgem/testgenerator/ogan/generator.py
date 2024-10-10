@@ -5,24 +5,21 @@ from typing import List
 from stgem import logging, SearchSpace
 from stgem.testgenerator import TestGenerator
 from stgem.testgenerator.ogan.model import Model, OGAN_Model
-
+from stgem.testsuitegenerator.parameters import get_OGAN_parameters as get_parameters
 
 class OGAN(TestGenerator):
     """Implements the test generator for the online generative adversarial
     network (OGAN) algorithm."""
 
-    default_parameters = {
-        "model_sampler": "RejectionSampler",
-        "model_sampler_parameters": {
-            "objective_coef": 0.95,
-            "invalid_threshold": 100
-        }
-    }
+    # The default parameters will be fetched via the function get_parameters.
+    default_parameters = {}
 
     def __init__(self,
                  models: List[Model] | Model = None,
                  parameters: dict = None,
                  model_parameters: dict = None):
+        if parameters is None:
+            parameters = get_parameters("default")["generator_parameters"]
         super().__init__(models, parameters)
         if len(self.models) > 1:
             raise NotImplementedError("The OGAN generator currently supports only one model.")

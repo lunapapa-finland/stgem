@@ -48,16 +48,14 @@ class Analyzer_NN(Analyzer):
             module = importlib.import_module("stgem.testgenerator.wogan.mlm")
             analyzer_class = getattr(module, self.analyzer_mlm)
             self.modelA = analyzer_class(rng=self.rng,
-                                         **filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(
-                config.device)
+                                         **filter_arguments(self.analyzer_mlm_parameters, analyzer_class)).to(config.device)
         else:
             self.modelA = self.modelA.to(config.device)
 
         # Load the specified optimizer.
         module = importlib.import_module("torch.optim")
         optimizer_class = getattr(module, self.optimizer)
-        self.optimizerA = optimizer_class(self.modelA.parameters(),
-                                          **filter_arguments(self.parameters, optimizer_class))
+        self.optimizerA = optimizer_class(self.modelA.parameters(), **filter_arguments(self.parameters, optimizer_class))
 
         # Loss functions.
         def get_loss(loss_s):

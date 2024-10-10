@@ -35,6 +35,7 @@ pytest:
   stage: test
   script:
   - export PYTHONPATH=`pwd`
+  - export CICD=1
   - cd tests
   - pytest --junitxml=pytest-report.xml
   artifacts:
