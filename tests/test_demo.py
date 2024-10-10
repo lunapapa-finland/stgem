@@ -59,7 +59,7 @@ def test_ss():
 
     plot = True
 
-    # part 4 genertors
+    # part 4 generators
     ss = SearchSpace(input_vector=ifv)
     random = RandomGenerator()
     random.setup(ss)
@@ -105,9 +105,9 @@ def test_ss():
     tester = ExploreExploitOneGoal(
         sut=sut,
         goal=monitor,
+        limit=ExecutionCount(250),
         explore_generator=RandomGenerator(),
         exploit_generator=OGANGenerator(),
-        limit=ExecutionCount(250),
         resources_for_exploration=0.2, resources_for_training=0.8
     )
     run(tester)
@@ -131,3 +131,4 @@ def test_ss():
                 self.limit.add("critical_test_count")
             # update ground truth in the search space
             self.min_objective = min(objective, self.min_objective)
+

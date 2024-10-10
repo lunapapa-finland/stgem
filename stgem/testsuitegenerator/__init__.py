@@ -63,7 +63,7 @@ class _CheckpointRecorder:
             os.remove(self._filename)
 
 
-class TestSuiteGenerator():
+class TestSuiteGenerator:
     """
     Abstract base class for test suite generators. Defines the basic interface and common functionality
     for a test suite generator with a limit on resources or test executions.
@@ -74,19 +74,25 @@ class TestSuiteGenerator():
     default_parameters = {}
 
     def __init__(self,
-                 sut: SystemUnderTest,
-                 limit: Limit,
+                 *,
+                 sut: SystemUnderTest | None = None,
+                 goal: Monitor | None = None,
+                 limit: Limit | None = None,
                  parameters: dict = None):
         self.parameters = parameters if parameters is not None else {}
         self.parameters = merge_dictionary(self.parameters, self.default_parameters)
-        self.sut = sut
-        self.limit = limit
 
+        self.sut = None
+        self.goal = None
+        self.limit = None
+        self.rng = None
         self.search_space = None
+        self.has_been_initialized = False
 
         self.min_robustness = 1
-
-        self.setup_done = False
+        
+        if sut is not None or limit is not None or goal is not None:
+            self.setup(sut=sut, goal=goal, limit=limit)
 
     def __getattr__(self, name):
         if name in self.__dict__:
@@ -96,24 +102,46 @@ class TestSuiteGenerator():
         else:
             raise AttributeError(name)
 
-    def setup(self, seed: int | None = None, rng: RandomNumberGenerator | None = None):
-        if self.setup_done: return
+    def setup(self,
+              sut: SystemUnderTest | None = None,
+              goal: Monitor | None = None,
+              limit: Limit | None = None,
+              seed: int | None = None,
+              rng: RandomNumberGenerator | None = None):
+        """Set up the test suite generator for the creation of a new test
+        suite. Only the provided arguments are actually updated."""
+        
+        if sut is not None:
+            self.sut = sut
+            self.search_space = SearchSpace(input_vector=self.sut.new_ifv(), rng=self.rng)
+        if goal is not None:
+            self.goal = goal
+        if limit is not None:
+            self.limit = limit
 
-        # Setup the random number generator. Either use the provided RNG or
+        # Set up the random number generator. Either use the provided RNG or
         # create a new one using the given seed (if seed is None, then a random
         # seed will be used).
         if seed is not None and rng is not None:
-            raise ValueError("Specify either a random seed or a random number generator.")
+            raise ValueError("Specify either a random seed or a random number generator but not both.")
 
-        if rng is None:
-            rng = RandomNumberGenerator(seed=seed)
-
-        # Setup the search space.
-        self.search_space = SearchSpace(input_vector=self.sut.new_ifv(), rng=rng)
-
+        if rng is not None:
+            self.rng = rng
+            if self.search_space is not None:
+                self.search_space.rng = self.rng
+        elif seed is not None:
+            self.rng = RandomNumberGenerator(seed=seed)
+            if self.search_space is not None:
+                self.search_space.rng = self.rng
+        
         # Start the limit tracking (in case of wall time etc.).
+        # TODO: Is this in the right place?
         self.limit.start()
-        self.setup_done = True
+    
+    def initialize(self):
+        """An abstract method to let the test suite generator initialize itself."""
+        
+        self.has_been_initialized = True
 
     def step(self) -> dict:
         """
@@ -125,7 +153,8 @@ class TestSuiteGenerator():
         Raises:
             NotImplementedError: If the subclass does not implement this method.
         """
-        raise NotImplementedError("Testsuitegenerator step not implemented.")
+
+        raise NotImplementedError("TestSuiteGenerator step not implemented.")
 
     def finalize_step(self, data: pd.DataFrame, step_result: dict):
         pass
@@ -183,6 +212,7 @@ def run(tsg: TestSuiteGenerator,
     data = pd.DataFrame()
 
     tsg.setup(seed=seed)
+    tsg.initialize()
 
     checkpoints = None
     if checkpoint_name:
@@ -400,30 +430,26 @@ class OfflineTestGeneration(TestSuiteGenerator):
         ss (SearchSpace, optional): The search space. Defaults to None.
     """
 
-    def __init__(self,
-                 sut: SystemUnderTest,
-                 generator: TestGenerator,
-                 limit: Limit):
+    def __init__(self, generator: TestGenerator,
+                 sut: SystemUnderTest | None = None,
+                 goal: Monitor | None = None,
+                 limit: Limit | None = None
+                 ):
         """
         Initializes the OfflineTestGeneration with a system under test, generator, and limit.
 
         Args:
-            sut (SystemUnderTest): The system under test.
             generator (TestGenerator): The generator used for test generation.
-            limit (Limit): The limit object to define resource or execution limits.
         """
 
-        super().__init__(sut, limit)
-        self.search_space = None
+        super().__init__(sut=sut, goal=goal, limit=limit)
         self.generator = generator
 
-    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
-        if self.setup_done: return
-        super().setup(seed=seed, rng=rng)
+    def initialize(self):
+        if self.search_space is None:
+            raise Exception("Search space not set up when initializing the test suite generator.")
 
         self.generator.setup(search_space=self.search_space)
-
-        self.limit.start()
 
     def step(self):
         """
@@ -443,24 +469,23 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
     Implements a test heuristic that explores and exploits to achieve a single goal.
 
     Parameters:
-        sut (SystemUnderTest): The system under test.
         explore_generator (TestGenerator): The generator used for exploration.
         exploit_generator (TestGenerator): The generator used for exploitation.
-        goal (Monitor): The monitor defining the goal.
         resources_for_exploration (float): Proportion of resources allocated for exploration.
         resources_for_training (float): Proportion of resources allocated for training.
         robustness_threshold (float): Threshold for robustness to be considered critical.
     """
 
     def __init__(self,
-                 sut: SystemUnderTest,
                  explore_generator: TestGenerator,
                  exploit_generator: TestGenerator,
-                 goal: Monitor,
-                 limit: Limit,
                  resources_for_exploration: float = 0.2,
                  resources_for_training: float = 0.8,
-                 robustness_threshold: float = 0.0):
+                 robustness_threshold: float = 0.0,
+                 sut: SystemUnderTest | None = None,
+                 goal: Monitor | None = None,
+                 limit: Limit | None = None
+                 ):
         """
         Initializes the ExploreExploitOneGoal with system under test, generators, goal, and limits.
 
@@ -474,12 +499,10 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
             resources_for_training (float, optional): Proportion of resources allocated for training. Defaults to 0.8.
             robustness_threshold (float, optional): Threshold for robustness to be considered critical. Defaults to 0.0.
         """
-        super().__init__(sut=sut, limit=limit)
+        super().__init__(sut=sut, goal=goal, limit=limit)
 
         self.explore_generator = explore_generator
         self.exploit_generator = exploit_generator
-
-        self.goal = goal
 
         self.resources_for_exploration = resources_for_exploration
         self.resources_for_training = resources_for_training
@@ -490,23 +513,17 @@ class ExploreExploitOneGoal(TestSuiteGenerator):
     def __str__(self):
         return self.__class__.__name__ + "(" + str(self.explore_generator) + "," + str(self.exploit_generator) + ")"
 
-    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
-        """
-        Sets up the search space and generators for exploration and exploitation.
-
-        Args:
-            seed (int, optional): Seed for random number generation. Defaults to None.
-        """
-        if self.setup_done: return
-        super().setup(seed=seed, rng=rng)
+    def initialize(self):
+        if self.has_been_initialized: return
+        super().initialize()
+        
+        if self.search_space is None:
+            raise Exception("Search space not set up when initializing the test suite generator.")
 
         # Set up the generators.
         self.explore_generator.setup(search_space=self.search_space)
         if self.exploit_generator:
             self.exploit_generator.setup(search_space=self.search_space)
-
-        # Start the limit tracking (in case of wall time etc.).
-        self.limit.start()
 
     def select_generator(self):
         """Selects an appropriate generator based on the used resources.

@@ -5,30 +5,34 @@ from stgem.sut import SystemUnderTest
 from stgem.testgenerator.ogan.generator import OGAN
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
+from stgem.testsuitegenerator.parameters import get_OGAN_parameters as get_parameters
 
-
-class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
-    """Implements the OGAN algorithm/test heuristic as described in the paper
+class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
+    """Implements the OGAN test suite generator as described in the paper
 
     J. Peltomäki, I. Porres: Requirement falsification for cyber-physical
-    systems using generative models (2023), arXiv:2310.20493.
-    """
+    systems using generative models (2023), arXiv:2310.20493."""
 
-    default_parameters = {
-        "random_search_proportion": 0.05,
-        "random_search": "uniform",  # uniform, lhs
-        "lhs_samples": 75,  # only for LHS random search
-        "reset_each_training": True,
-        "train_delay": 1
-    }
+    # The default parameters will be fetched via the function get_parameters.
+    default_parameters = {}
 
     def __init__(self,
-                 sut: SystemUnderTest,
-                 goal: Monitor,
-                 limit: Limit,
+                 *,
+                 sut: SystemUnderTest | None = None,
+                 goal: Monitor | None = None,
+                 limit: Limit | None = None,
                  parameters: dict = None):
-        TestSuiteGenerator.__init__(self, sut=sut, limit=limit, parameters=parameters)
-        self.goal = goal
+        if parameters is None:
+            has_signal_input = False
+            if sut is not None:
+                for feature in sut.new_ifv().flatten_to_list():
+                    if isinstance(feature, PiecewiseConstantSignal):
+                        has_signal_input = True
+                        break
+            
+            network_type = "convolution" if has_signal_input else "dense"
+            parameters = get_parameters("default", network_type=network_type)
+        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)
 
         self.random_exploration = False
         self.random_generator = None
@@ -38,13 +42,24 @@ class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
 
         self.robustness_threshold = 0.0
 
-    def setup(self, seed: int = None, rng: RandomNumberGenerator = None):
-        if self.setup_done: return
+    def setup(self,
+              sut: SystemUnderTest | None = None,
+              goal: Monitor | None = None,
+              limit: Limit | None = None,
+              seed: int | None = None,
+              rng: RandomNumberGenerator | None = None):
         # The inheritance is a bit complicated. We want to use the step method
         # from ExploreExploitGoal but its __init__ is quite different.
-        TestSuiteGenerator.setup(self, seed=seed, rng=rng)
+        TestSuiteGenerator.setup(self, sut=sut, goal=goal, limit=limit, seed=seed, rng=rng)
 
-        self.random_search_limit = (1 - self.random_search_proportion) * self.limit.remaining()
+    def initialize(self):
+        if self.has_been_initialized: return
+        TestSuiteGenerator.initialize(self)
+
+        if self.search_space is None:
+            raise Exception("Search space not set up when initializing the test suite generator.")
+
+        self.random_search_limit = (1 - self.random_search_proportion)*self.limit.remaining()
         match self.random_search.lower():
             case "uniform":
                 random_model = Uniform()
@@ -62,8 +77,7 @@ class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
             if "exploration_warm_up" not in self.parameters:
                 self.parameters["exploration_warm_up"] = 30
 
-        generator_parameters = self.parameters[
-            "generator_parameters"] if "generator_parameters" in self.parameters else None
+        generator_parameters = self.parameters["generator_parameters"] if "generator_parameters" in self.parameters else None
         model_parameters = self.parameters["model_parameters"] if "model_parameters" in self.parameters else None
         self.ogan_generator = OGAN(parameters=generator_parameters, model_parameters=model_parameters)
         self.ogan_generator.setup(search_space=self.search_space)
@@ -87,8 +101,7 @@ class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
             # generator (uniform random search) is used according to this
             # probability instead of the OGAN generator. During the warm-up
             # period only OGAN generator is selected.
-            if self.random_exploration and self.ogan_selected > self.exploration_warm_up and self.search_space.get_rng(
-                    "numpy").uniform() <= self.random_exploration_probability:
+            if self.random_exploration and self.ogan_selected > self.exploration_warm_up and self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability:
                 generator = self.explore_generator
                 self.perform_generator_training = False
             else:
@@ -115,4 +128,4 @@ class OGAN_Testsuitegenerator(ExploreExploitOneGoal):
         return training_performance
 
 
-OGANAlgorithm = OGAN_Testsuitegenerator
+OGANAlgorithm = OGAN_TestSuiteGenerator

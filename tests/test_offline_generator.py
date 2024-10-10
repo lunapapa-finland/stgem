@@ -20,16 +20,18 @@ def f1(
 
 
 def test_offline_test_generation():
-    tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
-                                   generator=RandomGenerator(),
-                                   limit=TestCount(20))
+    tester = OfflineTestGeneration(
+        sut=as_SystemUnderTest(f1),
+        limit=TestCount(20),
+        generator=RandomGenerator())
     results = run(tester)
 
 
 def test_offline_test_generation2():
-    tester = OfflineTestGeneration(sut=as_SystemUnderTest(f1),
-                                   generator=RandomGenerator(models=LHS({"samples": 20})),
-                                   limit=TestCount(20))
+    tester = OfflineTestGeneration(
+        generator=RandomGenerator(models=LHS({"samples": 20})),
+        sut=as_SystemUnderTest(f1),
+        limit=TestCount(20))
     results = run(tester)
 
 
@@ -41,8 +43,7 @@ def test_offline_test_generation3():
 
 def test_offline_test_generation4():
     # first train a wogan generator online
-    critical_tests, all_tests, tester = generate_critical_tests(f1, "result>0", limit=WallTime(3),
-                                                                generator="WOGAN")
+    critical_tests, all_tests, tester = generate_critical_tests(f1, "result>0", limit=WallTime(4), generator="WOGAN")
     # then use trained wogan offline
     trained_wogan = tester.exploit_generator
     generate_tests_offline(f1, limit=20, generator=trained_wogan)

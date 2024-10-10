@@ -1,7 +1,7 @@
 from stgem.limit import ExecutionCount
 from stgem.system.mo3d import MO3D
 from stgem.task import falsify
-from stgem.testsuitegenerator.wogan import WOGANAlgorithm
+from stgem.testsuitegenerator.wogan import WOGAN_TestSuiteGenerator
 
 
 def test_falsify_WOGAN():
@@ -10,10 +10,10 @@ def test_falsify_WOGAN():
 
 
 def test_WOGAN():
-    # Test falsify with the WOGAN test heuristic.
+    # Test falsify with the WOGAN test suite generator.
     falsify(
         sut=MO3D(),
         formula="y1 > 10",
         limit=ExecutionCount(30),
-        testsuite_generator=WOGANAlgorithm
+        test_suite_generator=WOGAN_TestSuiteGenerator()
     )

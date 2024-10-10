@@ -1,7 +1,7 @@
 from stgem.limit import ExecutionCount
 from stgem.system.mo3d import MO3D
 from stgem.task import falsify
-from stgem.testsuitegenerator.ogan import OGANAlgorithm
+from stgem.testsuitegenerator.ogan.ogan import OGANAlgorithm
 
 
 def test_falsify_OGAN():
@@ -15,5 +15,5 @@ def test_OGAN():
         sut=MO3D(),
         formula="y1 > 10",
         limit=ExecutionCount(10),
-        testsuite_generator=OGANAlgorithm
+        test_suite_generator=OGANAlgorithm()
     )

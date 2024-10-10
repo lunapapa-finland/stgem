@@ -6,39 +6,18 @@ from sklearn.ensemble import RandomForestRegressor
 
 from stgem import config, filter_arguments, logging, SearchSpace
 from stgem.testgenerator.model import Model
-
+from stgem.testsuitegenerator.parameters import get_DIFFUSION_parameters as get_parameters
 
 class Diffusion_Model(Model):
     """Implements the diffusion model consisting of an analyzer and a DDPM
     model."""
 
-    default_parameters = {
-        "analyzer": "RandomForest",
-        "analyzer_parameters": {
-        },
-        "backward_model": "UNet",
-        "backward_model_parameters": {
-            "time_embedding_dim": 20,
-            "residual_connection": True,
-            "max_depth": 5
-        },
-        "ddpm": "DDPM",
-        "ddpm_parameters": {
-            "N_steps": 75,
-            "min_beta": 10 ** (-4),
-            "max_beta": 0.02
-        },
-        "ddpm_optimizer_parameters": {
-            "optimizer": "Adam",
-            "lr": 0.001
-        },
-        "train_settings": {
-            "epochs": 20,
-            "batch_size": 32
-        }
-    }
+    # The default parameters will be fetched via the function get_parameters.
+    default_parameters = {}
 
     def __init__(self, parameters: dict = None):
+        if parameters is None:
+            parameters = get_parameters("default")["model_parameters"]
         super().__init__(parameters)
         self.modelA = None
         self.modelDDPM = None

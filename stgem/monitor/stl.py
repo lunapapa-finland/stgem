@@ -33,8 +33,7 @@ class STLRobustness(Monitor):
     bar a bit can encourage the models to work harder and eventually produce
     robustness which is nonpositive."""
 
-    def __init__(self, formula: str | STL.STL, default_sampling_period: float | None = None,
-                 default_strict_horizon_check=True, scale=False):
+    def __init__(self, formula: str | STL.STL, default_sampling_period: float | None = None, default_strict_horizon_check=True, scale=False):
         super().__init__()
 
         self.default_sampling_period = default_sampling_period
@@ -297,8 +296,11 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
 robustness_monitor = STLRobustness
 
 
-def as_robustness_monitor(formula: Union[str, STLRobustness], input_fv: FeatureVector | None = None,
-                          sampling_period: float | None = None, scale=True, strict_horizon_check=True) -> STLRobustness:
+def as_robustness_monitor(formula: Union[str, STLRobustness],
+                          input_fv: FeatureVector | None = None,
+                          sampling_period: float | None = None,
+                          scale: bool = True,
+                          strict_horizon_check: bool | None = True) -> STLRobustness:
     """Create an STLRobustness monitor from a formula.
 
     Args:
@@ -312,14 +314,14 @@ def as_robustness_monitor(formula: Union[str, STLRobustness], input_fv: FeatureV
         STLRobustness: The STLRobustness monitor.
     """
 
-    if input_fv is not None and sampling_period is not None:
-        raise ValueError("Specify either the input feature vector or the sampling period.")
-
     if input_fv is not None:
-        sampling_period = find_min_sampling_period(input_fv)
+        if sampling_period is None:
+            sampling_period = find_min_sampling_period(input_fv)
+        else:
+            m = find_min_sampling_period(input_fv)
+            sampling_period = min(sampling_period, m) if m is not None else None
 
     if type(formula) is str:
-        return STLRobustness(formula, default_sampling_period=sampling_period, scale=scale,
-                             default_strict_horizon_check=strict_horizon_check)
+        return STLRobustness(formula, default_sampling_period=sampling_period, scale=scale, default_strict_horizon_check=strict_horizon_check)
     else:
         return formula

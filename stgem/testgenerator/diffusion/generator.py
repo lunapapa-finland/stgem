@@ -8,32 +8,20 @@ from stgem.testgenerator import TestGenerator
 from stgem.testgenerator.diffusion.model import Diffusion_Model
 from stgem.testgenerator.model import Model
 from stgem.testgenerator.sampler import ModelSampler
-
+from stgem.testsuitegenerator.parameters import get_DIFFUSION_parameters as get_parameters
 
 class Diffusion(TestGenerator):
     """A test generator based on training and sampling a diffusion model."""
 
-    default_parameters = {
-        "analyzer_sampling_split": 0.5,
-        "training_data_sampler": "Quantile_Sampler",
-        "training_data_sampler_parameters": {
-            "bins": 10,
-            "sample_with_replacement": False,
-            "quantile_start": 0.4,
-            "quantile_end": 0.03,
-            "zero_minimum": True
-        },
-        "model_sampler": "RejectionSampler",
-        "model_sampler_parameters": {
-            "objective_coef": 0.95,
-            "invalid_threshold": 100
-        }
-    }
+    # The default parameters will be fetched via the function get_parameters.
+    default_parameters = {}
 
     def __init__(self,
                  models: Model = None,
                  parameters: dict = None,
                  model_parameters: dict = None):
+        if parameters is None:
+            parameters = get_parameters("default")["generator_parameters"]
         super().__init__(models, parameters)
         if len(self.models) == 0:
             self.models = [Diffusion_Model(parameters=model_parameters)]
