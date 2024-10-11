@@ -1,3 +1,4 @@
+from stgem import config
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
@@ -35,7 +36,13 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.generator_class = WOGAN
         self.generator = None
 
+        self.random_search_limit = None
         self.robustness_threshold = 0.0
+
+    def __str__(self):
+        str1 = "{}".format(self.random_search_proportion)
+        str2 = "reset training" if self.reset_each_training else ""
+        return "{}({},{})".format(self.__class__.__name__, str1, str2)
 
     def setup(self,
               sut: SystemUnderTest | None = None,
@@ -47,6 +54,9 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         # from ExploreExploitGoal but its __init__ is quite different.
         TestSuiteGenerator.setup(self, sut=sut, goal=goal, limit=limit, seed=seed, rng=rng)
 
+        if self.random_search_limit is None and self.limit is not None:
+            self.random_search_limit = (1 - self.random_search_proportion)*self.limit.remaining()
+
     def initialize(self):
         if self.has_been_initialized: return
         TestSuiteGenerator.initialize(self)
@@ -54,7 +64,14 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         if self.search_space is None:
             raise Exception("Search space not set up when initializing the test suite generator.")
 
-        self.random_search_limit = (1 - self.random_search_proportion) * self.limit.remaining()
+        self._initialize_random_generator()
+        self._initialize_generator()
+        
+        self.perform_generator_training = False
+        self.never_trained = True
+        self.not_trained_count = 0
+    
+    def _initialize_random_generator(self):
         if "random_search" not in self.parameters or self.random_search == "uniform":
             self.random_generator = RandomGenerator(Uniform())
         elif self.random_search == "lhs":
@@ -62,20 +79,46 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         else:
             raise ValueError("Unknown random search '{}'.".format(self.random_search))
         self.random_generator.setup(search_space=self.search_space)
-
+    
+    def _initialize_generator(self):
         generator_parameters = self.parameters["generator_parameters"] if "generator_parameters" in self.parameters else None
         model_parameters = self.parameters["model_parameters"] if "model_parameters" in self.parameters else None
         self.generator = self.generator_class(parameters=generator_parameters, model_parameters=model_parameters)
         self.generator.setup(search_space=self.search_space)
+    
+    def set_generator(self, random_generator=None, generator=None):
+        """Allow to set either of the used generators to the given generators.
+        This method can be used in place of the method initialize as the
+        unspecified generators will be set up according to the test suite
+        generator parameters. Calling initialize after this method does
+        nothing."""
 
-        self.perform_generator_training = False
-        self.never_trained = True
-        self.not_trained_count = 0
-
-    def __str__(self):
-        str1 = "{}".format(self.random_search_proportion)
-        str2 = "reset training" if self.reset_each_training else ""
-        return "{}({},{})".format(self.__class__.__name__, str1, str2)
+        if self.search_space is None:
+            raise Exception("Search space not set up when setting up generators.")
+        
+        TestSuiteGenerator.initialize(self)
+        
+        if random_generator is None:
+            if self.random_generator is not None:
+                self._initialize_random_generator()
+        else:
+            self.random_generator = random_generator
+            self.random_generator.search_space = self.search_space
+            self.random_generator.to_device(config.device)
+        
+        if generator is None:
+            if self.generator is None:
+                self._initialize_generator()
+                self.perform_generator_training = False
+                self.never_trained = True
+                self.not_trained_count = 0
+        else:
+            self.generator = generator
+            self.generator.search_space = self.search_space
+            self.generator.to_device(config.device)
+            self.perform_generator_training = False
+            self.never_trained = True
+            self.not_trained_count = 0
 
     def select_generator(self):
         if self.limit.remaining() > self.random_search_limit:

@@ -42,6 +42,12 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
 
         self.robustness_threshold = 0.0
 
+    def __str__(self):
+        str1 = "{} {}".format(self.random_search, self.random_search_proportion)
+        str2 = "reset training" if self.reset_each_training else ""
+        str3 = ",θ={}".format(self.random_exploration_probability) if self.random_exploration else ""
+        return "{}({},{}{})".format(self.__class__.__name__, str1, str2, str3)
+
     def setup(self,
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
@@ -85,12 +91,9 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.perform_generator_training = False
         self.never_trained = True
         self.not_trained_count = 0
-
-    def __str__(self):
-        str1 = "{} {}".format(self.random_search, self.random_search_proportion)
-        str2 = "reset training" if self.reset_each_training else ""
-        str3 = ",θ={}".format(self.random_exploration_probability) if self.random_exploration else ""
-        return "{}({},{}{})".format(self.__class__.__name__, str1, str2, str3)
+    
+    def set_generator(self, random_generator=None, generator=None):
+        raise NotImplementedError()
 
     def select_generator(self):
         if self.limit.remaining() > self.random_search_limit:

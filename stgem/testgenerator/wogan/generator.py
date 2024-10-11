@@ -46,6 +46,10 @@ class WOGAN(TestGenerator):
         self.model_sampler.setup(search_space=self.search_space)
 
         self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
+        
+    def to_device(self, device):
+        for model in self.models:
+            model.to_device(device)
 
     def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
         performance = {}

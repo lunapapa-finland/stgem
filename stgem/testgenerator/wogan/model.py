@@ -64,12 +64,15 @@ class WOGAN_Model(Model):
         module = importlib.import_module("torch.optim")
         generator_optimizer_class = getattr(module, self.generator_optimizer)
         generator_parameters = {k[10:]: v for k, v in self.parameters.items() if k.startswith("generator")}
-        self.optimizerG = generator_optimizer_class(self.modelG.parameters(),
-                                                    **filter_arguments(generator_parameters, generator_optimizer_class))
+        self.optimizerG = generator_optimizer_class(self.modelG.parameters(), **filter_arguments(generator_parameters, generator_optimizer_class))
         critic_optimizer_class = getattr(module, self.critic_optimizer)
         critic_parameters = {k[7:]: v for k, v in self.parameters.items() if k.startswith("critic")}
-        self.optimizerC = critic_optimizer_class(self.modelC.parameters(),
-                                                 **filter_arguments(critic_parameters, critic_optimizer_class))
+        self.optimizerC = critic_optimizer_class(self.modelC.parameters(), **filter_arguments(critic_parameters, critic_optimizer_class))
+    
+    def to_device(self, device):
+        self.modelA.to_device(device)
+        self.modelC = self.modelC.to(device)
+        self.modelG = self.modelG.to(device)
 
     def _generate_test(self, N=1):
         if self.modelG is None:
