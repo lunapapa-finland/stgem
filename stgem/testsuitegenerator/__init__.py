@@ -118,6 +118,9 @@ class TestSuiteGenerator:
             self.goal = goal
         if limit is not None:
             self.limit = limit
+            # Start the limit tracking (in case of wall time etc.).
+            # TODO: Is this in the right place?
+            self.limit.start()
 
         # Set up the random number generator. Either use the provided RNG or
         # create a new one using the given seed (if seed is None, then a random
@@ -133,10 +136,6 @@ class TestSuiteGenerator:
             self.rng = RandomNumberGenerator(seed=seed)
             if self.search_space is not None:
                 self.search_space.rng = self.rng
-        
-        # Start the limit tracking (in case of wall time etc.).
-        # TODO: Is this in the right place?
-        self.limit.start()
     
     def initialize(self):
         """An abstract method to let the test suite generator initialize itself."""

@@ -19,9 +19,6 @@ class Analyzer:
         self.parameters = parameters
         self.modelA = None
 
-    def setup(self, rng=None):
-        self.rng = rng
-
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
@@ -29,6 +26,12 @@ class Analyzer:
             return self.parameters.get(name)
         else:
             raise AttributeError(name)
+
+    def setup(self, rng=None):
+        self.rng = rng
+    
+    def to_device(self, device):
+        self.modelA = self.modelA.to(device)
 
     def train_with_batch(self, dataX, dataY, train_settings):
         raise NotImplementedError()

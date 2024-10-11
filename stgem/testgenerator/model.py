@@ -23,6 +23,9 @@ class Model:
     def setup(self, search_space: SearchSpace):
         self.search_space = search_space
         self.parameters["input_dimension"] = self.search_space.input_dimension
+    
+    def to_device(self, device):
+        pass
 
     def reset(self):
         pass
