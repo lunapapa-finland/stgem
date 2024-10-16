@@ -179,7 +179,13 @@ class TestSuiteGenerator:
             if not np.isscalar(v):
                 new_data[k].astype(object)
         for k in step_result:
-            new_data.loc[i, k] = step_result[k]
+            if np.isscalar(step_result[k]):
+                new_data.loc[i, k] = step_result[k]
+            else:
+                # If we do not enclose step_result[k] in brackets and
+                # step_result[k] is a Numpy array of length 1, it will be
+                # converted to a scalar, and we do not want this.
+                new_data.loc[i, k] = [step_result[k]]
         data = pd.concat([data, new_data])
         return data
 
