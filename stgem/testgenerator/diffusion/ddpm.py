@@ -181,14 +181,21 @@ class UNet(nn.Module):
         if rng is not None:
             state_torch_global = rng.set_torch_global_rng_from()
 
-        # Sinusoidal embedding.
-        self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
-        try:
-            self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
-        except:
-            raise
-        self.time_embedding.requires_grad_(False)
-        make_te_transformation = lambda dim_in, dim_out: nn.Sequential(nn.Linear(dim_in, dim_out), nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), nn.SiLU())
+        # We disable time embedding model creation if it is not needed.
+        self.time_embedding_possible = not(time_steps is None or time_embedding_dim is None)
+
+        # Sinusoidal time embedding.
+        if self.time_embedding_possible:
+            self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
+            try:
+                self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
+            except:
+                raise
+            self.time_embedding.requires_grad_(False)
+        else:
+            self.time_embedding = None
+        make_te_transformation = lambda dim_in, dim_out: nn.Sequential(nn.Linear(dim_in, dim_out), nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), nn.SiLU()) if self.time_embedding_possible else None
+
         BLOCK = partial(Block, kernel_size=3, residual_connection=residual_connection)
         
         # Figure out the downsampling sizes when dividing by two until the
@@ -248,8 +255,16 @@ class UNet(nn.Module):
             rng.set_from_torch_global_rng(state_torch_global)
 
     def forward(self, x, timestep=None):
-        x = x.to(self.device)
+        assert timestep is None or isinstance(timestep, torch.Tensor)
+        assert timestep is None or timestep.shape == torch.Size([x.shape[0]])
+        if timestep is not None and not self.time_embedding_possible:
+            raise Exception("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
 
+        x = x.to(self.device)
+        self.debug("x of shape {}".format(x.shape))
+        x = x.reshape(x.shape[0], 1, -1)
+        self.debug("x reshaped to shape {}".format(x.shape))
+        
         timestep = timestep.to(self.device) if timestep is not None else None
         t = self.time_embedding(timestep) if timestep is not None else None
         if t is not None:
@@ -262,8 +277,10 @@ class UNet(nn.Module):
         for n, (time_embedding_transformation, block, downsample) in enumerate(self.down_blocks):
             if t is not None:
                 te = time_embedding_transformation(t)
-                x = x + te.reshape(x.shape[0],-1,1)
-                self.debug("Transformed the time embedding to shape {}.".format(te.shape))
+                self.debug("Time embedding transformed to shape {}".format(te.shape))
+                te = te.reshape(x.shape[0],-1,1)
+                self.debug("Reshaped the transformed time embedding to shape {}.".format(te.shape))
+                x = x + te
             self.debug("Added this to x.")
             self.debug("x of shape {} into block.".format(x.shape))
             x = block(x)
