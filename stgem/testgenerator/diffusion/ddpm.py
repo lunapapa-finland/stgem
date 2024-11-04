@@ -91,7 +91,7 @@ class DDPM(nn.Module):
             xt = torch.unsqueeze(xt, 0)
 
         t = t.to(self.device)
-
+        
         return self.backward_model(xt, timestep=t)
 
     def denoise(self, xt, t):
@@ -259,12 +259,12 @@ class UNet(nn.Module):
         assert timestep is None or timestep.shape == torch.Size([x.shape[0]])
         if timestep is not None and not self.time_embedding_possible:
             raise Exception("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
-
+        
         x = x.to(self.device)
         self.debug("x of shape {}".format(x.shape))
         # Ensure proper channels in the input.
         # TODO: Wrap shape handling to a helper function.
-        if len(x.shape) == 1:
+        if len(x.shape) == 2:
             x = x.reshape(x.shape[0], 1, -1)
         elif len(x.shape) == 1:
             x = x.reshape(1, 1, -1)
