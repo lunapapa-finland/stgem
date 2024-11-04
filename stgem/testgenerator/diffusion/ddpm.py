@@ -61,7 +61,7 @@ class DDPM(nn.Module):
 
         x0 = x0.to(self.device)
         # If x0 consists of a single sample, ensure it has proper dimensions.
-        if len(x0.shape) == 2:
+        if len(x0.shape) == 1:
             x0 = torch.unsqueeze(x0, 0)
         n = x0.shape[0]
 
@@ -75,7 +75,7 @@ class DDPM(nn.Module):
         else:
             z = noise.to(self.device)
         a_bar = self.alpha_bars[t]
-        y = (1 - a_bar).sqrt().reshape(n,1,1)*z + a_bar.sqrt().reshape(n,1,1)*x0
+        y = (1 - a_bar).sqrt().reshape(n,1)*z + a_bar.sqrt().reshape(n,1)*x0
 
         return y
 
@@ -87,7 +87,7 @@ class DDPM(nn.Module):
 
         xt = xt.to(self.device)
         # If xt consists of a single sample, ensure it has proper dimensions.
-        if len(xt.shape) == 2:
+        if len(xt.shape) == 1:
             xt = torch.unsqueeze(xt, 0)
 
         t = t.to(self.device)
@@ -96,10 +96,10 @@ class DDPM(nn.Module):
 
     def denoise(self, xt, t):
         """Denoise x_t to obtain x_{t-1}."""
-
+        
         xt = xt.to(self.device)
         # If xt consists of a single sample, ensure it has proper dimensions.
-        if len(xt.shape) == 2:
+        if len(xt.shape) == 1:
             xt = torch.unsqueeze(xt, 0)
         n = xt.shape[0]
 
@@ -115,8 +115,8 @@ class DDPM(nn.Module):
         sigma = self.betas[t].sqrt()
         # Option 2 from the DDPM paper.
         #sigma = (((1 - self.alpha_bars[t-1]) / (1 - self.alpha_bars[t]))*self.betas(t)).sqrt() if t > 1 else 0
-        y = (1/self.alphas[t].sqrt()).reshape(n,1,1) * (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1,1) * self.backward(xt, t)) + sigma.reshape(n,1,1) * z
-
+        y = (1/self.alphas[t].sqrt()).reshape(n,1) * (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1) * self.backward(xt, t)) + sigma.reshape(n,1) * z
+        
         return y
 
 def sinusoidal_embedding(time_steps, dim):
@@ -262,7 +262,12 @@ class UNet(nn.Module):
 
         x = x.to(self.device)
         self.debug("x of shape {}".format(x.shape))
-        x = x.reshape(x.shape[0], 1, -1)
+        # Ensure proper channels in the input.
+        # TODO: Wrap shape handling to a helper function.
+        if len(x.shape) == 1:
+            x = x.reshape(x.shape[0], 1, -1)
+        elif len(x.shape) == 1:
+            x = x.reshape(1, 1, -1)
         self.debug("x reshaped to shape {}".format(x.shape))
         
         timestep = timestep.to(self.device) if timestep is not None else None
@@ -308,4 +313,6 @@ class UNet(nn.Module):
             self.debug("x of shape {} out from block.".format(x.shape))
 
         x = self.final(x)
+        x = x.squeeze(1) # Remove the channel.
+        self.debug("Final x shape {}.".format(x.shape))
         return x
