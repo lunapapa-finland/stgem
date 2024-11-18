@@ -16,25 +16,23 @@ from stgem.testsuitegenerator.ogan import get_parameters as get_OGAN_parameters
 from stgem.testsuitegenerator.wogan import WOGAN, WOGAN_Model
 from stgem.testsuitegenerator.wogan import get_parameters as get_WOGAN_parameters
 
-
-# TODO: Why different generator defaults in falsify and generate_critical_tests?
-# TODO: Parameter naming exploit_generator vs. generator in falsify and generate_critical_tests.
-# TODO: generate_critical_tests is weirldy named if Limit is specified as then it might not look for critical tests at all...
-# TODO: Check also when n < 0 for safety.
-
-def as_Generator(generator, sut: SystemUnderTest = None) -> TestGenerator:
+def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> TestGenerator:
     """Converts a string into a test generator based on some default settings.
     Otherwise returns the generator as is.
 
     Parameters:
-        generator (str or None): The type of generator to be used. Can be "None", "Random", "OGAN", "WOGAN", "Diffusion, or an actual Generator instance.
-        sut (SystemUnderTest or None): The SUT (only used when generator is a string).
+        generator (str, | None): The type of generator to be used. Can be None,
+            "Random", "OGAN", "WOGAN", "Diffusion, or an actual TestGenerator
+            instance.
+        sut (SystemUnderTest | None, optional): The system under test (only
+            used when generator is a string). Defaults to None.
 
     Returns:
-        TestGenerator: The corresponding generator object or None if specified.
+        TestGenerator: The corresponding generator object or None if generator
+            is None.
 
     Raises:
-        Exception: If an unknown generator string is provided.
+        ValueError: If an unknown generator string is provided.
     """
 
     if not isinstance(generator, str):
@@ -48,7 +46,7 @@ def as_Generator(generator, sut: SystemUnderTest = None) -> TestGenerator:
                 break
 
     match generator.upper() if generator is not None else None:
-        case None | "None":
+        case None:
             generator = None
         case "RANDOM":
             generator = RandomGenerator()
@@ -87,37 +85,53 @@ def falsify(sut,
             checkpoint_name: str | None = None,
             strict_horizon_check: bool | None = None,
             sampling_period: float | None = None):
-    """Attempts to falsify an STL formula for a given system under test. The
-    limit can be specified by either a Limit object or by the number of
-    executions n.
+    """Attempts to falsify an STL formula for a given system under test. Uses
+    either a provided test suite generator or a test generator. The default
+    test generator used is OGAN.
 
-    Parameters:
+    Args:
         sut (SystemUnderTest): The system under test.
         formula (str | STLRobustness): The STL formula to be falsified.
-        n (int): Number of test executions (optional if limit is provided).
-        limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-        exploit_generator (str | TestGenerator): The generator to be used for exploitation phase. Default is "OGAN".
-        robustness_thresshold (float): Threshold for determining objective. Default is 0.0.
-        seed (int): Random seed for reproducible results. Default is None which means that the seed is chosen randomly.
-        rng (RandomNumberGenerator): The random number generator used in the falsification.
-        strict_horizon_check (bool | None): Specifies if strict horizon check is used when the STL formula is given as a string.
+        limit (Limit | int): A Limit object defining how many tests are
+            generated. Optionally an integer n can be given to stand for
+            TestCount(n).
+        exploit_generator (str | TestGenerator | None, optional): The generator
+            to be used for exploitation phase. Default is None.
+        test_suite_generator (TestSuiteGenerator | None, optional): The test
+            suite generator to be used for test generator. Defaults to None.
+        robustness_threshold (float, optional): Threshold for determining
+            objective. Default is 0.0.
+        seed (int | None, optional): Random number generator seed. Defaults to
+            None.
+        rng (RandomNumberGenerator | None, optional): The random number
+            generator used in the falsification.
+        checkpoint_name (str | None, optional). The checkpoint name. Defaults
+            to None.
+        strict_horizon_check (bool | None, optional): Specifies if strict
+            horizon check is used when the STL formula is given as a string.
+            Defaults to None.
+        sampling_period (float | None, optional): Specifies the sampling period
+            when the STL formula is given as a string. Defaults to None.
+
     Returns:
-        Results of generate_critical_tests() with limit = 1, i.e. one critical test result.
+        Results of generate_critical_tests() with limit = 1, i.e., one critical
+        test result.
 
     Raises:
-        ValueError: If both n and limit are specified.
+        ValueError: If both a test generator and a test suite generator have
+            been specified.
     """
-
-    if limit == 0 or limit is None:
-        raise ValueError("Specify either the number of executions or a Limit object.")
 
     if isinstance(limit, int):
         limit = ExecutionCount(limit)
+    
+    if exploit_generator is not None and test_suite_generator is not None:
+        raise ValueError("Specify either an exploit generator or a test suite generator.")
 
     # We stop when the first critical test has been found.
     limit = limit & CriticalTestCount(1)
 
-    if exploit_generator == None and test_suite_generator == None:
+    if exploit_generator is None and test_suite_generator is None:
         exploit_generator = "OGAN"
 
     return generate_critical_tests(
@@ -137,8 +151,8 @@ def falsify(sut,
 
 def generate_critical_tests(sut: SystemUnderTest,
                             formula: str | STLRobustness,
-                            limit: int | Limit = None,
-                            generator: str | TestGenerator | None = None,
+                            limit: int | Limit,
+                            generator: TestGenerator | str | None = None,
                             test_suite_generator: TestSuiteGenerator | None = None,
                             robustness_threshold: float = 0,
                             seed: int = None,
@@ -147,34 +161,51 @@ def generate_critical_tests(sut: SystemUnderTest,
                             strict_horizon_check: bool | None = None,
                             sampling_period: float | None = None):
     """Generates critical tests for a given system under test and STL formula.
+    Uses either a provided test suite generator or a test generator. The
+    default test generator used is OGAN.
 
-    Parameters:
+    Args:
         sut (SystemUnderTest): The system under test.
         formula (str | STLRobustness): The STL formula to be tested.
-        n (int): Number of critical tests to generate (optional if limit is provided).
-        limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
-        generator (str | TestGenerator): The generator to be used for test generation. Default is "WOGAN".
-        robustness_threshold (float): Threshold for determining objective. Default is 0.0.
-        rng (RandomNumberGenerator): The random number generator used in the falsification.
-        strict_horizon_check (bool | None): Specifies if strict horizon check is used when the STL formula is given as a string.
+        limit (Limit | int): A Limit object defining how many tests are
+            generated. Optionally an integer n can be given to stand for
+            TestCount(n).
+        generator (TestGenerator | str | None, optional): The generator to be
+            used for test generation either as a TestGenerator object or as a
+            string signifying one of the default test generators. Default is
+            None.
+        test_suite_generator (TestSuiteGenerator | None, optional): The test
+            suite generator to be used for test generator. Defaults to None.
+        robustness_threshold (float, optional): Threshold for determining
+            objective. Default is 0.0.
+        seed (int | None, optional): Random number generator seed. Defaults to
+            None.
+        rng (RandomNumberGenerator | None, optional): The random number
+            generator used in the falsification.
+        checkpoint_name (str | None, optional). The checkpoint name. Defaults
+            to None.
+        strict_horizon_check (bool | None, optional): Specifies if strict
+            horizon check is used when the STL formula is given as a string.
+            Defaults to None.
+        sampling_period (float | None, optional): Specifies the sampling period
+            when the STL formula is given as a string. Defaults to None.
+
     Returns:
         Tuple containing critical results, all results, and the tester object.
 
     Raises:
-        ValueError: If both n and limit are specified.
+        ValueError: If both a test generator and a test suite generator have
+            been specified.
     """
-
-    if limit == 0 or limit is None:
-        raise ValueError("Specify either the number of critical tests or a Limit object.")
 
     if isinstance(limit, int):
         limit = ExecutionCount(limit)
 
     if generator is not None and test_suite_generator is not None:
-        raise ValueError("Specify either a generator or a test testsuite generator.")
+        raise ValueError("Specify either a generator or a test suite generator.")
 
     if generator is None and test_suite_generator is None:
-        exploit_generator = "WOGAN"
+        exploit_generator = "OGAN"
     
     strict_horizon_check = strict_horizon_check if strict_horizon_check is not None else True
 
@@ -216,9 +247,9 @@ def generate_critical_tests(sut: SystemUnderTest,
     else:
         what = what + "s"
         print("Found {} {} for formula {}, {:.2f}% of all executed tests".format(len(critical_results), what, formula, 100*len(critical_results) / len(results)))
-    pd.option_context('display.max_cols', None)
-    pd.option_context('display.max_rows', None)
-    pd.set_option('display.width', None)
+    pd.option_context("display.max_cols", None)
+    pd.option_context("display.max_rows", None)
+    pd.set_option("display.width", None)
 
     if len(critical_results) > 0:
         if robustness_threshold > 0:
@@ -231,27 +262,27 @@ def generate_critical_tests(sut: SystemUnderTest,
     return critical_results, results, tsg
 
 
-def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uniform"):
-    """
-    Generates tests offline for a given system under test (SUT).
+def generate_tests_offline(sut, limit: int | Limit, generator: str = "Uniform"):
+    """Generates tests offline for a given system under test (SUT).
 
-    Parameters:
-        sut: The system under test.
-        n (int): Number of tests to generate (optional if limit is provided).
-        generator (str): The generator to be used for test generation. Default is "Uniform".
-        limit (Limit): A Limit object defining the constraints for the test (optional if n is provided).
+    Args:
+        sut (SystemUnderTest): The system under test.
+        limit (Limit | int): A Limit object defining how many tests are
+            generated. Optionally an integer n can be given to stand for
+            TestCount(n).
+        generator (TestGenerator | str, optional): The generator to be used for
+            test generation either as a TestGenerator object or as a string
+            signifying one of the default test generators. Default is
+            "Uniform".
 
     Returns:
         pd.DataFrame: DataFrame containing the results of the test generation process.
 
     Raises:
-        ValueError: If both n and limit are specified.
-        AssertionError: If LHS sampling plan is used without specifying the number of tests.
-        Exception: If an unknown generator string is provided.
+        ValueError:
+            - If LHS sampling plan is used without specifying the number of tests.
+            - If the string generator is not recognized.
     """
-
-    if limit == 0 or limit is None:
-        raise ValueError("Specify either the number of critical tests or a Limit object but not both.")
 
     if isinstance(limit, int):
         limit = TestCount(limit)
@@ -262,7 +293,8 @@ def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uni
                 mo = Uniform()
             case "LHS":
                 n = limit.get_limit("generated_tests")
-                assert n > 0, "LHS sampling plan requires to know the number of tests in advance"
+                if n == float("inf"): 
+                    raise ValueError("LHS test generator requires to know the number of tests in advance.")
                 mo = LHS({"samples": n})
             case "Halton":
                 mo = Halton()
@@ -277,12 +309,11 @@ def generate_tests_offline(sut, limit: int | Limit = None, generator: str = "Uni
     results = run(tester)
     end = time.time()
 
-    print("{} tests generated in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start,
-                                                                         len(results) / (end - start)))
+    print("{} tests generated in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
 
-    pd.option_context('display.max_cols', None)
-    pd.option_context('display.max_rows', None)
-    pd.set_option('display.width', None)
+    pd.option_context("display.max_cols", None)
+    pd.option_context("display.max_rows", None)
+    pd.set_option("display.width", None)
 
     print("All tests:")
     print(results)
