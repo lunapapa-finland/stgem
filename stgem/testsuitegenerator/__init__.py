@@ -435,7 +435,8 @@ class OfflineTestGeneration(TestSuiteGenerator):
         ss (SearchSpace, optional): The search space. Defaults to None.
     """
 
-    def __init__(self, generator: TestGenerator,
+    def __init__(self,
+                 generator: TestGenerator,
                  sut: SystemUnderTest | None = None,
                  goal: Monitor | None = None,
                  limit: Limit | None = None
