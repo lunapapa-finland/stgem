@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Union
 
 import numpy as np
@@ -44,6 +45,25 @@ class SearchSpace:
         self.rng = rng if rng is not None else RandomNumberGenerator(seed=None)
 
         self.constraint = constraint
+    
+    def __deepcopy__(self, memo=None):
+        # We never expect to have independent copies of exactly the same search
+        # space.
+        if memo is not None and id(self) in memo:
+            return memo[id(self)]
+        input_vector = self.input_vector
+        input_dimension = self.input_dimension if input_vector is None else 0
+        ss = SearchSpace(
+            input_vector=input_vector,
+            input_dimension=input_dimension,
+            output_dimension=self.output_dimension,
+            constraint=self.constraint,
+            rng=self.rng
+        )
+        ss.I = np.copy(self.I)
+        ss.O = np.copy(self.O)
+        memo[id(self)] = ss
+        return ss
 
     def get_rng(self, rng_id):
         return self.rng.get_rng(rng_id)
