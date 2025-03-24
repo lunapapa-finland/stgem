@@ -72,7 +72,7 @@ class Diffusion_Model(Model):
 
         with torch.no_grad():
             # Generate noise to be denoised.
-            x = torch.randn(N, 1, self.backward_model_parameters["input_size"], generator=rng, device=device)
+            x = torch.randn(N, self.backward_model_parameters["input_size"], generator=rng, device=device)
             # Denoise.
             for t in range(self.modelDDPM.N_steps, 1, -1):
                 x = self.modelDDPM.denoise(x, t)
@@ -113,7 +113,6 @@ class Diffusion_Model(Model):
 
         # Training data.
         x0 = torch.from_numpy(data_X).float().to(config.device)
-        x0 = x0.reshape(x0.shape[0], 1, x0.shape[1])
         n = len(x0)
         # True noise to each image.
         noise = torch.randn(x0.size(), generator=rng, device=config.device)

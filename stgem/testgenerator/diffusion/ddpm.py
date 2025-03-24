@@ -61,7 +61,7 @@ class DDPM(nn.Module):
 
         x0 = x0.to(self.device)
         # If x0 consists of a single sample, ensure it has proper dimensions.
-        if len(x0.shape) == 2:
+        if len(x0.shape) == 1:
             x0 = torch.unsqueeze(x0, 0)
         n = x0.shape[0]
 
@@ -75,7 +75,7 @@ class DDPM(nn.Module):
         else:
             z = noise.to(self.device)
         a_bar = self.alpha_bars[t]
-        y = (1 - a_bar).sqrt().reshape(n,1,1)*z + a_bar.sqrt().reshape(n,1,1)*x0
+        y = (1 - a_bar).sqrt().reshape(n,1)*z + a_bar.sqrt().reshape(n,1)*x0
 
         return y
 
@@ -87,19 +87,19 @@ class DDPM(nn.Module):
 
         xt = xt.to(self.device)
         # If xt consists of a single sample, ensure it has proper dimensions.
-        if len(xt.shape) == 2:
+        if len(xt.shape) == 1:
             xt = torch.unsqueeze(xt, 0)
 
         t = t.to(self.device)
-
+        
         return self.backward_model(xt, timestep=t)
 
     def denoise(self, xt, t):
         """Denoise x_t to obtain x_{t-1}."""
-
+        
         xt = xt.to(self.device)
         # If xt consists of a single sample, ensure it has proper dimensions.
-        if len(xt.shape) == 2:
+        if len(xt.shape) == 1:
             xt = torch.unsqueeze(xt, 0)
         n = xt.shape[0]
 
@@ -115,8 +115,8 @@ class DDPM(nn.Module):
         sigma = self.betas[t].sqrt()
         # Option 2 from the DDPM paper.
         #sigma = (((1 - self.alpha_bars[t-1]) / (1 - self.alpha_bars[t]))*self.betas(t)).sqrt() if t > 1 else 0
-        y = (1/self.alphas[t].sqrt()).reshape(n,1,1) * (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1,1) * self.backward(xt, t)) + sigma.reshape(n,1,1) * z
-
+        y = (1/self.alphas[t].sqrt()).reshape(n,1) * (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1) * self.backward(xt, t)) + sigma.reshape(n,1) * z
+        
         return y
 
 def sinusoidal_embedding(time_steps, dim):
@@ -181,14 +181,21 @@ class UNet(nn.Module):
         if rng is not None:
             state_torch_global = rng.set_torch_global_rng_from()
 
-        # Sinusoidal embedding.
-        self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
-        try:
-            self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
-        except:
-            raise
-        self.time_embedding.requires_grad_(False)
-        make_te_transformation = lambda dim_in, dim_out: nn.Sequential(nn.Linear(dim_in, dim_out), nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), nn.SiLU())
+        # We disable time embedding model creation if it is not needed.
+        self.time_embedding_possible = not(time_steps is None or time_embedding_dim is None)
+
+        # Sinusoidal time embedding.
+        if self.time_embedding_possible:
+            self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
+            try:
+                self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
+            except:
+                raise
+            self.time_embedding.requires_grad_(False)
+        else:
+            self.time_embedding = None
+        make_te_transformation = lambda dim_in, dim_out: nn.Sequential(nn.Linear(dim_in, dim_out), nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), nn.SiLU()) if self.time_embedding_possible else None
+
         BLOCK = partial(Block, kernel_size=3, residual_connection=residual_connection)
         
         # Figure out the downsampling sizes when dividing by two until the
@@ -248,8 +255,21 @@ class UNet(nn.Module):
             rng.set_from_torch_global_rng(state_torch_global)
 
     def forward(self, x, timestep=None):
+        assert timestep is None or isinstance(timestep, torch.Tensor)
+        assert timestep is None or timestep.shape == torch.Size([x.shape[0]])
+        if timestep is not None and not self.time_embedding_possible:
+            raise Exception("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
+        
         x = x.to(self.device)
-
+        self.debug("x of shape {}".format(x.shape))
+        # Ensure proper channels in the input.
+        # TODO: Wrap shape handling to a helper function.
+        if len(x.shape) == 2:
+            x = x.reshape(x.shape[0], 1, -1)
+        elif len(x.shape) == 1:
+            x = x.reshape(1, 1, -1)
+        self.debug("x reshaped to shape {}".format(x.shape))
+        
         timestep = timestep.to(self.device) if timestep is not None else None
         t = self.time_embedding(timestep) if timestep is not None else None
         if t is not None:
@@ -262,8 +282,10 @@ class UNet(nn.Module):
         for n, (time_embedding_transformation, block, downsample) in enumerate(self.down_blocks):
             if t is not None:
                 te = time_embedding_transformation(t)
-                x = x + te.reshape(x.shape[0],-1,1)
-                self.debug("Transformed the time embedding to shape {}.".format(te.shape))
+                self.debug("Time embedding transformed to shape {}".format(te.shape))
+                te = te.reshape(x.shape[0],-1,1)
+                self.debug("Reshaped the transformed time embedding to shape {}.".format(te.shape))
+                x = x + te
             self.debug("Added this to x.")
             self.debug("x of shape {} into block.".format(x.shape))
             x = block(x)
@@ -291,4 +313,6 @@ class UNet(nn.Module):
             self.debug("x of shape {} out from block.".format(x.shape))
 
         x = self.final(x)
+        x = x.squeeze(1) # Remove the channel.
+        self.debug("Final x shape {}.".format(x.shape))
         return x
