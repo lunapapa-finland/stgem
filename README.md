@@ -55,7 +55,7 @@ presented in the following articles.
   [DOI](https://doi.org/10.1109/SBFT59156.2023.00009),
   [Preprint](www/articles/wogan-sbft2023-competition-preprint.pdf).
 
-    - Related presentation video [here](https://www.youtube.com/watch?v=EF13eiidhA0)
+    - Related presentation video [here](https://www.youtube.com/watch?v=EF13eiidhA0) ([slides](www/talks/sbft2023_tool_talk.pdf))
 
 - J. Peltomäki, F. Spencer, I. Porres.
   Wasserstein generative adversarial networks for online test generation for cyber physical systems.
