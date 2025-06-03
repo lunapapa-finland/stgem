@@ -9,7 +9,7 @@
 
 ### Installing STGEM Python Module
 
-* We recommend to use a virtual environment for Python version 3.11. The version 3.11 is currently (May 2024) needed
+* We recommend to use a virtual environment for Python version >= 3.11. Version 3.11 is currently (May 2024) needed
   for communicating with MATLAB from Python. If you do not intend to use MATLAB, later Python versions should work fine.
 * After setuping Python, install the required dependencies: `pip3 install -r requirements.txt`
 * Run `pip3 install -e .` after which STGEM is available as the Python module `stgem`.
