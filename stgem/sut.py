@@ -120,12 +120,6 @@ class SystemUnderTest:
 
         raise NotImplementedError
 
-    # TODO add episodic interface
-    def reset_system(self):
-        raise NotImplementedError
-
-    def execute_test_step_fv(self, input_fv: FeatureVector, step: int):
-        raise NotImplementedError
 
 
 class PythonFunctionSystemUnderTest(SystemUnderTest):
@@ -165,7 +159,6 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
                 else:
                     add_to = self.output_features
 
-            # TODO: What is the point of this first branch?
             if type(v) is list or type(v) is tuple:
                 # multiple return parameters as list
                 assert k == "return", "Only return values can be defined as a sequence of features"
@@ -176,7 +169,6 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
                 assert isinstance(v, Feature), "Type annotation should be a Feature if it is not a list or a tuple."
                 # We set the feature name to match the Python variable name
                 # except for the output.
-                # TODO: Is there a problem caused by this?
                 if k != "return":
                     v._name = k
                 add_to.append(v)
