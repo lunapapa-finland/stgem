@@ -20,7 +20,7 @@ install the dependencies into the venv.
 
 ```shell
 git clone your_repository_address
-cd stgem
+cd stgem2
 pip3 install -r requirements.txt
 ```
 
@@ -64,7 +64,7 @@ You can use pytest to run all the tests automatically:
 
 ```shell
 pip3 install pytest
-cd test
+cd tests
 pytest
 ```
 

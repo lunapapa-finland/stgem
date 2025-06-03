@@ -11,7 +11,7 @@
 
 * We recommend to use a virtual environment for Python version >= 3.11. Version 3.11 is currently (May 2024) needed
   for communicating with MATLAB from Python. If you do not intend to use MATLAB, later Python versions should work fine.
-* After setuping Python, install the required dependencies: `pip3 install -r requirements.txt`
+* After setting up Python, install the required dependencies: `pip3 install -r requirements.txt`
 * Run `pip3 install -e .` after which STGEM is available as the Python module `stgem`.
 
 ### MATLAB Installation for STGEM
@@ -19,6 +19,7 @@
 * You need to obtain a license for Matlab from <https://mathworks.com/products/get-matlab.html>.
 * Version 2024a is verified to work correctly on the ARCH-COMP 2023 benchmarks.
 * Download MATLAB for Linux and extract it.
+  * Make sure the package `libpython3` is installed.
 * Run `./install` as root. If the installer does not appear, run `xhost +SI:localuser:root` prior to `./install`.
   See [0].
 * Follow the installer's instructions.
@@ -31,9 +32,10 @@
   in `/usr/local/MATLAB/R2024a/extern/engines/python` (this is the default installation location; note version
   differences). If you are running this step as a nonroot user, you might need to (temporarily) set write permissions to
   the directiories `build` and `dist`.
-* Make sure the package `libpython3` is installed in Ubuntu.
+  * If using a Python virtual environment you might have to use `sudo /home/<user>/stgem2/venv/bin/python setup.py install` to install Matlab in Python.
 * If everything installed correctly, running `import matlab; import matlab.engine` in Python should execute without
   errors.
+* To verify that the correct Matlab license was installed run the jupyter notebook `tests/demo/demo2.ipynb`.
 * Notice that MATLAB support for Linux is flaky. For example, running several MATLAB instances in parallel computation
   might lead to silent crashes.
 
