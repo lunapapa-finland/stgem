@@ -70,6 +70,7 @@ class TestSuiteGenerator:
     Parameters:
         limit (Limit): The limit object defining the resource or execution limits.
     """
+    __test__ = False # Prevent pytest from considering this class a test class
 
     default_parameters = {}
 
