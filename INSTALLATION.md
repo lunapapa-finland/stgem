@@ -17,11 +17,12 @@
 ### MATLAB Installation for STGEM
 
 * You need to obtain a license for Matlab from <https://mathworks.com/products/get-matlab.html>.
-* Version 2024a is verified to work correctly on the ARCH-COMP 2023 benchmarks.
+  * Note that you will have to create an account to obtain the license and to be able to download Matlab.
+  * Version 2024a is verified to work correctly on the ARCH-COMP 2023 benchmarks.
 * Download MATLAB for Linux and extract it.
   * Make sure the package `libpython3` is installed.
-* Run `./install` as root. If the installer does not appear, run `xhost +SI:localuser:root` prior to `./install`.
-  See [0].
+* Run `xhost +SI:localuser:root` and then `./install` as **root**. 
+  * Remember to run `xhost -SI:localuser:root` after the installation to remove access for the root user to the X server.
 * Follow the installer's instructions.
 * Make sure to install all Simulink packages.
 * Certain benchmarks need certain toolboxes:
