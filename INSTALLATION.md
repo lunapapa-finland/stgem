@@ -37,3 +37,70 @@
 
 [0] <https://mathworks.com/matlabcentral/answers/1464434-why-is-the-linux-matlab-install-script-not-opening-the-installer-window>
 
+## Setup environment
+
+To setup your local dev environment, you will need the following tools.
+
+1. [git](https://git-scm.com/) for code repository management.
+2. [python](https://www.python.org/) to build and code in Keras.
+
+The following commands checks the tools above are successfully installed. Note
+that stgem requires at least Python version >= 3.11 to run.
+
+```shell
+git --version
+python3 --version
+```
+
+Clone your forked repo to your local machine. Go to the cloned directory to
+install the dependencies into the venv.
+
+```shell
+git clone your_repository_address
+cd stgem2
+pip3 install -r requirements.txt
+```
+
+A [Python virtual environment](https://docs.python.org/3/tutorial/venv.html)
+(venv) is a powerful tool to create a self-contained environment that isolates
+any change from the system level config. It is highly recommended to avoid any
+unexpected dependency or version issue.
+
+With the following commands, you create a new venv, named `venv_dir`.
+
+```shell
+mkdir venv_dir
+python3 -m venv venv_dir
+```
+
+You can activate the venv with the following command. You should always run the
+tests with the venv activated. You need to activate the venv every time you open
+a new shell.
+
+```shell
+source venv_dir/bin/activate  # for linux or MacOS
+venv_dir\Scripts\activate.bat  # for Windows
+```
+
+Make sure to install the requirements.
+
+```shell
+pip install -r requirements.txt
+```
+
+Optional packages include:
+
+- matlabengine
+    - Required to test Matlab models/scripts
+
+The environment setup is completed.
+
+### Run tests
+
+You can use pytest to run all the tests automatically:
+
+```shell
+pip3 install pytest
+cd tests
+pytest
+```
