@@ -27,3 +27,5 @@ dist
 
 # Documentation
 docs/build
+
+.DS_Store*
