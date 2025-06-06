@@ -48,9 +48,6 @@ class OGAN(TestGenerator):
         # Currently we support only a single OGAN model.
         model = self.get_models()[0]
 
-        # TODO: Check that we have previously generated at least a couple of
-        #       tests. Otherwise we get a cryptic error.
-
         time_start = time.perf_counter()
 
         logging.debug("Training the OGAN model...")

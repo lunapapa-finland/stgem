@@ -277,7 +277,6 @@ class FeatureVector(Feature):
             FeatureNotFoundError: If the feature is not found.
             KeyError: If the key is not an int or str.
         """
-        # TODO: We should support slices.
 
         if isinstance(key, int):
             assert key >= 0 and key <= len(self._features)
@@ -411,7 +410,7 @@ class FeatureVector(Feature):
             d[f._name] = copy.deepcopy(f)
 
         features = list(d.values())
-        # TODO: Fix, this does not work correctly with nested FeatureVectors
+        
         return FeatureVector(name=self._name, features=features)
 
     def pack(self):
@@ -657,9 +656,6 @@ class Signal(Feature):
         """
         # Convert timestamps.
         if np.isscalar(values[0]):
-            # TODO the condition is not robust if calling like
-            # values = [1, [12, 5, 8, 3, -2]], 1 could be the starting point of the timestamp
-            # signal.set(values), i.e. only checking the values[0] is not enough
 
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
@@ -779,7 +775,6 @@ class PiecewiseConstantSignal(SignalRepresentation):
         timestamps = self._sampling_period * np.arange(N_samples)
 
         # Values.
-        # TODO: There can be some floating point accuracy problems here.
         values = np.zeros(N_samples)
         i = 0
         offset = 0
@@ -833,7 +828,6 @@ class PiecewiseLinearSignal(SignalRepresentation):
         timestamps = self._sampling_period * np.arange(N_samples)
 
         # Values.
-        # TODO: There can be some floating point accuracy problems here.
         values = np.zeros(N_samples)
         i = 0
         offset = 0

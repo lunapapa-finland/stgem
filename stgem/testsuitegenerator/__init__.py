@@ -120,7 +120,6 @@ class TestSuiteGenerator:
         if limit is not None:
             self.limit = limit
             # Start the limit tracking (in case of wall time etc.).
-            # TODO: Is this in the right place?
             self.limit.start()
 
         # Set up the random number generator. Either use the provided RNG or
@@ -191,10 +190,6 @@ class TestSuiteGenerator:
         return data
 
 
-# TODO: Currently when run is called a second time, there are
-# side effects from the previous run. How do we handle this? Do we want to be
-# able to call the run several times without side effects?
-
 def run(tsg: TestSuiteGenerator,
         seed=None,
         quiet=False,
@@ -244,7 +239,6 @@ def run(tsg: TestSuiteGenerator,
     with logging_display as bar:
         while not tsg.limit.finished():
             step_result = tsg.step()
-            # TODO: Is this the right place?
             tsg.limit.add("generated_tests")
             data = tsg._append_data(data, step_result)
             tsg.finalize_step(data, step_result)

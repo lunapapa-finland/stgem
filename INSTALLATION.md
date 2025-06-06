@@ -1,10 +1,5 @@
 # Installation
 
-## Pip package
-
-**TODO:** Update this if the package name ends up being different on pypi
-`pip install stgem`
-
 ## Installing from a local repository
 
 ### Installing STGEM Python Module

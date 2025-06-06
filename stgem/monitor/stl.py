@@ -116,8 +116,6 @@ class STLRobustness(Monitor):
                             strict_horizon_check: bool = True, scale: bool = False) -> float:
         ranges = fv.ranges
 
-        # TODO: Do signals and scalars work well when mixed?
-
         # Create a suitable dictionary to be passed to _evaluate_signal_dict.
         args = {}
         for var in self.formula_variables:

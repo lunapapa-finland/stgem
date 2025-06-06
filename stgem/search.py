@@ -162,7 +162,6 @@ class SearchSpace:
     def recorded_inputs(self):
         return len(self.I)
 
-    # TODO: Add a method record dataframe to record all the rows in a df
     def known_inputs(self):
         """
         Returns the known inputs recorded so far.

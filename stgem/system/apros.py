@@ -113,7 +113,6 @@ class _AprosBackend():
 
     # modelName: String
     # icName: String
-    # variablePairs: TODO
     # initCommands: List of commands (Strings)
     def initialize(self, modelName, icName):
         result = self.stub.ListExistingModels(sc.RequestMsg(request=''))
@@ -235,7 +234,6 @@ class Apros(SystemUnderTest):
         if not inputs or not outputs:
             raise Exception('Missing input and/or output FeatureVectors')
 
-        # TODO: Validate that all inputs have the same duration if they're signals
         self.inputs = inputs
         self.outputs = outputs
 

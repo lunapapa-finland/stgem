@@ -2,7 +2,6 @@ from math import log10
 
 import numpy as np
 
-# TODO: Save computed robustness values for efficiency and implement reset for reuse.
 
 class Window:
     """A class for sliding a varying-length window along a signal and for
@@ -556,7 +555,6 @@ class Until(STL):
             return [A, B]
 
     def eval(self, traces, signal_ranges=None):
-        # TODO: This is still rather slow.
         left_formula_robustness, left_range, left_formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         right_formula_robustness, right_range, right_formula_effective_range_signal = self.formulas[1].eval(traces, signal_ranges)
         _range = self._compute_range(left_range, right_range)
@@ -594,9 +592,7 @@ class Until(STL):
                     lower_bound_pos = prev_lower_bound_pos - 1
                 else:
                     lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
-                    # TODO: This should never happen except for floating point
-                    # inaccuracies. We now raise an exception as otherwise the
-                    # user gets unexpected behavior.
+
                     if lower_bound_pos < 0:
                         raise Exception("No timestamp '{}' found even though it should exist.".format(lower_bound))
             # Upper bound.
@@ -706,9 +702,7 @@ class Global(STL):
                     lower_bound_pos = prev_lower_bound_pos - 1
                 else:
                     lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
-                    # TODO: This should never happen except for floating point
-                    # inaccuracies. We now raise an exception as otherwise the
-                    # user gets unexpected behavior.
+
                     if lower_bound_pos < 0:
                         raise Exception("No timestamp '{}' found even though it should exist.".format(lower_bound))
             # Upper bound.
@@ -868,7 +862,6 @@ class And(STL):
         else:
             return np.min(rho, axis=0), _range, None
 
-# TODO: Implement these.
 StrictlyLessThan = LessThan
 StrictlyGreaterThan = GreaterThan
 

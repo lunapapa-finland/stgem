@@ -43,5 +43,4 @@ def info(msg):
 
 
 def info_bar(*args, **kwargs):
-    # TODO Return dummy bar only if level > INFO
     return alive_progress.alive_bar(*args, **kwargs)

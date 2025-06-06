@@ -77,7 +77,6 @@ class Diffusion_Model(Model):
             for t in range(self.modelDDPM.N_steps, 1, -1):
                 x = self.modelDDPM.denoise(x, t)
             # Clamp the test to the correct range.
-            # TODO: How is this to be done?
             torch.clamp(x, -1, 1, out=x)
 
         self.modelDDPM.train(training_DDPM)
@@ -96,12 +95,10 @@ class Diffusion_Model(Model):
         return self.modelA.predict(test)
 
     def train_analyzer_with_batch(self, dataX, dataY):
-        # Reset the model every time (TODO: make this optional/study the effect
-        # of refitting.)
+        # Reset the model every time 
         self.modelA = RandomForestRegressor(random_state=self.search_space.get_rng("numpy"))
         self.modelA.fit(dataX, dataY)
 
-        # TODO: Is there an appropriate loss to be returned?
         return 0
 
     def train_ddpm_with_batch(self, data_X):
@@ -117,8 +114,6 @@ class Diffusion_Model(Model):
         # True noise to each image.
         noise = torch.randn(x0.size(), generator=rng, device=config.device)
         # Timesteps to train on.
-        # TODO: Check the importance sampling of the Improved Denoising
-        # Diffusion Probabilistic Models paper.
         t = torch.randint(0, self.modelDDPM.N_steps, (n,), generator=rng, device=config.device)
         # Add noise to x0 at the given timesteps.
         noisy_images = self.modelDDPM(x0, t, noise=noise)

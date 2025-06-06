@@ -23,8 +23,6 @@ def test_fv_get_set():
                            Real("e4", 0, 500),
                        ])
 
-    # TODO: Test for setting values outside of the designated ranges.
-
     assert fv.name == "FV"
 
     # Check for feature existence.
