@@ -1,15 +1,18 @@
-# Installation
+# STGEM Installation
 
-## Installing from a local repository
+We recommend to use a virtual environment for Python version >= 3.11. Version 3.11 is currently (May 2024) needed
+  for communicating with MATLAB from Python. If you do not intend to use MATLAB, later Python versions should work.
 
-### Installing STGEM Python Module
+## Installing pypi package
 
-* We recommend to use a virtual environment for Python version >= 3.11. Version 3.11 is currently (May 2024) needed
-  for communicating with MATLAB from Python. If you do not intend to use MATLAB, later Python versions should work fine.
-* After setting up Python, install the required dependencies: `pip3 install -r requirements.txt`
+After setting up Python, run `pip3 install stgem` to download and install STGEM from the pypi reposiroty.
+
+## Installing from source code
+
+* After setting up Python, install the required dependencies by running `pip3 install -r requirements.txt`. 
 * Run `pip3 install -e .` after which STGEM is available as the Python module `stgem`.
 
-### MATLAB Installation for STGEM
+# MATLAB Installation for STGEM
 
 * You need to obtain a license for Matlab from <https://mathworks.com/products/get-matlab.html>.
   * Note that you will have to create an account to obtain the license and to be able to download Matlab.
@@ -37,7 +40,8 @@
 
 [0] <https://mathworks.com/matlabcentral/answers/1464434-why-is-the-linux-matlab-install-script-not-opening-the-installer-window>
 
-## Setup environment
+
+# Developing STGEM
 
 To setup your local dev environment, you will need the following tools.
 
@@ -95,7 +99,7 @@ Optional packages include:
 
 The environment setup is completed.
 
-### Run tests
+### Runing tests
 
 You can use pytest to run all the tests automatically:
 
