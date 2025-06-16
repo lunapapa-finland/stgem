@@ -294,8 +294,6 @@ class Matlab(SystemUnderTest):
             SyntaxError: Syntax error in function call.
             TypeError: Data type of an input or output argument not supported.
         """
-        
-        # TODO: Add error handling in case of wrong input or Matlab errors.
 
         self.setup()
         

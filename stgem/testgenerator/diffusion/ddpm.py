@@ -108,7 +108,6 @@ class DDPM(nn.Module):
 
         z = torch.randn(xt.size(), generator=self.rng, device=self.device)
         # Edit samples corresponding to t = 1 to be zeros.
-        # TODO: Why do we sample differently when t = 1?
         z[t == 1] = torch.zeros_like(z[t == 1])
 
         # Option 1 from the DDPM paper.
@@ -236,7 +235,6 @@ class UNet(nn.Module):
         # UNet up path.
         self.up_blocks = nn.ModuleList([])
         for n, (channels_in, channels_out) in enumerate(up_parameters):
-            # TODO: this indexing is weird, pop instead.
             size = upsampling_sizes[-1 - n]
             time_embedding_transformation = make_te_transformation(time_embedding_dim, 2*channels_in)
             up_transformation = nn.ConvTranspose1d(channels_in, channels_in, 4, 2, 1) if size % 2 == 0 else nn.ConvTranspose1d(channels_in, channels_in, 3, 2, 0)
@@ -263,7 +261,6 @@ class UNet(nn.Module):
         x = x.to(self.device)
         self.debug("x of shape {}".format(x.shape))
         # Ensure proper channels in the input.
-        # TODO: Wrap shape handling to a helper function.
         if len(x.shape) == 2:
             x = x.reshape(x.shape[0], 1, -1)
         elif len(x.shape) == 1:

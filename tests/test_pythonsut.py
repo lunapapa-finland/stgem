@@ -4,9 +4,6 @@ from stgem.features import *
 from stgem.sut import as_SystemUnderTest
 
 
-# TODO: test list inputs
-# What if argument name different from feature name?
-
 def test_annotation_failure():
     # Test some failures in annotation.
 

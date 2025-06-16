@@ -87,8 +87,6 @@ class Halton(Random_Model):
 
         # Get a random seed using the search space RNG.
         seed = int(self.search_space.get_rng("numpy").uniform() * 2**32)
-        # TODO: Next line should be rerun somehow to ensure determinism when
-        # the search space RNG state is restored.
         self.hal = qmc.Halton(d=self.search_space.input_dimension, scramble=True, seed=seed)
 
 
@@ -112,8 +110,6 @@ class LHS(Random_Model):
         self.rng = self.search_space.get_rng("numpy")
 
         # Create the design immediately.
-        # TODO: Next line should be rerun somehow to ensure determinism when
-        # the search space RNG state is restored.
         self.random_tests = 2*(self.lhs(self.search_space.input_dimension, samples=self.samples) - 0.5)
 
         self.current = -1
