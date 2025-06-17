@@ -18,7 +18,7 @@ slprj
 # FMUs
 *.fmu
 
-# Partial STGEM result
+# Partial stgem result
 .partial*
 
 # Packaging/distribution artifacts

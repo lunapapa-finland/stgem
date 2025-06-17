@@ -1,4 +1,4 @@
-# Developing STGEM
+# Developing stgem
 ## How to contribute code
 
 Follow these steps to submit your code contribution.

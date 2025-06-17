@@ -1,12 +1,12 @@
-# STGEM: System Testing Using Generative Models
+# stgem: System Testing Using Generative Models
 
-STGEM API Version 2
+stgem API Version 2
 
-STGEM is a tool for runtime verification of cyber-physical systems. It supports falsification of requirements described
+stgem is a tool for runtime verification of cyber-physical systems. It supports falsification of requirements described
 in Signal Temporal Logic (STL) using robustness semantics. This is achieved by training a generative machine learning
 model online to produce system inputs that yield a low robustness.
 
-STGEM is under development, and we are adding new algorithms and features. So far, the tool implements the algorithms
+stgem is under development, and we are adding new algorithms and features. So far, the tool implements the algorithms
 presented in the following articles.
 
 - J. Peltomäki, I. Porres.
@@ -80,6 +80,6 @@ presented in the following articles.
 
 Read the [CONTRIBUTING.md](CONTRIBUTING.md) file to learn how to set up stgem.
 
-STGEM is developed at [Åbo Akademi University](https://www.abo.fi). Contact Ivan Porres ivan.porres@abo.fi for more
+stgem is developed at [Åbo Akademi University](https://www.abo.fi). Contact Ivan Porres ivan.porres@abo.fi for more
 information.
 
