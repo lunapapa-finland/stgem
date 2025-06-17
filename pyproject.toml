@@ -6,8 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "stgem"
 version = "2.0.0"
 authors = [
-    { name = "Jarkko Peltomäki", email = "jarkko.peltomaki@abo.fi" },
     { name = "Ivan Porres", email = "ivan.porres@abo.fi" },
+    { name = "Jarkko Peltomäki", email = "jarkko.peltomaki@abo.fi" },
     { name = "Valentin Soloviev", email = "valentin.soloviev@abo.fi" },
     { name = "Erik Wihlman", email = "erik.wihlman@abo.fi" },
     { name = "Jesper Winsten", email = "jesper.winsten@abo.fi" },
