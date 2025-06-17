@@ -27,7 +27,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "antlr4-python3-runtime==4.13",
+    "antlr4-python3-runtime==4.13.0",
     "dill~=0.3.4",
     "tensorflow~=2.16.1",
     "torch~=2.2.1",
