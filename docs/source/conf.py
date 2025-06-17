@@ -18,9 +18,9 @@ print(sys.path)
 
 # -- Project information -----------------------------------------------------
 
-project = 'STGEM'
-copyright = '2024, Åbo Akademi University'
-author = 'STGEM Development Team'
+project = 'stgem'
+copyright = '2024, 2025 Åbo Akademi University'
+author = 'stgem Development Team'
 
 # -- General configuration ---------------------------------------------------
 

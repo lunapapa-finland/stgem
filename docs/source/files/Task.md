@@ -6,7 +6,7 @@ specified conditions.
 
 ## Functions
 
-All functions described here utilize the classes and methods provided by the STGEM framework.
+All functions described here utilize the classes and methods provided by the stgem framework.
 
 ### as_TestGenerator
 
