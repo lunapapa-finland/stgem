@@ -4,6 +4,7 @@ from stgem.sut import SystemUnderTest
 from stgem.testgenerator.diffusion.generator import Diffusion
 from stgem.testsuitegenerator.wogan.wogan import WOGAN_TestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_DIFFUSION_parameters as get_parameters
+from stgem.features import PiecewiseConstantSignal
 
 class Diffusion_TestSuiteGenerator(WOGAN_TestSuiteGenerator):
     """Implements the Diffusion test suite generator."""

@@ -7,6 +7,7 @@ from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testgenerator.wogan.generator import WOGAN
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_WOGAN_parameters as get_parameters
+from stgem.features import PiecewiseConstantSignal
 
 class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
     """Implements the WOGAN test suite generator."""

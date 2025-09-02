@@ -6,6 +6,7 @@ from stgem.testgenerator.ogan.generator import OGAN
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters as get_parameters
+from stgem.features import PiecewiseConstantSignal
 
 class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
     """Implements the OGAN test suite generator as described in the paper
