@@ -145,10 +145,8 @@ class Traces:
         The input is expected to be of the form
         name1, timestamps1, signal1, name2, timestamps2, signal2, ..."""
 
-        """
-        Currently the code does not work reliably with time steps lower than
-        1e-4, but this should be enough.
-        """
+        # Currently the code does not work reliably with time steps lower than
+        # 1e-4, but this should be enough.
 
         # Find the minimum average gap and round it to closest power of 10.
         m = float("inf")
@@ -830,35 +828,30 @@ class And(STL):
             min_idx = np.argmin(rho, axis=0)
             return rho[min_idx,np.arange(len(min_idx))], _range, bounds[min_idx,np.arange(len(min_idx))]
 
-            """
-            The below commented code implements a proportional approach to And.
-            It is commented out for now, but saved for possible future use.
+            # The below commented code implements a proportional approach to And.
+            # It is commented out for now, but saved for possible future use.
 
-            
-            Traditionally the robustness of several conjunctions is the minimum
-            of the robustness values. If, however, we have scale information
-            for each robustness value, we can select the robustness that is
-            proportionally smallest. Say we have robustness values F_1, ...,
-            F_n with ranges [A_1, B_1], ..., [A_n, B_n]. Then instead of
-            considering F_i, we can consider in its place F_i / B_i (when F_i
-            >= 0) or F_i / -A_i (when F_i < 0). Then we select the i for which
-            the scaled robustness is smallest and return F_i as the robustness
-            (so we do not scale the resulting value but scaling is involved in
-            the selection of i). Similarly we set the effective range to be
-            [A_i, B_i]. This results in a new robustness value and at the very
-            end it can be scaled to [0, 1] (or to [-1, 1] for that matter)
-            according to the effective range.
-            """
+            # Traditionally the robustness of several conjunctions is the minimum
+            # of the robustness values. If, however, we have scale information
+            # for each robustness value, we can select the robustness that is
+            # proportionally smallest. Say we have robustness values F_1, ...,
+            # F_n with ranges [A_1, B_1], ..., [A_n, B_n]. Then instead of
+            # considering F_i, we can consider in its place F_i / B_i (when F_i
+            # >= 0) or F_i / -A_i (when F_i < 0). Then we select the i for which
+            # the scaled robustness is smallest and return F_i as the robustness
+            # (so we do not scale the resulting value but scaling is involved in
+            # the selection of i). Similarly we set the effective range to be
+            # [A_i, B_i]. This results in a new robustness value and at the very
+            # end it can be scaled to [0, 1] (or to [-1, 1] for that matter)
+            # according to the effective range.
 
-            """
-            idx_n = rho < 0
-            idx_p = ~idx_n
-            d = np.empty_like(rho)
-            d[idx_n] = rho[idx_n] / -bounds[idx_n,0]
-            d[idx_p] = rho[idx_p] / bounds[idx_p,1]
-            min_idx = np.argmin(d, axis=0)
-            return rho[min_idx,np.arange(len(min_idx))], _range, bounds[min_idx,np.arange(len(min_idx))]
-            """
+            # idx_n = rho < 0
+            # idx_p = ~idx_n
+            # d = np.empty_like(rho)
+            # d[idx_n] = rho[idx_n] / -bounds[idx_n,0]
+            # d[idx_p] = rho[idx_p] / bounds[idx_p,1]
+            # min_idx = np.argmin(d, axis=0)
+            # return rho[min_idx,np.arange(len(min_idx))], _range, bounds[min_idx,np.arange(len(min_idx))]
         else:
             return np.min(rho, axis=0), _range, None
 

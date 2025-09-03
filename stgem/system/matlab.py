@@ -243,23 +243,21 @@ class Matlab(SystemUnderTest):
             for i in range(self.odim):
                 output_signals[i] = data[:, i]
         else:  # Simulink
-            """
-            Output formats depends on the solver.
-
-            Fixed-step solver:
-            -------------------------------------------------------------------
-            Since the simulation steps are known in advance, Matlab can put the
-            outputs in a matrix with columns time, output1, output2, ... This
-            means that three values are returned timestamps, internal state,
-            and the output matrix.
-
-            Variable-step solver:
-            -------------------------------------------------------------------
-            Since the simulation timesteps are not known in advance, the size
-            of the matrix described is not known. Here Matlab returns 2 +
-            outputs arrays. The first has the timesteps, the second is the
-            internal state, and the remaining are the outputs.
-            """
+            # Output formats depends on the solver.
+            #
+            # Fixed-step solver:
+            # -------------------------------------------------------------------
+            # Since the simulation steps are known in advance, Matlab can put the
+            # outputs in a matrix with columns time, output1, output2, ... This
+            # means that three values are returned timestamps, internal state,
+            # and the output matrix.
+            #
+            # Variable-step solver:
+            # -------------------------------------------------------------------
+            # Since the simulation timesteps are not known in advance, the size
+            # of the matrix described is not known. Here Matlab returns 2 +
+            # outputs arrays. The first has the timesteps, the second is the
+            # internal state, and the remaining are the outputs.
 
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:

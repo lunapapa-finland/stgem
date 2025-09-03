@@ -856,9 +856,7 @@ class Real(Feature):
     """A real number (float)."""
 
     def __init__(self, name="", min_value=None, max_value=None, clip=False):
-        super().__init__(name)
-        """
-        Initialize the Real object.
+        """Initialize the Real object.
 
         Args:
             name (str, optional): Name of the real. Defaults to empty string.
@@ -869,6 +867,7 @@ class Real(Feature):
         Raises:
             ValueError: If min_value is greater than max_value.
         """
+        super().__init__(name)
         self._min_value = min_value
         self._max_value = max_value
         self._has_range = self._min_value is not None and self._max_value is not None

@@ -13,9 +13,8 @@ class STLRobustness(Monitor):
 
     The scaling is done according to the effective range as described in J.
     Peltomäki, I. Porres: Requirement falsification for cyber-physical systems
-    using generative models (2023)."""
-
-    """
+    using generative models (2023).
+    
     By default the robustness is not scaled, but if scale is True and variable
     ranges have been specified for the signals, then the robustness is scaled to
     [0, 1].
@@ -68,22 +67,20 @@ class STLRobustness(Monitor):
                 self.time_bounded.append(node)
                 self.time_bounded.append(node.formula_robustness.formulas[0])
 
-        """
-        One problem with STL usage is that the differences between timestamps
-        of different signals can be very small and variable. We cannot simply
-        take the minimum difference and use this as a sampling step because
-        this can lead into very small time steps and thus to very long
-        augmented signals. Very small time steps could be unnecessary too as
-        the STL formula might only refer to relatively big time steps.
+        # One problem with STL usage is that the differences between timestamps
+        # of different signals can be very small and variable. We cannot simply
+        # take the minimum difference and use this as a sampling step because
+        # this can lead into very small time steps and thus to very long
+        # augmented signals. Very small time steps could be unnecessary too as
+        # the STL formula might only refer to relatively big time steps.
 
-        Our solution to the above is to figure out the smallest timestep
-        referred to in the STL formula and divide this into K equal pieces
-        (currently K = 10). This determines a sampling period and we sample all
-        signals according to this sampling period (if an even lower sampling
-        period was requested, we use this). This can mean discarding signal
-        values or augmenting a signal. Currently we augment a signal by
-        assuming a constant value.
-        """
+        # Our solution to the above is to figure out the smallest timestep
+        # referred to in the STL formula and divide this into K equal pieces
+        # (currently K = 10). This determines a sampling period and we sample all
+        # signals according to this sampling period (if an even lower sampling
+        # period was requested, we use this). This can mean discarding signal
+        # values or augmenting a signal. Currently we augment a signal by
+        # assuming a constant value.
 
         K = 10
         smallest = 1

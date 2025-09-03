@@ -220,13 +220,12 @@ class ResourceLimit(Limit):
     default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time", "wall_time"]
 
     def __init__(self, limits: dict[str, float | int] = None):
-        super().__init__(limits)
-        """
-        Initialize the ResourceLimit object.
+        """Initialize the ResourceLimit object.
 
         Args:
             limits (dict[str, float | int], optional): A dictionary specifying the upper limits for each resource. Default is None.
         """
+        super().__init__(limits)
 
         # Set up (automatic) wall time reporting. We start automatic wall time
         # consumption only when the start method has been called.

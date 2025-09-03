@@ -116,16 +116,14 @@ class SBST_Sampler(Sampler):
     def bin_weights(self, shift):
         """Get unnormalized weights for bins."""
 
-        """
-        The distribution on the bin indices is defined as follows. Suppose that
-        S is a non-negative and decreasing function satisfying S(-x) = 1 - S(x)
-        for all x. Consider the middle points of the bins. We map the middle
-        point of the middle bin to 0 and the remaining middle points
-        symmetrically around 0 with first middle point corresponding to -1 and
-        the final to 1. We then shift these mapped middle points to the left by
-        the given amount. The weight of the bin is S(x) where x is the mapped
-        and shifted middle point. We use the function self.bin_weight for S.
-        """
+        # The distribution on the bin indices is defined as follows. Suppose that
+        # S is a non-negative and decreasing function satisfying S(-x) = 1 - S(x)
+        # for all x. Consider the middle points of the bins. We map the middle
+        # point of the middle bin to 0 and the remaining middle points
+        # symmetrically around 0 with first middle point corresponding to -1 and
+        # the final to 1. We then shift these mapped middle points to the left by
+        # the given amount. The weight of the bin is S(x) where x is the mapped
+        # and shifted middle point. We use the function self.bin_weight for S.
 
         # If the number of bins is odd, then the middle point of the middle bin
         # interval is mapped to 0 and otherwise the point common to the two
@@ -283,12 +281,11 @@ class Quantile_Sampler(SBST_Sampler):
         # Initial unnormalized weights. The weights are 1, 2, ..., self.bins in
         # reverse order. The sink bin has weight 0.
         weights = list(range(self.bins, 0, -1)) + [0]
-        """
+        
         # If a bin has no tests, we set its sampling probability to 0.
-        for n in range(self.bins):
-            if len(bins[n]) == 0:
-                weights[n] = 0.0
-        """
+        # for n in range(self.bins):
+        #     if len(bins[n]) == 0:
+        #         weights[n] = 0.0
 
         # Normalize weights.
         weights = weights / np.sum(weights)

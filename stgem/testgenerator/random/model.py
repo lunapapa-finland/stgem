@@ -185,13 +185,11 @@ class LHS(Random_Model):
 
         """
 
-        """
-        This code is based on
-        https://github.com/tisimst/pyDOE/blob/master/pyDOE/doe_lhs.py (BSD
-        licence). We needed to do the modification to support a separate numpy
-        random number generator instead of the numpy global random number
-        generator. This ensures deterministic design when setup with a seed.
-        """
+        # This code is based on
+        # https://github.com/tisimst/pyDOE/blob/master/pyDOE/doe_lhs.py (BSD
+        # licence). We needed to do the modification to support a separate numpy
+        # random number generator instead of the numpy global random number
+        # generator. This ensures deterministic design when setup with a seed.
 
         H = None
 
