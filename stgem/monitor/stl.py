@@ -119,11 +119,11 @@ class STLRobustness(Monitor):
         # Create a suitable dictionary to be passed to _evaluate_signal_dict.
         args = {}
         for var in self.formula_variables:
-            if not var in fv:
-                raise ValueError("Variable '{}' not found in the given feature vector.".format(var))
+            if var not in fv:
+                raise ValueError(f"Variable '{var}' not found in the given feature vector.")
             if scale and ranges[var] is None:
                 raise ValueError(
-                    "STL robustness scaling is enabled but no range is provided for variable '{}'.".format(var))
+                    f"STL robustness scaling is enabled but no range is provided for variable '{var}'.")
 
             if isinstance(fv.feature(var), Signal):
                 timestamps = fv[var][0, :]
@@ -180,7 +180,7 @@ class STLRobustness(Monitor):
                     if scale:
                         raise Exception("Scaling of robustness values requested but no scale available.")
             elif len(v) != 3:
-                raise ValueError("Unsupported data for variable '{}'.".format(k))
+                raise ValueError(f"Unsupported data for variable '{k}'.")
 
             args.append(v[0])
             args.append(v[1])
@@ -201,8 +201,7 @@ class STLRobustness(Monitor):
             adjusted_max_time = int(trajectories.timestamps[-1] * sampling_period)
             self._reset_time_bounds()
             raise Exception(
-                "The horizon {} of the formula is too long compared to the final signal timestamp {}. The robustness cannot be computed.".format(
-                    self.horizon, adjusted_max_time))
+                f"The horizon {self.horizon} of the formula is too long compared to the final signal timestamp {adjusted_max_time}. The robustness cannot be computed.")
 
         robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories,
                                                                                         signal_ranges=signal_ranges)
@@ -281,7 +280,7 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
             scale = True
         m = STLRobustness(formula)
         return m(obj, scale=scale)
-    elif type(obj) is dict:
+    elif isinstance(obj, dict):
         if scale is default:
             scale = False
         assert not scale, "Dictionary has no scale information."
@@ -319,7 +318,6 @@ def as_robustness_monitor(formula: Union[str, STLRobustness],
             m = find_min_sampling_period(input_fv)
             sampling_period = min(sampling_period, m) if m is not None else None
 
-    if type(formula) is str:
+    if isinstance(formula, str):
         return STLRobustness(formula, default_sampling_period=sampling_period, scale=scale, default_strict_horizon_check=strict_horizon_check)
-    else:
-        return formula
+    return formula
