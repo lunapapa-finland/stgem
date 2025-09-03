@@ -159,7 +159,7 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
                 else:
                     add_to = self.output_features
 
-            if type(v) is list or type(v) is tuple:
+            if isinstance(v, (list, tuple)):
                 # multiple return parameters as list
                 assert k == "return", "Only return values can be defined as a sequence of features"
                 for f in v:
