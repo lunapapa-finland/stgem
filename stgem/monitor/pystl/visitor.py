@@ -45,6 +45,8 @@ class stlParserVisitor(ParseTreeVisitor):
         elif ctx.getRuleContext().getChildCount() == 3:
             phi = self.visit(ctx.getRuleContext().getChild(2))
             interval = self.visit(ctx.getRuleContext().getChild(1))
+        else:
+            raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
         return Finally(interval[0], interval[1], phi)
 
     # Visit a parse tree produced by stlParser#parenPhiExpr.
@@ -74,6 +76,8 @@ class stlParserVisitor(ParseTreeVisitor):
         elif ctx.getRuleContext().getChildCount() == 3:
             phi = self.visit(ctx.getRuleContext().getChild(2))
             interval = self.visit(ctx.getRuleContext().getChild(1))
+        else:
+            raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
         return Global(interval[0], interval[1], phi)
 
     # Visit a parse tree produced by stlParser#opAndExpr.

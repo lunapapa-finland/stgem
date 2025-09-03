@@ -789,6 +789,7 @@ class And(STL):
         # signals into one 2D array.
         M = len(self.formulas)
         ranges_available = False
+        rho = None  # Initialize to handle empty formulas case
         for i in range(M):
             formula_robustness, formula_range, formula_effective_range_signal = self.formulas[i].eval(traces, signal_ranges)
             if _range is not None:

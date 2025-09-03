@@ -260,6 +260,7 @@ class LHS(Random_Model):
 
     def _lhsmaximin(self, n, samples, iterations, lhstype):
         maxdist = 0
+        H = None  # Initialize H to handle case where no improvement is found
 
         # Maximize the minimum distance between points
         for _ in range(iterations):
@@ -273,10 +274,15 @@ class LHS(Random_Model):
                 maxdist = np.min(d)
                 H = Hcandidate.copy()
 
+        # If no improvement was found, return a classic LHS
+        if H is None:
+            H = self._lhsclassic(n, samples)
+
         return H
 
     def _lhscorrelate(self, n, samples, iterations):
         mincorr = np.inf
+        H = None  # Initialize H to handle case where no improvement is found
 
         # Minimize the components correlation coefficients
         for _ in range(iterations):
@@ -286,6 +292,10 @@ class LHS(Random_Model):
             if np.max(np.abs(R[R != 1])) < mincorr:
                 mincorr = np.max(np.abs(R - np.eye(R.shape[0])))
                 H = Hcandidate.copy()
+
+        # If no improvement was found, return a classic LHS
+        if H is None:
+            H = self._lhsclassic(n, samples)
 
         return H
 
