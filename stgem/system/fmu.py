@@ -68,6 +68,8 @@ class FMU(SystemUnderTest):
         elif self.version == 3:
             from fmpy.fmi3 import FMU3Model, FMU3Slave
             return FMU3Slave if description.coSimulation else FMU3Model
+        else:
+            raise Exception(f'Unsupported FMI version: {self.version}')
 
     def _prepare_binaries(self, model_file, description):
         """Prepare FMU binaries, compiling if necessary."""

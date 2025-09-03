@@ -276,7 +276,8 @@ class FeatureVector(Feature):
         """
 
         if isinstance(key, int):
-            assert 0 <= key <= len(self._features)
+            if not (0 <= key < len(self._features)):
+                raise IndexError(f"Feature index {key} out of bounds (0-{len(self._features)-1})")
             if isinstance(self._features[key], FeatureVector):
                 return self._features[key]
             return self._features[key]._value
