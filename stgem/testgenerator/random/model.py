@@ -262,7 +262,7 @@ class LHS(Random_Model):
         maxdist = 0
 
         # Maximize the minimum distance between points
-        for i in range(iterations):
+        for _ in range(iterations):
             if lhstype == 'maximin':
                 Hcandidate = self._lhsclassic(n, samples)
             else:
@@ -279,7 +279,7 @@ class LHS(Random_Model):
         mincorr = np.inf
 
         # Minimize the components correlation coefficients
-        for i in range(iterations):
+        for _ in range(iterations):
             # Generate a random LHS
             Hcandidate = self._lhsclassic(n, samples)
             R = np.corrcoef(Hcandidate)
@@ -323,7 +323,7 @@ class LHS(Random_Model):
         x = np.atleast_2d(x)
         assert len(x.shape) == 2, 'Input array must be 2d-dimensional'
 
-        m, n = x.shape
+        m, _ = x.shape
         if m < 2:
             return []
 

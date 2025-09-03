@@ -29,10 +29,15 @@ class FMU(SystemUnderTest):
         self.outputs = outputs
         self.model_file = model_file
 
-        version=None
         description = read_model_description(model_file)
+        self._setup_value_references(description)
+        self.version = self._get_fmi_version(description.fmiVersion)
+        Model = self._get_model_class(description)
+        unzipdir = self._prepare_binaries(model_file, description)
+        self.model = self._create_model_instance(description, Model, unzipdir)
 
-        # Value references
+    def _setup_value_references(self, description):
+        """Extract value references for inputs and outputs."""
         self.output_vrs = {}
         self.input_vrs = {}
         for var in description.modelVariables:
@@ -41,46 +46,55 @@ class FMU(SystemUnderTest):
             if var.causality == 'input':
                 self.input_vrs[var.name] = var.valueReference
 
-        version = description.fmiVersion
-
-        # The model class is used for model exchange FMUs, while the slave class
-        # is used for cosimulation FMUs.
-        # See https://modelon.com/blog/fmi-functional-mock-up-unit-types/
-        if version.startswith('1.'):
-            from fmpy.fmi1 import FMU1Model, FMU1Slave
-            Model = FMU1Slave if description.coSimulation else FMU1Model
-            self.version = 1
-        elif version.startswith('2.'):
-            from fmpy.fmi2 import FMU2Model, FMU2Slave
-            Model = FMU2Slave if description.coSimulation else FMU2Model
-            self.version = 2
-        elif version.startswith('3.'):
-            from fmpy.fmi3 import FMU3Model, FMU3Slave
-            Model = FMU3Slave if description.coSimulation else FMU3Model
-            self.version = 3
+    def _get_fmi_version(self, version_string):
+        """Extract FMI version number from version string."""
+        if version_string.startswith('1.'):
+            return 1
+        elif version_string.startswith('2.'):
+            return 2
+        elif version_string.startswith('3.'):
+            return 3
         else:
             raise Exception('Invalid FMU version')
 
+    def _get_model_class(self, description):
+        """Get appropriate model class based on FMI version and type."""
+        if self.version == 1:
+            from fmpy.fmi1 import FMU1Model, FMU1Slave
+            return FMU1Slave if description.coSimulation else FMU1Model
+        elif self.version == 2:
+            from fmpy.fmi2 import FMU2Model, FMU2Slave
+            return FMU2Slave if description.coSimulation else FMU2Model
+        elif self.version == 3:
+            from fmpy.fmi3 import FMU3Model, FMU3Slave
+            return FMU3Slave if description.coSimulation else FMU3Model
+
+    def _prepare_binaries(self, model_file, description):
+        """Prepare FMU binaries, compiling if necessary."""
         import sys
         import os
         unzipdir = extract(model_file)
         binaries = os.path.join(unzipdir, 'binaries')
         subdirs = next(os.walk(binaries))[1]
         platform = sys.platform
+        
         # Check if the binaries for the current platform exist
         # If not, compile them if source is available
-        if not any([d.startswith(platform) for d in subdirs]):
+        if not any(d.startswith(platform) for d in subdirs):
             if not os.path.exists(os.path.join(unzipdir, 'sources')):
                 raise Exception('FMU missing binary for this platform and no sources available.')
             unzipdir = self.compile_binaries(model_file)
+        
+        return unzipdir
 
+    def _create_model_instance(self, description, Model, unzipdir):
+        """Create and instantiate the FMU model."""
         identifier = description.coSimulation.modelIdentifier if description.coSimulation else description.modelExchange.modelIdentifier
-
-        self.model = Model(guid=description.guid,
-                           unzipDirectory=unzipdir,
-                           modelIdentifier=identifier)
-
-        self.model.instantiate()
+        model = Model(guid=description.guid,
+                      unzipDirectory=unzipdir,
+                      modelIdentifier=identifier)
+        model.instantiate()
+        return model
 
     def compile_binaries(self, model_file: str) -> str:
         from fmpy.util import compile_platform_binary

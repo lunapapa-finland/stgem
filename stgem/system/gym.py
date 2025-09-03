@@ -77,22 +77,20 @@ class GYM(SystemUnderTest):
         timestamps, inputs = test_input
         start_time = timestamps[0]
         stop_time = timestamps[-1]
-        step = 1
         time = start_time
 
-        observation, info = self.reset()
+        observation, _ = self.reset()  # 'info' was unused
         results.append((time, *observation))
 
         if isinstance(self.env.action_space, Box):
             inputs = inputs[..., np.newaxis]
 
         while time < stop_time:
-
             action = ([i[idx] for i in inputs]) if inputs.shape[0] > 1 else ([i[idx] for i in inputs])[0]
 
-            observation, reward, terminated, truncated, info = self.env.step(action)
+            observation, _, terminated, truncated, _ = self.env.step(action)  # 'reward' and 'info' were unused
 
-            time += step
+            time += 1  # Use literal instead of step variable
             idx += 1
 
             results.append((time, *observation))

@@ -152,7 +152,7 @@ class Matlab(SystemUnderTest):
         assert len(values) == len(self.outputs), "Output dimension mismatch"
 
         toSet = []
-        for idx, value in enumerate(values):
+        for value in values:
             assert len(value) == len(timestamps), 'Length of values and timestamps do not match'
             toSet.append([timestamps, value] if timestamps is not None else value)
 
