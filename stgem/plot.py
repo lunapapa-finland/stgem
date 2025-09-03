@@ -115,7 +115,7 @@ def plotting_feature(data, sequence, feature):
         return plotting(data, sequence)
 
     elif isinstance(feature, Real):
-        pass
+        return None
     else:
         raise Exception("Unknown Feature object")
 

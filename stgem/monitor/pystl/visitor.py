@@ -64,6 +64,8 @@ class stlParserVisitor(ParseTreeVisitor):
             phi2 = self.visit(ctx.getRuleContext().getChild(3))
             interval = self.visit(ctx.getRuleContext().getChild(2))
             return Until(interval[0], interval[1], phi1, phi2)
+        else:
+            raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#opGloballyExpr.
     def visitOpGloballyExpr(self, ctx: stlParser.OpGloballyExprContext):
@@ -117,6 +119,8 @@ class stlParserVisitor(ParseTreeVisitor):
             return Implication(phi1, phi2)
         elif operator in ["iff", "<->"]:
             raise NotImplementedError("Equivalence not implemented.")
+        else:
+            raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#opOrExpr.
     def visitOpOrExpr(self, ctx: stlParser.OpOrExprContext):
@@ -162,6 +166,8 @@ class stlParserVisitor(ParseTreeVisitor):
             return Sum(signal1, signal2)
         elif operator == "-":
             return Subtract(signal1, signal2)
+        else:
+            raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#signalNumber.
     def visitSignalNumber(self, ctx: stlParser.SignalNumberContext):
@@ -177,6 +183,8 @@ class stlParserVisitor(ParseTreeVisitor):
             return Multiply(signal1, signal2)
         elif operator == "/":
             return Divide(signal1, signal2)
+        else:
+            raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#interval.
     def visitInterval(self, ctx: stlParser.IntervalContext):
