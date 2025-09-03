@@ -85,7 +85,7 @@ class Analyzer_NN(Analyzer):
 
                 loss = f
             else:
-                raise Exception("Unknown loss function '{}'.".format(loss_s))
+                raise Exception(f"Unknown loss function '{loss_s}'.")
 
             return loss
 
