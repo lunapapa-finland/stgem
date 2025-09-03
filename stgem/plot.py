@@ -55,7 +55,7 @@ def plotting(data, sequence):
         y=min_values,
         mode='lines',
         name=f'Min Values for Signal: {sequence}',
-        line=dict(dash='dash'),
+        line={"dash": "dash"},
         visible='legendonly'
     ))
 
@@ -65,7 +65,7 @@ def plotting(data, sequence):
         y=max_values,
         mode='lines',
         name=f'Max Values for Signal: {sequence}',
-        line=dict(dash='dot'),
+        line={"dash": "dot"},
         visible='legendonly'
     ))
 
@@ -75,15 +75,13 @@ def plotting(data, sequence):
         xaxis_title='Time',
         yaxis_title='Values',
         template='plotly_white',
-        xaxis=dict(
-            rangeslider=dict(
-                visible=True
-            ),
-            type="linear"
-        ),
-        yaxis=dict(
-            fixedrange=False
-        )
+        xaxis={
+            "rangeslider": {"visible": True},
+            "type": "linear"
+        },
+        yaxis={
+            "fixedrange": False
+        }
     )
 
     return fig
