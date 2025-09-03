@@ -92,8 +92,7 @@ class SearchSpace:
         # line ensures that model-based SUTs work and can be pickled.
         if self.constraint is None:
             return True
-        else:
-            return self.constraint(input)
+        return self.constraint(input)
 
     def sample_input_vector(self, max_trials=10000) -> FeatureVector:
         ifv = self.new_ifv()
