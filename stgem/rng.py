@@ -38,7 +38,7 @@ class RandomNumberGenerator:
             case "torch":
                 rng = self.rng_torch
             case _:
-                raise ValueError("Unknown random number generator id '{}'.".format(rng_id))
+                raise ValueError(f"Unknown random number generator id '{rng_id}'.")
 
         return rng
 
