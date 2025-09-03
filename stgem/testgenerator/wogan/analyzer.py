@@ -1,7 +1,6 @@
 import copy
 import importlib
 
-import numpy as np
 import torch
 
 from stgem import config

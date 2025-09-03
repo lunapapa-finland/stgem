@@ -51,7 +51,7 @@ class DDPM(nn.Module):
         # to maximum. We add 0 to front to get the indexing to work correctly.
         self.betas = torch.cat((torch.tensor([0.0]), torch.linspace(min_beta, max_beta, self.N_steps)), dim=0).to(self.device)
         self.alphas = 1 - self.betas
-        z = torch.cumprod(self.alphas, axis=0)
+        # z = torch.cumprod(self.alphas, axis=0)  # unused variable
         self.alpha_bars = torch.cumprod(self.alphas, axis=0)
 
     def forward(self, x0, t, noise=None):

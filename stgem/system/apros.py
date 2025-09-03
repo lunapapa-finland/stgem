@@ -80,7 +80,8 @@ class _AprosBackend():
         count = 0
         while not success and count < n:
             try:
-                result = self.stub.HealthCheck(sc.RequestMsg(request=''))
+                # result = self.stub.HealthCheck(sc.RequestMsg(request=''))  # unused variable
+                self.stub.HealthCheck(sc.RequestMsg(request=''))
                 success = True
             except RpcError:
                 time.sleep(0.5)

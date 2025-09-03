@@ -227,7 +227,7 @@ class OGAN_Model(Model):
         k = 0
         while k < inputs.shape[0]:
             noise = torch.rand(1, self.modelG.input_shape, generator=self.search_space.get_rng("torch"))*2 - 1
-            new_test = self.modelG(noise.to(config.device)).cpu().detach().numpy()
+            # new_test = self.modelG(noise.to(config.device)).cpu().detach().numpy()  # unused variable
             # if self.search_space.is_valid(new_test) == 0: continue
             inputs[k, :] = noise[0, :]
             k += 1

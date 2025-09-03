@@ -255,7 +255,7 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
     fig.suptitle(title)
 
     for r in range(1, len(fv._features)):
-        description = fv._features[0].name + " - " + fv._features[r].name
+        # description = fv._features[0].name + " - " + fv._features[r].name  # unused variable
         for i in range(len(tests)):
             ax[r - 1, i].set_title(test_names[i])
             ax[r - 1, i].scatter(tests[i][fv._features[0].name],
