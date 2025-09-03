@@ -201,7 +201,7 @@ class LHS(Random_Model):
         if criterion is not None:
             assert criterion.lower() in ('center', 'c', 'maximin', 'm',
                                          'centermaximin', 'cm', 'correlation',
-                                         'corr'), 'Invalid value for "criterion": {}'.format(criterion)
+                                         'corr'), f'Invalid value for "criterion": {criterion}'
         else:
             H = self._lhsclassic(n, samples)
 
@@ -213,13 +213,13 @@ class LHS(Random_Model):
 
         if H is None:
             if criterion.lower() in ('center', 'c'):
-                H = _lhscentered(n, samples)
+                H = self._lhscentered(n, samples)
             elif criterion.lower() in ('maximin', 'm'):
-                H = _lhsmaximin(n, samples, iterations, 'maximin')
+                H = self._lhsmaximin(n, samples, iterations, 'maximin')
             elif criterion.lower() in ('centermaximin', 'cm'):
-                H = _lhsmaximin(n, samples, iterations, 'centermaximin')
+                H = self._lhsmaximin(n, samples, iterations, 'centermaximin')
             elif criterion.lower() in ('correlate', 'corr'):
-                H = _lhscorrelate(n, samples, iterations)
+                H = self._lhscorrelate(n, samples, iterations)
 
         return H
 
@@ -266,11 +266,11 @@ class LHS(Random_Model):
         # Maximize the minimum distance between points
         for i in range(iterations):
             if lhstype == 'maximin':
-                Hcandidate = _lhsclassic(n, samples)
+                Hcandidate = self._lhsclassic(n, samples)
             else:
-                Hcandidate = _lhscentered(n, samples)
+                Hcandidate = self._lhscentered(n, samples)
 
-            d = _pdist(Hcandidate)
+            d = self._pdist(Hcandidate)
             if maxdist < np.min(d):
                 maxdist = np.min(d)
                 H = Hcandidate.copy()
@@ -283,7 +283,7 @@ class LHS(Random_Model):
         # Minimize the components correlation coefficients
         for i in range(iterations):
             # Generate a random LHS
-            Hcandidate = _lhsclassic(n, samples)
+            Hcandidate = self._lhsclassic(n, samples)
             R = np.corrcoef(Hcandidate)
             if np.max(np.abs(R[R != 1])) < mincorr:
                 mincorr = np.max(np.abs(R - np.eye(R.shape[0])))
