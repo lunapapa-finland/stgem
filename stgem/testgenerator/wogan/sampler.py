@@ -14,7 +14,7 @@ class Sampler:
         # We would like to write the following but this is not supported in Python 3.7.
         # self.parameters = self.default_parameters | parameters
         for key in self.default_parameters:
-            if not key in parameters:
+            if key not in parameters:
                 parameters[key] = self.default_parameters[key]
 
         self.parameters = parameters
@@ -68,8 +68,8 @@ class SBST_Sampler(Sampler):
     def __init__(self, parameters=None):
         super().__init__(parameters)
 
-        if not self.shift_function in ["linear"]:
-            raise Exception("Unknown shift function '{}'.".format(self.shift_function))
+        if self.shift_function not in ["linear"]:
+            raise Exception(f"Unknown shift function '{self.shift_function}'.")
 
         # Function for computing the bin weights.
         self.bin_weight = lambda x: 1 - 1 / (1 + np.exp(-1 * x))
@@ -101,7 +101,7 @@ class SBST_Sampler(Sampler):
         """Function for obtaining the test bin based on its objective."""
 
         if not (0 <= x <= 1):
-            raise Exception("WOGAN expects objectives to be scaled to [0,1]. Got objective with value {}.".format(x))
+            raise Exception(f"WOGAN expects objectives to be scaled to [0,1]. Got objective with value {x}.")
 
         # Notice that if the maximum M is incorrect, tests whose objective
         # exceeds M go to the highest bin.
@@ -351,4 +351,3 @@ class Random_Sampler(Sampler):
     def __call__(self, N, objectives, remaining, new=None):
         rng = self.search_space.get_rng("numpy")
         return rng.choice(list(range(len(objectives))), N)
-
