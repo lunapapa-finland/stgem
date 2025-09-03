@@ -55,7 +55,7 @@ class Limit:
                 value = self.report[quantity](self.quantities)
                 if isinstance(value, float):
                     value = round(value, 1)
-                s += "{}:{}/{} ".format(short, value, self.limits[quantity])
+                s += f"{short}:{value}/{self.limits[quantity]} "
             
         return s[:-1]
 
@@ -77,7 +77,7 @@ class Limit:
         elif isinstance(other, Limit):
             limits = [self] + [other]
         else:
-            raise ValueError("Unsupported type '{}' to be combined with a Limit.".format(type(other)))
+            raise ValueError(f"Unsupported type '{type(other)}' to be combined with a Limit.")
 
         return CombinedLimit(limits)
 
@@ -106,8 +106,7 @@ class Limit:
         for quantity, limit in limits.items():
             if quantity in self.quantities and limit < self.quantities[quantity]:
                 raise ValueError(
-                    "Cannot update quantity limit from '{}' to '{}' since it is below the current value '{}'.".format(
-                        quantity, limit, self.quantities[quantity]))
+                    f"Cannot update quantity limit from '{quantity}' to '{limit}' since it is below the current value '{self.quantities[quantity]}'.")
 
             # If the quantity does not exist, we add it here. This can thus be
             # used to add new quantities on top of the default ones.
@@ -312,7 +311,7 @@ class CombinedLimit(Limit):
         elif isinstance(other, Limit):
             limits = self.get_limits() + [other]
         else:
-            raise ValueError("Unsupported type '{}' to be combined with a Limit.".format(type(other)))
+            raise ValueError(f"Unsupported type '{type(other)}' to be combined with a Limit.")
 
         return CombinedLimit(limits)
 
