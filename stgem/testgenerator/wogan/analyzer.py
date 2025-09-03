@@ -132,21 +132,21 @@ class Analyzer_NN(Analyzer):
 
         return A_loss.item()
 
-    def train_with_batch(self, data_X, data_Y, train_settings):
+    def train_with_batch(self, dataX, dataY, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
 
         Args:
-            data_X (np.ndarray): Array of tests of shape
+            dataX (np.ndarray): Array of tests of shape
                 (N, self.modelA.input_shape).
-            data_Y (np.ndarray): Array of test outputs of shape (N, 1).
+            dataY (np.ndarray): Array of test outputs of shape (N, 1).
                 train_settings (dict): A dictionary for setting up the training.
                 Currently, all keys are ignored.
             train_settings (bool)
         """
 
-        data_X = torch.from_numpy(data_X).float().to(config.device)
-        data_Y = torch.from_numpy(data_Y).float().to(config.device)
+        data_X = torch.from_numpy(dataX).float().to(config.device)
+        data_Y = torch.from_numpy(dataY).float().to(config.device)
         return self._train_with_batch(data_X, data_Y, train_settings)
 
     def predict(self, test):

@@ -16,12 +16,12 @@ class MO3D(SystemUnderTest):
 
     We fix the input domain of the function to be [-15, 15]^3."""
     
-    def execute_test(self, input) -> List[float]:
+    def execute_test(self, test_input) -> List[float]:
         time_start = time.perf_counter()
 
-        x1 = input[0]
-        x2 = input[1]
-        x3 = input[2]
+        x1 = test_input[0]
+        x2 = test_input[1]
+        x3 = test_input[2]
 
         h1 = 305-100*(math.sin(x1/3)+math.sin(x2/3)+math.sin(x3/3))
         h2 = 230-75*(math.cos(x1/2.5+15)+math.cos(x2/2.5+15)+math.cos(x3/2.5+15))

@@ -124,13 +124,13 @@ class WOGAN_Model(Model):
 
         return self.modelA.predict(test)
 
-    def train_analyzer_with_batch(self, data_X, data_Y, train_settings):
+    def train_analyzer_with_batch(self, dataX, dataY, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
 
         Args:
-            data_X (np.ndarray): Array of tests of shape (N, self.input_dimensions).
-            data_Y (np.ndarray): Array of test outputs of shape (N, 1).
+            dataX (np.ndarray): Array of tests of shape (N, self.input_dimensions).
+            dataY (np.ndarray): Array of test outputs of shape (N, 1).
             train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
                                    The keys are as follows: 
                                    analyzer_epochs: How many total runs are made with the given training data.
@@ -142,7 +142,7 @@ class WOGAN_Model(Model):
 
         losses = []
         for _ in range(train_settings["analyzer_epochs"]):
-            loss = self.modelA.train_with_batch(data_X, data_Y, train_settings)
+            loss = self.modelA.train_with_batch(dataX, dataY, train_settings)
             losses.append(loss)
 
         m = np.mean(losses)
@@ -150,12 +150,12 @@ class WOGAN_Model(Model):
 
         return losses
 
-    def train_with_batch(self, data_X, train_settings=None):
+    def train_with_batch(self, dataX, dataY, train_settings=None):
         """
         Train the WGAN with a batch of training data.
 
         Args:
-            data_X (np.ndarray): Array of tests of shape (M, self.input_dimensions).
+            dataX (np.ndarray): Array of tests of shape (M, self.input_dimensions).
             train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
                                    The keys are as follows:
                                      critic_steps: How many times the critic is trained per epoch.
@@ -169,7 +169,7 @@ class WOGAN_Model(Model):
         if train_settings is None:
             train_settings = self.default_parameters["train_settings"]
 
-        data_X = torch.from_numpy(data_X).float().to(config.device)
+        data_X = torch.from_numpy(dataX).float().to(config.device)
         rng = self.search_space.rng.get_rng("torch")
 
         # Unpack values from the epochs dictionary.

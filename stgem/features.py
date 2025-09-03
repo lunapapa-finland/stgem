@@ -325,12 +325,12 @@ class FeatureVector(Feature):
         else:
             raise KeyError(key)
 
-    def set(self, values):
+    def set(self, value):
         """
         Set the values for each feature in the feature vector.
 
         Args:
-            values (iterable): The values to set for the features.
+            value (iterable): The values to set for the features.
 
         Returns:
             self: The updated FeatureVector object.
@@ -339,14 +339,14 @@ class FeatureVector(Feature):
             ValueError: If the values are not iterable or if the number of values does not match the number of features.
         """
         try:
-            iter(values)
+            iter(value)
         except TypeError as exc:
             raise ValueError("Values to be set must be iterable.") from exc
 
-        if len(values) != len(self._features):
-            raise ValueError(f"Cannot set {len(self._features)} features with {len(values)} values.")
+        if len(value) != len(self._features):
+            raise ValueError(f"Cannot set {len(self._features)} features with {len(value)} values.")
 
-        for v, f in zip(values, self._features):
+        for v, f in zip(value, self._features):
             f.set(v)
 
         return self
@@ -422,12 +422,12 @@ class FeatureVector(Feature):
             i += f.dimension
         return r
 
-    def unpack(self, nv):
+    def unpack(self, value):
         """
         Unpack the feature vector into a single flattened array of values, with each value from the normalized one [-1, 1] to the original ones.
 
         Args:
-            nv (iterable): The flattened array of packed values.
+            value (iterable): The flattened array of packed values.
 
         Returns:
             self: The updated FeatureVector object.
@@ -435,9 +435,9 @@ class FeatureVector(Feature):
         i = 0
         for f in self._features:
             if f.dimension == 1:
-                v = nv[i]
+                v = value[i]
             else:
-                v = nv[i:i + f.dimension]
+                v = value[i:i + f.dimension]
             f.unpack(v)
             i += f.dimension
         return self
@@ -527,12 +527,12 @@ class RealVector(Feature):
         m = self._min_value
         return 2 * ((x - m) / (M - m)) - 1
 
-    def unpack(self, x):
+    def unpack(self, value):
         """
         Unpack a flattened array of values in the interval [-1, 1] into the real vector.
 
         Args:
-            x (iterable): The array of packed values.
+            value (iterable): The array of packed values.
 
         Raises:
             Exception: If value range information is not set.
@@ -540,9 +540,9 @@ class RealVector(Feature):
         if not self._has_range:
             raise Exception("Cannot unpack without value range information.")
 
-        if np.isscalar(x):
-            x = [x]
-        x = np.array(x)
+        if np.isscalar(value):
+            value = [value]
+        x = np.array(value)
         M = self._max_value
         m = self._min_value
         self._value = 0.5 * ((M - m) * x + M + m)
@@ -626,7 +626,7 @@ class Signal(Feature):
         # feature, so we skip implementing it.
         raise Exception("A signal cannot be packed.")
 
-    def unpack(self, x):
+    def unpack(self, value):
         """
         Unpack the signal.
 
@@ -636,26 +636,26 @@ class Signal(Feature):
 
         raise Exception("A signal cannot be unpacked.")
 
-    def set(self, values):
+    def set(self, value):
         """
         Set the value of the signal.
 
         Args:
-            values (list or list of lists): The values to set. Can be a single list of values or a list of timestamps and values.
+            value (list or list of lists): The values to set. Can be a single list of values or a list of timestamps and values.
 
         Raises:
             ValueError: If the values do not match the expected format.
         """
         # Convert timestamps.
-        if np.isscalar(values[0]):
+        if np.isscalar(value[0]):
 
             # A single list of numbers. We interpret it as the samples and
             # create timestamps automatically according to the sampling period.
-            t = self._sampling_period * np.arange(len(values))
-            v = np.array(values)
+            t = self._sampling_period * np.arange(len(value))
+            v = np.array(value)
         else:
-            t = np.array(values[0])
-            v = np.array(values[1])
+            t = np.array(value[0])
+            v = np.array(value[1])
 
         # Convert values.
         # We truncate the samples to timestamp length.
@@ -909,12 +909,12 @@ class Real(Feature):
         m = self._min_value
         return 2 * ((self._value - m) / (M - m)) - 1
 
-    def unpack(self, x):
+    def unpack(self, value):
         """
         Unpack a value from the interval [-1, 1] to the real value range.
 
         Args:
-            x (float): The value to unpack.
+            value (float): The value to unpack.
 
         Raises:
             Exception: If value range information is not set.
@@ -925,7 +925,7 @@ class Real(Feature):
 
         M = self._max_value
         m = self._min_value
-        self._value = 0.5 * ((M - m) * x + M + m)
+        self._value = 0.5 * ((M - m) * value + M + m)
 
     def set(self, value):
         """Set the value of the real number."""

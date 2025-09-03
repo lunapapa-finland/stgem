@@ -51,5 +51,5 @@ class Model:
 
         raise NotImplementedError()
 
-    def train_with_batch(self, dataX, dataY):
+    def train_with_batch(self, dataX, dataY, train_settings):
         pass
