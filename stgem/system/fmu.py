@@ -211,7 +211,7 @@ def extract_fmu_features(model_path: str, input_representation: str = 'piecewise
         FeatureVector: input and output feature vectors, in that order.
     """
 
-    if type(model_path) != str:
+    if not isinstance(model_path, str):
         raise Exception('Model file must be a string')
     
     match input_representation:

@@ -90,7 +90,7 @@ class Analyzer_NN(Analyzer):
 
         try:
             self.loss_A = get_loss(self.loss)
-        except:
+        except Exception:
             raise
 
     def analyzer_loss(self, data_X, data_Y):

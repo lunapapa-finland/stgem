@@ -84,7 +84,7 @@ class OGAN_Model(Model):
         try:
             self.lossG = get_loss(self.generator_loss)
             self.lossD = get_loss(self.discriminator_loss)
-        except:
+        except Exception:
             raise
 
     def reset(self):

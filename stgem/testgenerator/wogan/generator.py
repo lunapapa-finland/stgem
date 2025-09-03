@@ -110,7 +110,7 @@ class WOGAN(TestGenerator):
 
         try:
             candidate_test, estimated_objective, performance = self.model_sampler(model, remaining=remaining)
-        except:
+        except Exception:
             raise
 
         return candidate_test.reshape(-1), estimated_objective, performance

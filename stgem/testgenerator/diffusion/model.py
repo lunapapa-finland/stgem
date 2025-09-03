@@ -85,7 +85,7 @@ class Diffusion_Model(Model):
     def generate_test(self, N=1):
         try:
             return self._generate_test(N, config.device)
-        except:
+        except Exception:
             raise
 
     def predict_objective(self, test, device=None):

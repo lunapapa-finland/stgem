@@ -182,14 +182,14 @@ class UNet(nn.Module):
             state_torch_global = rng.set_torch_global_rng_from()
 
         # We disable time embedding model creation if it is not needed.
-        self.time_embedding_possible = not(time_steps is None or time_embedding_dim is None)
+        self.time_embedding_possible = not (time_steps is None or time_embedding_dim is None)
 
         # Sinusoidal time embedding.
         if self.time_embedding_possible:
             self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
             try:
                 self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
-            except:
+            except Exception:
                 raise
             self.time_embedding.requires_grad_(False)
         else:

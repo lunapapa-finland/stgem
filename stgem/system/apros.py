@@ -318,7 +318,7 @@ class Apros(SystemUnderTest):
                 _createInputEntry(
                     key,
                     _DataTypeFloat,
-                    inputs[key][idx] if type(inputs[key]) == list else inputs[key]
+                    inputs[key][idx] if isinstance(inputs[key], list) else inputs[key]
                 )
                 for key in inputs
             ]

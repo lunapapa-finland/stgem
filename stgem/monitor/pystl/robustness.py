@@ -841,5 +841,6 @@ class And(STL):
             # return rho[min_idx,np.arange(len(min_idx))], _range, bounds[min_idx,np.arange(len(min_idx))]
         return np.min(rho, axis=0), _range, None
 
+
 StrictlyLessThan = LessThan
 StrictlyGreaterThan = GreaterThan

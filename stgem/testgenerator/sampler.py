@@ -46,7 +46,7 @@ class ModelSampler:
             try:
                 candidate_test = model.generate_test()
                 N_generated += 1
-            except:
+            except Exception:
                 raise
 
             if self.search_space.is_valid(candidate_test) != 1.0:
@@ -91,7 +91,7 @@ class RejectionSampler(ModelSampler):
                 try:
                     candidate_test = model.generate_test()
                     N_generated += 1
-                except:
+                except Exception:
                     raise
 
                 if self.search_space.is_valid(candidate_test) != 1.0:
