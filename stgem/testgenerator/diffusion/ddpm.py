@@ -2,7 +2,7 @@ from functools import partial
 
 import torch
 import torch.utils
-import torch.nn as nn
+from torch import nn
 
 # [0] J. Ho, A. Jain, P. Abbeel. Denoising diffusion probabilistic models. https://arxiv.org/abs/2006.11239
 # [1] A. Vaswani et al.. Attention is all you need. https://arxiv.org/abs/1706.03762

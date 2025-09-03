@@ -1,7 +1,7 @@
 import importlib
 
 import torch
-import torch.nn as nn
+from torch import nn
 from sklearn.ensemble import RandomForestRegressor
 
 from stgem import config, filter_arguments, logging, SearchSpace
