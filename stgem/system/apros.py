@@ -68,9 +68,9 @@ class _AprosBackend():
 
     # def upload_model(self, model_chunks):
     #     result = self.stub.UploadModel(model_chunks)
-    #     print('UploadModel result: {}'.format(result))
+    #     print(f'UploadModel result: {result}')
     #     if result.reply != 'Upload completed':
-    #         raise _AprosError('Uploading model failed: {}'.format(result))
+    #         raise _AprosError(f'Uploading model failed: {result}')
 
     # def set_ioset_filename(self, filename):
     #     self.ioset_filename = filename
@@ -102,8 +102,7 @@ class _AprosBackend():
             result = self.stub.HealthCheck(sc.RequestMsg(request=''))
 
         if result.statusCode != 0:
-            raise _AprosError('HealthCheck returned error code {}: {}'
-                              .format(result.statusCode, result.reply))
+            raise _AprosError(f'HealthCheck returned error code {result.statusCode}: {result.reply}')
 
     def load_ic(self, ic_name):
         try:
@@ -145,7 +144,7 @@ class _AprosBackend():
                     request='', aproscommand=command))
             except RpcError as err:
                 raise _AprosError(
-                    'gRPC error in Execute("{}"): {}'.format(command, str(err))) from err
+                    f'gRPC error in Execute("{command}"): {str(err)}') from err
 
     # def monitor_simulation_time(self, future):
     #     '''Monitor the simulation time until the future is done.'''
@@ -154,7 +153,7 @@ class _AprosBackend():
     #             time.sleep(0.1)
     #             yield sc.Empty()
     #     for msg in self.stub.MonitorSimulationTime(monitor_till_completion()):
-    #         print("Simulation time: {}".format(msg.timestamp))
+    #         print(f"Simulation time: {msg.timestamp}")
     #     print("Finished monitoring simulation time")
 
     def simulate(self, duration):
