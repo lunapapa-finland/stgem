@@ -146,7 +146,7 @@ class WOGAN_Model(Model):
             losses.append(loss)
 
         m = np.mean(losses)
-        logging.debug("Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0], losses[-1], m))
+        logging.debug(f"Analyzer epochs {train_settings['analyzer_epochs']}, Loss: {losses[0]} -> {losses[-1]} (mean {m})")
 
         return losses
 
@@ -233,7 +233,7 @@ class WOGAN_Model(Model):
 
         m1 = np.mean(C_losses)
         m2 = np.mean(gradient_penalties)
-        logging.debug("Critic steps {}, Loss: {} -> {} (mean {}), GP: {} -> {} (mean {})".format(critic_steps, C_losses[0], C_losses[-1], m1, gradient_penalties[0], gradient_penalties[-1], m2))
+        logging.debug(f"Critic steps {critic_steps}, Loss: {C_losses[0]} -> {C_losses[-1]} (mean {m1}), GP: {gradient_penalties[0]} -> {gradient_penalties[-1]} (mean {m2})")
 
         self.modelC.train(False)
 
@@ -256,7 +256,7 @@ class WOGAN_Model(Model):
             self.optimizerG.step()
 
         m = np.mean(G_losses)
-        logging.debug("Generator steps {}, Loss: {} -> {} (mean {})".format(generator_steps, G_losses[0], G_losses[-1], m))
+        logging.debug(f"Generator steps {generator_steps}, Loss: {G_losses[0]} -> {G_losses[-1]} (mean {m})")
 
         self.modelG.train(False)
 
@@ -275,7 +275,7 @@ class WOGAN_Model(Model):
 
             W_distance = real_loss - fake_loss
 
-            logging.debug("Batch W. distance: {}".format(W_distance[0]))
+            logging.debug(f"Batch W. distance: {W_distance[0]}")
 
         # Visualize the computational graph.
         # print(make_dot(G_loss, params=dict(self.modelG.named_parameters())))
