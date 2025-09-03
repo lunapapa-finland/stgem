@@ -20,7 +20,7 @@ class FMU(SystemUnderTest):
     def __init__(self, model_file: str, inputs: FeatureVector, outputs: FeatureVector) -> None:
         super().__init__()
 
-        if type(model_file) != str:
+        if not isinstance(model_file, str):
             raise Exception('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
@@ -205,7 +205,7 @@ def extract_fmu_features(model_path: str, input_representation: str = 'piecewise
         case 'piecewise linear':
             C = PiecewiseLinearSignal
         case _:
-            raise ValueError('Unknown input representation "{}".'.format(input_representation))
+            raise ValueError(f'Unknown input representation "{input_representation}".')
 
     description = read_model_description(model_path)
 
