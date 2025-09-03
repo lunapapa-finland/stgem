@@ -734,7 +734,11 @@ class PiecewiseConstantSignal(SignalRepresentation):
         duration = sum(self._piece_durations)
         if self._round_duration:
             duration = round(duration, 0)
-        return f"PiecewiseConstantSignal('{self._name}', [{self._min_value}, {self._max_value}], control_points={self._N_control_points}, duration={duration}, piece_durations={self._piece_durations}, sampling_period={self._sampling_period})"
+        return (f"PiecewiseConstantSignal('{self._name}', "
+                f"[{self._min_value}, {self._max_value}], "
+                f"control_points={self._N_control_points}, duration={duration}, "
+                f"piece_durations={self._piece_durations}, "
+                f"sampling_period={self._sampling_period})")
 
     def synthesize_signal(self):
         """
@@ -797,7 +801,11 @@ class PiecewiseLinearSignal(SignalRepresentation):
         duration = sum(self._piece_durations)
         if self._round_duration:
             duration = round(duration, 0)
-        return f"PiecewiseLinearSignal('{self._name}', [{self._min_value}, {self._max_value}], control_points={self._N_control_points}, duration={duration}, piece_durations={self._piece_durations}, sampling_period={self._sampling_period})"
+        return (f"PiecewiseLinearSignal('{self._name}', "
+                f"[{self._min_value}, {self._max_value}], "
+                f"control_points={self._N_control_points}, duration={duration}, "
+                f"piece_durations={self._piece_durations}, "
+                f"sampling_period={self._sampling_period})")
 
     def synthesize_signal(self):
         control_points = self._value

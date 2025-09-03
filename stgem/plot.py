@@ -124,10 +124,14 @@ def get_robustness_cumavg(data):
     """
     Using the cumulative average robustness score as a surrogate for the Kaplan-Meier survival curve.
     
-    We suppose the robustness scores will be positive during the initial running of several executions of the test generators due to the nature of the exploration.
-    With time (execution) goes on, the robustness scores will decrease due to the fact that the generator will have a higher chance to generate test cases
-    which can be treated as Critical task (robustness < Threshold) or even counterexamples (robustness <= 0) due to its exploitation nature.
-    Thus, using cumulated average robustness score could be a choice to synthesize the Kaplan-Meier Survival Curve.
+    We suppose the robustness scores will be positive during the initial running of several 
+    executions of the test generators due to the nature of the exploration.
+    With time (execution) goes on, the robustness scores will decrease due to the fact that 
+    the generator will have a higher chance to generate test cases which can be treated as 
+    Critical task (robustness < Threshold) or even counterexamples (robustness <= 0) due to 
+    its exploitation nature.
+    Thus, using cumulated average robustness score could be a choice to synthesize the 
+    Kaplan-Meier Survival Curve.
 
     Parameters:
         data (pd.Series): A pandas Series containing the robustness data for multiple executions given by the test results.

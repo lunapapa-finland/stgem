@@ -180,7 +180,9 @@ class FMU(SystemUnderTest):
         self.model.terminate()
         self.model.freeInstance()
 
-def extract_fmu_features(model_path: str, input_representation: str = 'piecewise constant', pieces: int = 5, duration: int = None, sampling_period: float = None) -> FeatureVector:
+def extract_fmu_features(model_path: str, input_representation: str = 'piecewise constant', 
+                        pieces: int = 5, duration: int = None, 
+                        sampling_period: float = None) -> FeatureVector:
     """Creates feature vectors for the FMU based on the model description
 
     Args:

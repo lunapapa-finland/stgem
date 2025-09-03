@@ -114,7 +114,9 @@ class DDPM(nn.Module):
         sigma = self.betas[t].sqrt()
         # Option 2 from the DDPM paper.
         #sigma = (((1 - self.alpha_bars[t-1]) / (1 - self.alpha_bars[t]))*self.betas(t)).sqrt() if t > 1 else 0
-        y = (1/self.alphas[t].sqrt()).reshape(n,1) * (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1) * self.backward(xt, t)) + sigma.reshape(n,1) * z
+        y = ((1/self.alphas[t].sqrt()).reshape(n,1) * 
+             (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1) * 
+              self.backward(xt, t)) + sigma.reshape(n,1) * z)
         
         return y
 
@@ -193,7 +195,11 @@ class UNet(nn.Module):
             self.time_embedding.requires_grad_(False)
         else:
             self.time_embedding = None
-        make_te_transformation = lambda dim_in, dim_out: nn.Sequential(nn.Linear(dim_in, dim_out), nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), nn.SiLU()) if self.time_embedding_possible else None
+        make_te_transformation = (lambda dim_in, dim_out: 
+                                 nn.Sequential(nn.Linear(dim_in, dim_out), 
+                                              nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), 
+                                              nn.SiLU()) 
+                                 if self.time_embedding_possible else None)
 
         BLOCK = partial(Block, kernel_size=3, residual_connection=residual_connection)
         
@@ -237,7 +243,9 @@ class UNet(nn.Module):
         for n, (channels_in, channels_out) in enumerate(up_parameters):
             size = upsampling_sizes[-1 - n]
             time_embedding_transformation = make_te_transformation(time_embedding_dim, 2*channels_in)
-            up_transformation = nn.ConvTranspose1d(channels_in, channels_in, 4, 2, 1) if size % 2 == 0 else nn.ConvTranspose1d(channels_in, channels_in, 3, 2, 0)
+            up_transformation = (nn.ConvTranspose1d(channels_in, channels_in, 4, 2, 1) 
+                                 if size % 2 == 0 
+                                 else nn.ConvTranspose1d(channels_in, channels_in, 3, 2, 0))
             block = nn.Sequential(
                 BLOCK(2*channels_in, channels_in),
                 BLOCK(channels_in, channels_out),

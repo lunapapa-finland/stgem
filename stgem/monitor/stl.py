@@ -201,9 +201,11 @@ class STLRobustness(Monitor):
             adjusted_max_time = int(trajectories.timestamps[-1] * sampling_period)
             self._reset_time_bounds()
             raise Exception(
-                f"The horizon {self.horizon} of the formula is too long compared to the final signal timestamp {adjusted_max_time}. The robustness cannot be computed.")
+                f"The horizon {self.horizon} of the formula is too long compared to the "
+                f"final signal timestamp {adjusted_max_time}. The robustness cannot be computed.")
 
-        robustness_signal, robustness_range, effective_range_signal = self.formula.eval(trajectories,
+        (robustness_signal, robustness_range, 
+         effective_range_signal) = self.formula.eval(trajectories,
                                                                                         signal_ranges=signal_ranges)
 
         # Reset time bounds. This allows reusing the formulas.

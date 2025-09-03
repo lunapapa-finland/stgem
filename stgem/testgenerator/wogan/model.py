@@ -233,7 +233,9 @@ class WOGAN_Model(Model):
 
         m1 = np.mean(C_losses)
         m2 = np.mean(gradient_penalties)
-        logging.debug(f"Critic steps {critic_steps}, Loss: {C_losses[0]} -> {C_losses[-1]} (mean {m1}), GP: {gradient_penalties[0]} -> {gradient_penalties[-1]} (mean {m2})")
+        logging.debug(f"Critic steps {critic_steps}, Loss: {C_losses[0]} -> {C_losses[-1]} "
+                     f"(mean {m1}), GP: {gradient_penalties[0]} -> {gradient_penalties[-1]} "
+                     f"(mean {m2})")
 
         self.modelC.train(False)
 

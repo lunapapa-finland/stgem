@@ -6,7 +6,9 @@ import torch.nn.functional as F
 class WOGAN_NN(nn.Module):
     """Base class for simple dense neural networks."""
 
-    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, hidden_activation, batch_normalization=False, layer_normalization=False, rng=None):
+    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, 
+                 hidden_activation, batch_normalization=False, layer_normalization=False, 
+                 rng=None):
         super().__init__()
 
         # The dimension of the input vector.

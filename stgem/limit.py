@@ -264,7 +264,9 @@ class GoalLimit(Limit):
 class CombinedLimit(Limit):
     """
     This class combines several Limit objects that result when the & operation is used.
-    This class ensures that ResourceLimit objects and GoalLimit objects are kept separate so that their remaining quantities can separately be queried using the methods resources_remaining and goals_remaining.
+    This class ensures that ResourceLimit objects and GoalLimit objects are kept separate 
+    so that their remaining quantities can separately be queried using the methods 
+    resources_remaining and goals_remaining.
     """
 
     def __init__(self, limits: list):

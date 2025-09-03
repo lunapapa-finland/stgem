@@ -121,6 +121,8 @@ class RejectionSampler(ModelSampler):
         best_test = heap[0][2]
         best_estimated_objective = heap[0][0]
         
-        logging.debug(f"Chose test {best_test} with predicted minimum objective {best_estimated_objective}. Generated total {N_generated} tests of which {N_invalid} were invalid.")
+        logging.debug(f"Chose test {best_test} with predicted minimum objective "
+                     f"{best_estimated_objective}. Generated total {N_generated} tests "
+                     f"of which {N_invalid} were invalid.")
 
         return best_test, best_estimated_objective, performance

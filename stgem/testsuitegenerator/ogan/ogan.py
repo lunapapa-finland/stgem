@@ -105,7 +105,8 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             # generator (uniform random search) is used according to this
             # probability instead of the OGAN generator. During the warm-up
             # period only OGAN generator is selected.
-            if self.random_exploration and self.ogan_selected > self.exploration_warm_up and self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability:
+            if (self.random_exploration and self.ogan_selected > self.exploration_warm_up and 
+                self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability):
                 generator = self.explore_generator
                 self.perform_generator_training = False
             else:
