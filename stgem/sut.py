@@ -156,8 +156,8 @@ class PythonFunctionSystemUnderTest(SystemUnderTest):
                 if isinstance(v, FeatureVector):
                     self.output_features = v._features
                     continue
-                else:
-                    add_to = self.output_features
+                
+                add_to = self.output_features
 
             if isinstance(v, (list, tuple)):
                 # multiple return parameters as list

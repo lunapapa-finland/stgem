@@ -573,14 +573,14 @@ class Until(STL):
                     effective_range_signal[current_time_pos] = left_formula_effective_range_signal[inf_min_idx]
 
                 continue
-            else:
-                if traces.timestamps[prev_lower_bound_pos - 1] == lower_bound:
-                    lower_bound_pos = prev_lower_bound_pos - 1
-                else:
-                    lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
 
-                    if lower_bound_pos < 0:
-                        raise Exception(f"No timestamp '{lower_bound}' found even though it should exist.")
+            if traces.timestamps[prev_lower_bound_pos - 1] == lower_bound:
+                lower_bound_pos = prev_lower_bound_pos - 1
+            else:
+                lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
+
+                if lower_bound_pos < 0:
+                    raise Exception(f"No timestamp '{lower_bound}' found even though it should exist.")
             # Upper bound.
             if upper_bound > traces.timestamps[-1]:
                 upper_bound_pos = len(traces.timestamps) - 1

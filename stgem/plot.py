@@ -208,20 +208,20 @@ def results_plotting(sut, results):
         if feature.name not in results.columns:
             print(f"Input feature: {feature.name} does not exist in the results set!")
             continue
-        else:
-            fig = plotting_feature(data=results[feature.name], sequence=f'Input {index + 1}', feature=feature)
-            if fig:
-                fig.show()
+        
+        fig = plotting_feature(data=results[feature.name], sequence=f'Input {index + 1}', feature=feature)
+        if fig:
+            fig.show()
 
     # Plotting each output feature's data based on the mapping between feature name and colomn name in dataframe
     for index, feature in enumerate(output_features):
         if feature.name not in results.columns:
             print(f"Output feature: {feature.name} does not exist in the results set!")
             continue
-        else:
-            fig = plotting_feature(data=results[feature.name], sequence=f'Output {index + 1}', feature=feature)
-            if fig:
-                fig.show()
+        
+        fig = plotting_feature(data=results[feature.name], sequence=f'Output {index + 1}', feature=feature)
+        if fig:
+            fig.show()
 
     # Plotting robustness survival curve
     if list(results.index) == list(range(results.index[0], results.index[0] + len(results))):
