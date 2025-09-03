@@ -1,4 +1,5 @@
-import os, time
+import os
+import time
 
 import numpy as np
 
@@ -65,7 +66,7 @@ class Matlab(SystemUnderTest):
                  init_model_file: str = None):
         super().__init__()
 
-        if type(model_file) != str:
+        if not isinstance(model_file, str):
             raise Exception('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
@@ -84,7 +85,7 @@ class Matlab(SystemUnderTest):
         self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
         if not os.path.exists(self.model_file + ".m") and not os.path.exists(self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
-            raise Exception("The file '{}.(m | mdl | slx)' does not exist.".format(self.model_file))
+            raise Exception(f"The file '{self.model_file}.(m | mdl | slx)' does not exist.")
 
         self.script = False
         if os.path.exists(self.model_file + '.m'):
@@ -93,7 +94,7 @@ class Matlab(SystemUnderTest):
 
         self.init_model_file = init_model_file
         if self.init_model_file and not os.path.exists(self.init_model_file + ".m"):
-            raise Exception("The file '{}.m' does not exist.".format(self.init_model_file))
+            raise Exception(f"The file '{self.init_model_file}.m' does not exist.")
 
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)
@@ -151,9 +152,9 @@ class Matlab(SystemUnderTest):
         assert len(values) == len(self.outputs), "Output dimension mismatch"
 
         toSet = []
-        for idx in range(len(values)):
-            assert len(values[idx]) == len(timestamps), 'Length of values and timestamps do not match'
-            toSet.append([timestamps, values[idx]] if timestamps is not None else values[idx])
+        for idx, value in enumerate(values):
+            assert len(value) == len(timestamps), 'Length of values and timestamps do not match'
+            toSet.append([timestamps, value] if timestamps is not None else value)
 
         fv.set(toSet)
         return fv
