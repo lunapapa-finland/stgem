@@ -18,7 +18,7 @@ def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="co
         random_search = "uniform"
     
     if random_search is not None and random_search not in ["uniform", "lhs"]:
-        raise ValueError("Unsupported initial random search '{}'.".format(random_search))
+        raise ValueError(f"Unsupported initial random search '{random_search}'.")
 
     match main_id:
         case "default" | "arch24":
@@ -92,7 +92,7 @@ def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="co
                 "model_parameters":         model_parameters
             }
         case _:
-            raise ValueError("Unknown identifier '{}'.".format(identifier))
+            raise ValueError(f"Unknown identifier '{identifier}'.")
         
     return tsg_parameters
 
@@ -114,7 +114,7 @@ def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolu
         random_search = "uniform"
     
     if random_search is not None and random_search not in ["uniform", "lhs"]:
-        raise ValueError("Unsupported initial random search '{}'.".format(random_search))
+        raise ValueError(f"Unsupported initial random search '{random_search}'.")
 
     match main_id:
         case "default":
@@ -189,7 +189,7 @@ def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolu
                         "train_settings": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32}
                     }
                 case _:
-                    ValueError("Unknown network type '{}'.".format(network_type))
+                    raise ValueError(f"Unknown network type '{network_type}'.")
 
             tsg_parameters = {
                 "execution_budget":         execution_budget,
@@ -283,7 +283,7 @@ def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolu
                         "train_settings": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32}
                     }
                 case _:
-                    ValueError("Unknown network type '{}'.".format(network_type))
+                    raise ValueError(f"Unknown network type '{network_type}'.")
 
             tsg_parameters = {
                 "execution_budget":               execution_budget,
@@ -298,7 +298,7 @@ def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolu
                 "model_parameters":               model_parameters
             }
         case _:
-            raise ValueError("Unknown identifier '{}'.".format(identifier))
+            raise ValueError(f"Unknown identifier '{identifier}'.")
     
     # small is the same as default, but we adjust one parameter for faster execution.
     if __debug__ and config.faster_parameters:
@@ -323,7 +323,7 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
         random_search = "uniform"
     
     if random_search is not None and random_search not in ["uniform", "lhs"]:
-        raise ValueError("Unsupported initial random search '{}'.".format(random_search))
+        raise ValueError(f"Unsupported initial random search '{random_search}'.")
 
     match main_id:
         case "default":
@@ -388,7 +388,7 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
                         }
                     }
                 case _:
-                    raise ValueError("Unknown network type '{}'.".format(network_type))
+                    raise ValueError(f"Unknown network type '{network_type}'.")
 
             model_parameters = {
                 "critic_optimizer": "Adam",
@@ -502,7 +502,7 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
                         }
                     }
                 case _:
-                    raise ValueError("Unknown network type '{}'.".format(network_type))
+                    raise ValueError(f"Unknown network type '{network_type}'.")
 
             model_parameters = {
                 "critic_optimizer": "Adam",
@@ -556,6 +556,6 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
             }
 
         case _:
-            raise ValueError("Unknown identifier '{}'.".format(identifier))
+            raise ValueError(f"Unknown identifier '{identifier}'.")
         
     return tsg_parameters
