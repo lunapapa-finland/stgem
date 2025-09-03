@@ -320,8 +320,9 @@ class FeatureVector(Feature):
             except ValueError as exc:
                 raise FeatureNotFoundError(ns[0]) from exc
             if len(ns) > 1:
-                return self._features[idx].__setitem__(".".join(ns[1:]), value)
-            self._features[idx].set(value)
+                self._features[idx].__setitem__(".".join(ns[1:]), value)
+            else:
+                self._features[idx].set(value)
         else:
             raise KeyError(key)
 
