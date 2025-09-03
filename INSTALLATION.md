@@ -1,6 +1,6 @@
-# STGEM Installation
+# stgem Installation
 
-We recommend to use a virtual environment with Python version >= 3.11. Python version 3.11 has been tested and verified to work (August 2025) with STGEM when communicating with MATLAB from Python.
+We recommend to use a virtual environment with Python version >= 3.11. Python version 3.11 has been tested and verified to work (August 2025) with stgem when communicating with MATLAB from Python.
 
 ## Installing pypi package
 
