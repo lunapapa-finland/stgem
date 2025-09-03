@@ -41,9 +41,9 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.robustness_threshold = 0.0
 
     def __str__(self):
-        str1 = "{}".format(self.random_search_proportion)
+        str1 = f"{self.random_search_proportion}"
         str2 = "reset training" if self.reset_each_training else ""
-        return "{}({},{})".format(self.__class__.__name__, str1, str2)
+        return f"{self.__class__.__name__}({str1},{str2})"
 
     def setup(self,
               sut: SystemUnderTest | None = None,
@@ -78,7 +78,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         elif self.random_search == "lhs":
             self.random_generator = RandomGenerator(LHS())
         else:
-            raise ValueError("Unknown random search '{}'.".format(self.random_search))
+            raise ValueError(f"Unknown random search '{self.random_search}'.")
         self.random_generator.setup(search_space=self.search_space)
     
     def _initialize_generator(self):
