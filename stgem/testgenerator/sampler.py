@@ -1,4 +1,5 @@
-import heapq, time
+import heapq
+import time
 
 from stgem import SearchSpace, logging, merge_dictionary
 from stgem.exceptions import GenerationException
@@ -41,7 +42,7 @@ class ModelSampler:
             # If we have already generated many tests and all have been
             # invalid, we give up.
             if N_invalid >= self.invalid_threshold:
-                raise GenerationException("Could not generate a valid test within {} tests.".format(N_invalid))
+                raise GenerationException(f"Could not generate a valid test within {N_invalid} tests.")
             
             try:
                 candidate_test = model.generate_test()
@@ -84,7 +85,7 @@ class RejectionSampler(ModelSampler):
                 # If we have already generated many tests and all have been
                 # invalid, we give up.
                 if N_invalid >= self.invalid_threshold:
-                    raise GenerationException("Could not generate a valid test within {} tests.".format(N_invalid))
+                    raise GenerationException(f"Could not generate a valid test within {N_invalid} tests.")
 
                 # Generate several tests along with their objective estimates
                 # as long as a valid test is found.
@@ -120,6 +121,6 @@ class RejectionSampler(ModelSampler):
         best_test = heap[0][2]
         best_estimated_objective = heap[0][0]
         
-        logging.debug("Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(best_test, best_estimated_objective, N_generated, N_invalid))
+        logging.debug(f"Chose test {best_test} with predicted minimum objective {best_estimated_objective}. Generated total {N_generated} tests of which {N_invalid} were invalid.")
 
         return best_test, best_estimated_objective, performance
