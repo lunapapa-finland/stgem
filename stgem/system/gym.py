@@ -51,7 +51,7 @@ class GYM(SystemUnderTest):
             inputs.append(feature.synthesize_signal())
 
         timestamps = inputs[0][0]
-        if type(self.env.action_space) == Discrete:
+        if isinstance(self.env.action_space, Discrete):
             values = np.int64([np.round(input[1], 0) for input in inputs])
         else:
             values = [input[1] for input in inputs]
@@ -83,7 +83,7 @@ class GYM(SystemUnderTest):
         observation, info = self.reset()
         results.append((time, *observation))
 
-        if type(self.env.action_space) == Box:
+        if isinstance(self.env.action_space, Box):
             inputs = inputs[..., np.newaxis]
 
         while time < stop_time:
@@ -140,13 +140,13 @@ def extract_gym_features(env, time_steps: int) -> FeatureVector:
     output_features = []
 
     # Input is usually of the type Discrete or Box
-    if type(env.action_space) == Discrete:
-        input_features.append(PiecewiseConstantSignal(name=f'action',
+    if isinstance(env.action_space, Discrete):
+        input_features.append(PiecewiseConstantSignal(name='action',
                                                       piece_durations=[1] * time_steps,
                                                       min_value=0,
                                                       max_value=env.action_space.n - 1))
 
-    elif type(env.action_space) == Box:
+    elif isinstance(env.action_space, Box):
         for i in range(env.action_space.shape[0]):
             input_features.append(PiecewiseConstantSignal(name=f'action_{i}',
                                                           piece_durations=[1] * time_steps,
