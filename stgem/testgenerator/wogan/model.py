@@ -169,7 +169,7 @@ class WOGAN_Model(Model):
         if train_settings is None:
             train_settings = self.default_parameters["train_settings"]
 
-        data_X = torch.from_numpy(dataX).float().to(config.device)
+        dataX = torch.from_numpy(dataX).float().to(config.device)
         rng = self.search_space.rng.get_rng("torch")
 
         # Unpack values from the epochs dictionary.
@@ -188,10 +188,10 @@ class WOGAN_Model(Model):
         for m in range(critic_steps):
             # Here the mini batch size of the WGAN-GP is set to be the number
             # of training samples for the critic
-            M = data_X.shape[0]
+            M = dataX.shape[0]
 
             # Loss on real data.
-            real_inputs = data_X
+            real_inputs = dataX
             real_outputs = self.modelC(real_inputs)
             real_loss = real_outputs.mean(0)
 
@@ -265,7 +265,7 @@ class WOGAN_Model(Model):
         report_wd = self.report_wd if "report_wd" in self.parameters else False
         if report_wd:
             # Same as above in critic training.
-            real_inputs = data_X
+            real_inputs = dataX
             real_outputs = self.modelC(real_inputs)
             real_loss = real_outputs.mean(0)
 

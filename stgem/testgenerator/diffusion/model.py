@@ -101,7 +101,7 @@ class Diffusion_Model(Model):
 
         return 0
 
-    def train_ddpm_with_batch(self, data_X):
+    def train_ddpm_with_batch(self, dataX):
         # Save the training mode for later restoring.
         training = self.modelDDPM.training
         self.modelDDPM.train(True)
@@ -109,7 +109,7 @@ class Diffusion_Model(Model):
         rng = self.search_space.rng.get_rng("torch")
 
         # Training data.
-        x0 = torch.from_numpy(data_X).float().to(config.device)
+        x0 = torch.from_numpy(dataX).float().to(config.device)
         n = len(x0)
         # True noise to each image.
         noise = torch.randn(x0.size(), generator=rng, device=config.device)

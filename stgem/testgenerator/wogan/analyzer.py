@@ -93,13 +93,13 @@ class Analyzer_NN(Analyzer):
         except Exception as e:
             raise RuntimeError(f"Failed to initialize WOGAN analyzer loss function '{self.loss}': {e}") from e
 
-    def analyzer_loss(self, data_X, data_Y):
+    def analyzer_loss(self, dataX, dataY):
         """
-        Computes the analyzer loss for data_X given real outputs data_Y.
+        Computes the analyzer loss for dataX given real outputs dataY.
         """
 
         # Compute the configured loss.
-        model_loss = self.loss_A(data_X, data_Y)
+        model_loss = self.loss_A(dataX, dataY)
 
         # Compute L2 regularization if needed.
         l2_regularization = 0
@@ -113,14 +113,14 @@ class Analyzer_NN(Analyzer):
 
         return A_loss
 
-    def _train_with_batch(self, data_X, data_Y, train_settings):
+    def _train_with_batch(self, dataX, dataY, train_settings):
         # Save the training modes for later restoring.
         training_A = self.modelA.training
 
         # Train the analyzer.
         # ---------------------------------------------------------------------
         self.modelA.train(True)
-        A_loss = self.analyzer_loss(self.modelA(data_X), data_Y)
+        A_loss = self.analyzer_loss(self.modelA(dataX), dataY)
         self.optimizerA.zero_grad()
         A_loss.backward()
         self.optimizerA.step()
@@ -145,9 +145,9 @@ class Analyzer_NN(Analyzer):
             train_settings (bool)
         """
 
-        data_X = torch.from_numpy(dataX).float().to(config.device)
-        data_Y = torch.from_numpy(dataY).float().to(config.device)
-        return self._train_with_batch(data_X, data_Y, train_settings)
+        dataX = torch.from_numpy(dataX).float().to(config.device)
+        dataY = torch.from_numpy(dataY).float().to(config.device)
+        return self._train_with_batch(dataX, dataY, train_settings)
 
     def predict(self, test):
         """
@@ -181,21 +181,21 @@ class Analyzer_NN_classifier(Analyzer_NN):
         Z = (Y * self.classes).int()
         return (Z - (Z == self.classes).int()).long()
 
-    def train_with_batch(self, data_X, data_Y, train_settings):
+    def train_with_batch(self, dataX, dataY, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
 
         Args:
-            data_X (np.ndarray):   Array of tests of shape
+            dataX (np.ndarray):   Array of tests of shape
                 (N, self.modelA.input_shape).
-            data_Y (np.ndarray):   Array of test outputs of shape (N, 1).
+            dataY (np.ndarray):   Array of test outputs of shape (N, 1).
             train_settings (dict): A dictionary for setting up the training.
                 Currently all keys are ignored.
         """
 
-        data_X = torch.from_numpy(data_X).float().to(config.device)
-        data_Y = self.put_to_class(torch.from_numpy(data_Y).float().to(config.device))
-        return self._train_with_batch(data_X, data_Y)
+        dataX = torch.from_numpy(dataX).float().to(config.device)
+        dataY = self.put_to_class(torch.from_numpy(dataY).float().to(config.device))
+        return self._train_with_batch(dataX, dataY)
 
     def predict(self, test):
         """
