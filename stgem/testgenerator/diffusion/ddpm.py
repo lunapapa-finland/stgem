@@ -17,7 +17,7 @@ def ensure_proper_time_tensor(t, samples=None, device=None):
     elif torch.is_tensor(t):
         t = t.to(device)
     else:
-        raise ValueError("Unsupported time step of type '{}'.".format(type(t)))
+        raise ValueError(f"Unsupported time step of type '{type(t)}'.")
 
     return t
 
@@ -25,7 +25,7 @@ def check_time_tensor(t, max=None):
     if torch.any(t < 0):
         raise ValueError("Time steps must be nonnegative.")
     if max is not None and torch.any(t > max):
-        raise ValueError("Time steps must be bounded by {}.".format(max))
+        raise ValueError(f"Time steps must be bounded by {max}.")
 
 class DDPM(nn.Module):
     """This implements the diffusion model of the paper [0]. The forward
@@ -259,18 +259,18 @@ class UNet(nn.Module):
             raise Exception("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
         
         x = x.to(self.device)
-        self.debug("x of shape {}".format(x.shape))
+        self.debug(f"x of shape {x.shape}")
         # Ensure proper channels in the input.
         if len(x.shape) == 2:
             x = x.reshape(x.shape[0], 1, -1)
         elif len(x.shape) == 1:
             x = x.reshape(1, 1, -1)
-        self.debug("x reshaped to shape {}".format(x.shape))
+        self.debug(f"x reshaped to shape {x.shape}")
         
         timestep = timestep.to(self.device) if timestep is not None else None
         t = self.time_embedding(timestep) if timestep is not None else None
         if t is not None:
-            self.debug("Time embedding of shape {}.".format(t.shape))
+            self.debug(f"Time embedding of shape {t.shape}.")
         
         # Go down the UNet. We use residual block + downsampling except we
         # omit the last downsampling.
@@ -279,37 +279,37 @@ class UNet(nn.Module):
         for n, (time_embedding_transformation, block, downsample) in enumerate(self.down_blocks):
             if t is not None:
                 te = time_embedding_transformation(t)
-                self.debug("Time embedding transformed to shape {}".format(te.shape))
+                self.debug(f"Time embedding transformed to shape {te.shape}")
                 te = te.reshape(x.shape[0],-1,1)
-                self.debug("Reshaped the transformed time embedding to shape {}.".format(te.shape))
+                self.debug(f"Reshaped the transformed time embedding to shape {te.shape}.")
                 x = x + te
             self.debug("Added this to x.")
-            self.debug("x of shape {} into block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} into block.")
             x = block(x)
-            self.debug("x of shape {} out from block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} out from block.")
             # Do not downsample and save left input when at the very bottom.
             if n < len(self.down_blocks) - 1:
                 left_inputs.append(x)
                 x = downsample(x)
-            self.debug("Downsampled x to shape {}.".format(x.shape))
+            self.debug(f"Downsampled x to shape {x.shape}.")
             self.debug("")
 
         self.debug("Starting right part...")
         for n, (time_embedding_transformation, block, upsample) in enumerate(self.up_blocks):
             if t is not None:
                 te = time_embedding_transformation(t)
-                self.debug("Transformed the time embedding to shape {}.".format(te.shape))
-            self.debug("Umpsampling x of shape {}.".format(x.shape))
+                self.debug(f"Transformed the time embedding to shape {te.shape}.")
+            self.debug(f"Umpsampling x of shape {x.shape}.")
             y = torch.cat((left_inputs[-1-n], upsample(x)), dim=1)
-            self.debug("Concatenated upsampled with a left input of size to get shape {}.".format(left_inputs[-1-n].shape))
+            self.debug(f"Concatenated upsampled with a left input of size to get shape {left_inputs[-1-n].shape}.")
             if t is not None:
                 y = y + te.reshape(x.shape[0],-1,1)
             self.debug("Added this to x.")
-            self.debug("x of shape {} into block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} into block.")
             x = block(y)
-            self.debug("x of shape {} out from block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} out from block.")
 
         x = self.final(x)
         x = x.squeeze(1) # Remove the channel.
-        self.debug("Final x shape {}.".format(x.shape))
+        self.debug(f"Final x shape {x.shape}.")
         return x
