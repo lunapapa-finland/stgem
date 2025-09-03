@@ -44,10 +44,10 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.robustness_threshold = 0.0
 
     def __str__(self):
-        str1 = "{} {}".format(self.random_search, self.random_search_proportion)
+        str1 = f"OGAN {self.random_search}, {self.random_search_proportion}"
         str2 = "reset training" if self.reset_each_training else ""
-        str3 = ",θ={}".format(self.random_exploration_probability) if self.random_exploration else ""
-        return "{}({},{}{})".format(self.__class__.__name__, str1, str2, str3)
+        str3 = f",θ={self.random_exploration_probability}" if self.random_exploration else ""
+        return f"{self.__class__.__name__}({str1},{str2}{str3})"
 
     def setup(self,
               sut: SystemUnderTest | None = None,
@@ -73,7 +73,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             case "lhs":
                 random_model = LHS({"samples": self.lhs_samples})
             case _:
-                raise ValueError("Unknown random search type '{}'.".format(self.random_search_lower))
+                raise ValueError(f"Unknown random search type '{self.random_search_lower}'.")
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
 
