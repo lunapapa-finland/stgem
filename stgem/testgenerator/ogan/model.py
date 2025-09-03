@@ -77,7 +77,7 @@ class OGAN_Model(Model):
                         return (torch.abs(g(0.98*X + 0.01) - g(0.98*Y + 0.01)) + L*torch.abs(g((1 + X - Y) / 2))).mean()
                 loss = f
             else:
-                raise Exception("Unknown loss function '{}'.".format(loss_s))
+                raise Exception(f"Unknown loss function '{loss_s}'.")
 
             return loss
 
@@ -208,7 +208,7 @@ class OGAN_Model(Model):
 
         m = np.mean(D_losses)
         if discriminator_epochs > 0:
-            logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0], D_losses[-1], m))
+            logging.debug(f"Discriminator epochs {discriminator_epochs}, Loss: {D_losses[0]} -> {D_losses[-1]} (mean {m})")
 
         self.modelD.train(False)
 
@@ -257,7 +257,7 @@ class OGAN_Model(Model):
         m = np.mean(G_losses)
         if self.noise_batch_size > 0:
             logging.debug(
-                "Generator steps {}, Loss: {} -> {}, mean {}".format(self.noise_batch_size // generator_batch_size + 1, G_losses[0], G_losses[-1], m))
+                f"Generator steps {self.noise_batch_size // generator_batch_size + 1}, Loss: {G_losses[0]} -> {G_losses[-1]}, mean {m}")
 
         self.modelG.train(False)
 
