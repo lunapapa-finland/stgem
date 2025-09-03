@@ -84,8 +84,8 @@ class OGAN_Model(Model):
         try:
             self.lossG = get_loss(self.generator_loss)
             self.lossD = get_loss(self.discriminator_loss)
-        except Exception:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to initialize OGAN loss functions: {e}") from e
 
     def reset(self):
         self._initialize(hard_reset=True)

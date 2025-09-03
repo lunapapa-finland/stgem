@@ -43,7 +43,7 @@ class Random(TestGenerator):
 
         try:
             candidate_test, estimated_objective, performance = self.model_sampler(model, remaining=remaining)
-        except Exception:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Random model sampling failed: {e}") from e
 
         return candidate_test.reshape(-1), estimated_objective, performance

@@ -90,8 +90,8 @@ class Analyzer_NN(Analyzer):
 
         try:
             self.loss_A = get_loss(self.loss)
-        except Exception:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to initialize WOGAN analyzer loss function '{self.loss}': {e}") from e
 
     def analyzer_loss(self, data_X, data_Y):
         """

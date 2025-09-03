@@ -85,8 +85,8 @@ class Diffusion_Model(Model):
     def generate_test(self, N=1):
         try:
             return self._generate_test(N, config.device)
-        except Exception:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to generate test with N={N}: {e}") from e
 
     def predict_objective(self, test, device=None):
         if self.modelA is None:

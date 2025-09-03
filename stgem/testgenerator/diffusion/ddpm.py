@@ -189,8 +189,8 @@ class UNet(nn.Module):
             self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
             try:
                 self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
-            except Exception:
-                raise
+            except Exception as e:
+                raise RuntimeError(f"Failed to initialize time embedding weights: {e}") from e
             self.time_embedding.requires_grad_(False)
         else:
             self.time_embedding = None

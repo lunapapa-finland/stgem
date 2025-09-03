@@ -46,8 +46,8 @@ class ModelSampler:
             try:
                 candidate_test = model.generate_test()
                 N_generated += 1
-            except Exception:
-                raise
+            except Exception as e:
+                raise RuntimeError(f"Model test generation failed after {N_generated} attempts: {e}") from e
 
             if self.search_space.is_valid(candidate_test) != 1.0:
                 N_invalid += 1
@@ -91,8 +91,8 @@ class RejectionSampler(ModelSampler):
                 try:
                     candidate_test = model.generate_test()
                     N_generated += 1
-                except Exception:
-                    raise
+                except Exception as e:
+                    raise RuntimeError(f"Model test generation failed during objective-based sampling after {N_generated} attempts: {e}") from e
 
                 if self.search_space.is_valid(candidate_test) != 1.0:
                     N_invalid += 1
