@@ -33,7 +33,7 @@ def debug(msg):
         module_name = inspect.getmodule(parent_frame).__name__
     else:
         module_name = ""
-    print("{}: {}".format(module_name, msg))
+    print(f"{module_name}: {msg}")
 
 
 def info(msg):
