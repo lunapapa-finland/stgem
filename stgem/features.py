@@ -281,7 +281,7 @@ class FeatureVector(Feature):
                 return self._features[key]
             return self._features[key]._value
 
-        elif isinstance(key, str):
+        if isinstance(key, str):
             ns = key.split(".")
             try:
                 idx = self.names.index(ns[0])
@@ -292,8 +292,8 @@ class FeatureVector(Feature):
             if isinstance(self._features[idx], FeatureVector):
                 return self._features[idx]
             return self._features[idx]._value
-        else:
-            raise KeyError(key)
+        
+        raise KeyError(key)
 
     def __setitem__(self, key, value):
         """
@@ -320,8 +320,7 @@ class FeatureVector(Feature):
                 raise FeatureNotFoundError(ns[0])
             if len(ns) > 1:
                 return self._features[idx].__setitem__(".".join(ns[1:]), value)
-            else:
-                self._features[idx].set(value)
+            self._features[idx].set(value)
         else:
             raise KeyError(key)
 
@@ -503,8 +502,7 @@ class RealVector(Feature):
         """Return the range of the real vector."""
         if self._has_range:
             return [self._min_value, self._max_value]
-        else:
-            return None
+        return None
 
     def pack(self):
         """
@@ -612,8 +610,7 @@ class Signal(Feature):
 
         if self._has_range:
             return [self._min_value, self._max_value]
-        else:
-            return None
+        return None
 
     def pack(self):
         """
@@ -882,8 +879,7 @@ class Real(Feature):
 
         if self._has_range:
             return [self._min_value, self._max_value]
-        else:
-            return None
+        return None
 
     def __str__(self):
         """Return a string representation of the real value."""

@@ -22,10 +22,9 @@ class Analyzer:
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
-        elif "parameters" in self.__dict__ and name in self.parameters:
+        if "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-        else:
-            raise AttributeError(name)
+        raise AttributeError(name)
 
     def setup(self, rng=None):
         self.rng = rng

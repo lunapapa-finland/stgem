@@ -159,8 +159,7 @@ class Block(nn.Module):
         y = self.activation(y)
         if self.residual_connection:
             return y + self.residual_transformation(x)
-        else:
-            return y
+        return y
 
 class UNet(nn.Module):
     """Simple UNet model that starts from 8 channels on top and doubles the

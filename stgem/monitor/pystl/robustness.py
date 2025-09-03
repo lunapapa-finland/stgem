@@ -215,8 +215,7 @@ class Traces:
 
         if self.timestamps[middle] == t:
             return middle
-        else:
-            return -1
+        return -1
 
 class TreeIterator:
 
@@ -287,10 +286,9 @@ class Sum(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            A = left_range[0] + right_range[0]
-            B = left_range[1] + right_range[1]
-            return [A, B]
+        A = left_range[0] + right_range[0]
+        B = left_range[1] + right_range[1]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -314,10 +312,9 @@ class Subtract(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            A = left_range[0] - right_range[1]
-            B = left_range[1] - right_range[0]
-            return [A, B]
+        A = left_range[0] - right_range[1]
+        B = left_range[1] - right_range[0]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -341,10 +338,9 @@ class Multiply(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            A = left_range[0] * right_range[0]
-            B = left_range[1] * right_range[1]
-            return [A, B]
+        A = left_range[0] * right_range[0]
+        B = left_range[1] * right_range[1]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -368,14 +364,13 @@ class Divide(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            if right_range[1] == 0:
-                raise Exception("Cannot determine a finite range for division as the right formula upper bound is 0.")
-            if right_range[0] == 0:
-                raise Exception("Cannot determine a finite range for division as the right formula lower bound is 0.")
-            A = left_range[0] / right_range[1]
-            B = left_range[1] / right_range[0]
-            return [A, B]
+        if right_range[1] == 0:
+            raise Exception("Cannot determine a finite range for division as the right formula upper bound is 0.")
+        if right_range[0] == 0:
+            raise Exception("Cannot determine a finite range for division as the right formula lower bound is 0.")
+        A = left_range[0] / right_range[1]
+        B = left_range[1] / right_range[0]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -403,10 +398,9 @@ class GreaterThan(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            A = left_range[0] - right_range[1]
-            B = left_range[1] - right_range[0]
-            return [A, B]
+        A = left_range[0] - right_range[1]
+        B = left_range[1] - right_range[0]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -434,10 +428,9 @@ class LessThan(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            A = right_range[0] - left_range[1]
-            B = right_range[1] - left_range[0]
-            return [A, B]
+        A = right_range[0] - left_range[1]
+        B = right_range[1] - left_range[0]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -461,16 +454,13 @@ class Abs(Atom):
     def _compute_range(self, _range):
         if _range is None:
             return None
-        else:
-            A = _range[0]
-            B = _range[1]
-            if A <= 0:
-                if B > 0:
-                    return [0, B]
-                else:
-                    return [-B, -A]
-            else:
-                return [A, B]
+        A = _range[0]
+        B = _range[1]
+        if A <= 0:
+            if B > 0:
+                return [0, B]
+            return [-B, -A]
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         formula_robustness, _range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -494,14 +484,13 @@ class Equals(Atom):
     def _compute_range(self, _range):
         if _range is None:
             return None
-        else:
-            # Make sure that 1 is included in the interval.
-            _range = _range.copy()
-            if _range[0] > 1:
-                _range[0] = 1
-            elif _range[1] < 1:
-                _range[1] = 1
-            return _range
+        # Make sure that 1 is included in the interval.
+        _range = _range.copy()
+        if _range[0] > 1:
+            _range[0] = 1
+        elif _range[1] < 1:
+            _range[1] = 1
+        return _range
 
     def eval(self, traces, signal_ranges=None):
         robustness, _range, _ = self.formula_robustness.eval(traces, signal_ranges)
@@ -547,10 +536,9 @@ class Until(STL):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        else:
-            A = max(left_range[1], right_range[1])
-            B = min(left_range[0], right_range[0])
-            return [A, B]
+        A = max(left_range[1], right_range[1])
+        B = min(left_range[0], right_range[0])
+        return [A, B]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, left_formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
@@ -755,8 +743,7 @@ class Not(STL):
     def _compute_range(self, _range):
         if _range is None:
             return None
-        else:
-            return [-1*_range[1], -1*_range[0]]
+        return [-1*_range[1], -1*_range[0]]
 
     def eval(self, traces, signal_ranges=None):
         formula_robustness, _range, formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
@@ -852,8 +839,7 @@ class And(STL):
             # d[idx_p] = rho[idx_p] / bounds[idx_p,1]
             # min_idx = np.argmin(d, axis=0)
             # return rho[min_idx,np.arange(len(min_idx))], _range, bounds[min_idx,np.arange(len(min_idx))]
-        else:
-            return np.min(rho, axis=0), _range, None
+        return np.min(rho, axis=0), _range, None
 
 StrictlyLessThan = LessThan
 StrictlyGreaterThan = GreaterThan

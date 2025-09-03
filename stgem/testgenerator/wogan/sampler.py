@@ -27,10 +27,9 @@ class Sampler:
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
-        elif "parameters" in self.__dict__ and name in self.parameters:
+        if "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-        else:
-            raise AttributeError(name)
+        raise AttributeError(name)
 
     def __call__(self, N, objectives, remaining, new=None):
         """A function that returns N indices to objectives which represent a
@@ -108,10 +107,8 @@ class SBST_Sampler(Sampler):
         if x <= M:
             if x < M:
                 return int( (self.bins)/(M - m) * (x - m) )
-            else:
-                return self.bins - 1
-        else:
-            return self.bins
+            return self.bins - 1
+        return self.bins
 
     def bin_weights(self, shift):
         """Get unnormalized weights for bins."""

@@ -23,16 +23,16 @@ class stlParserVisitor(ParseTreeVisitor):
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator == "<=":
             return LessThan(phi1, phi2)
-        elif operator == ">=":
+        if operator == ">=":
             return GreaterThan(phi1, phi2)
-        elif operator == "<":
+        if operator == "<":
             return StrictlyLessThan(phi1, phi2)
-        elif operator == ">":
+        if operator == ">":
             return StrictlyGreaterThan(phi1, phi2)
-        elif operator == "==":
+        if operator == "==":
             return Equals(phi1, phi2)
-        else:  # !=
-            return Not(Equals(phi1, phi2))
+        # !=
+        return Not(Equals(phi1, phi2))
 
     # Visit a parse tree produced by stlParser#signalExpr.
     def visitSignalExpr(self, ctx: stlParser.SignalExprContext):
@@ -117,10 +117,9 @@ class stlParserVisitor(ParseTreeVisitor):
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator in ["implies", "->"]:
             return Implication(phi1, phi2)
-        elif operator in ["iff", "<->"]:
+        if operator in ["iff", "<->"]:
             raise NotImplementedError("Equivalence not implemented.")
-        else:
-            raise ValueError(f"Unsupported operator: {operator}")
+        raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#opOrExpr.
     def visitOpOrExpr(self, ctx: stlParser.OpOrExprContext):
@@ -164,10 +163,9 @@ class stlParserVisitor(ParseTreeVisitor):
         signal2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator == "+":
             return Sum(signal1, signal2)
-        elif operator == "-":
+        if operator == "-":
             return Subtract(signal1, signal2)
-        else:
-            raise ValueError(f"Unsupported operator: {operator}")
+        raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#signalNumber.
     def visitSignalNumber(self, ctx: stlParser.SignalNumberContext):
@@ -181,10 +179,9 @@ class stlParserVisitor(ParseTreeVisitor):
         signal2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator == "*":
             return Multiply(signal1, signal2)
-        elif operator == "/":
+        if operator == "/":
             return Divide(signal1, signal2)
-        else:
-            raise ValueError(f"Unsupported operator: {operator}")
+        raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#interval.
     def visitInterval(self, ctx: stlParser.IntervalContext):

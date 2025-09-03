@@ -224,9 +224,8 @@ class STLRobustness(Monitor):
         if isinstance(obj, FeatureVector):
             return self._evaluate_signal_fv(obj, sampling_period=sampling_period,
                                             strict_horizon_check=strict_horizon_check, scale=scale)
-        else:
-            return self._evaluate_signal_dict(obj, sampling_period=sampling_period,
-                                              strict_horizon_check=strict_horizon_check, scale=scale)
+        return self._evaluate_signal_dict(obj, sampling_period=sampling_period,
+                                          strict_horizon_check=strict_horizon_check, scale=scale)
 
     def __call__(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None,
                  scale: bool = None) -> float:
@@ -279,14 +278,13 @@ def robustness(obj, formula, strict_horizon_check=True, scale=default):
             scale = True
         m = STLRobustness(formula)
         return m(obj, scale=scale)
-    elif isinstance(obj, dict):
+    if isinstance(obj, dict):
         if scale is default:
             scale = False
         assert not scale, "Dictionary has no scale information."
         m = STLRobustness(formula)
         return m(obj, scale=scale)
-    else:
-        raise ValueError("Unknown object type.")
+    raise ValueError("Unknown object type.")
 
 
 robustness_monitor = STLRobustness

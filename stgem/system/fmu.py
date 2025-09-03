@@ -172,8 +172,7 @@ class FMU(SystemUnderTest):
     def getReal(self, vrs):
         if self.version == 3:
             return self.model.getFloat64(vrs)
-        else:
-            return self.model.getReal(vrs)
+        return self.model.getReal(vrs)
 
     def __del__(self):
         # Free the model resources

@@ -210,9 +210,8 @@ def as_SystemUnderTest(sut_or_function: Union[SystemUnderTest, types.FunctionTyp
 
     if isinstance(sut_or_function, SystemUnderTest):
         return sut_or_function
-    elif isinstance(sut_or_function, types.FunctionType):
+    if isinstance(sut_or_function, types.FunctionType):
         # check if it is an actual Python function.
         # We should *not* use callable for this
         return PythonFunctionSystemUnderTest(sut_or_function)
-    else:
-        raise ValueError("Unknown type.")
+    raise ValueError("Unknown type.")

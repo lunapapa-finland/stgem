@@ -111,13 +111,13 @@ def plotting_feature(data, sequence, feature):
 
         return plotting(formated_data, sequence)
 
-    elif isinstance(feature, Signal):
+    if isinstance(feature, Signal):
         return plotting(data, sequence)
 
-    elif isinstance(feature, Real):
+    if isinstance(feature, Real):
         return None
-    else:
-        raise Exception("Unknown Feature object")
+    
+    raise Exception("Unknown Feature object")
 
 
 def get_robustness_cumavg(data):
