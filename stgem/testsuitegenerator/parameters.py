@@ -1,6 +1,6 @@
 from stgem import config
 
-def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="convolution"):
+def get_DIFFUSION_parameters(identifier, execution_budget=None):
     """Returns preset Diffusion test suite generator parameters according to
     the given identifier. Different initial random searches can be specified
     with a suffix like '_lhs'. The default initial random search is uniform
@@ -11,7 +11,7 @@ def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="co
 
     if "_" in identifier:
         identifier, random_search = identifier.split("_")
-        main_id = main_id.lower()
+        main_id = identifier.lower()
         random_search = random_search.lower()
     else:
         main_id = identifier.lower()
