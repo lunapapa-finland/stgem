@@ -126,7 +126,7 @@ class Diffusion_Model(Model):
         loss.backward()
         self.optimizerDDPM.step()
 
-        logging.debug("DDPM batch loss: {}".format(loss.item()))
+        logging.debug(f"DDPM batch loss: {loss.item}")
 
         self.modelDDPM.train(training)
 
