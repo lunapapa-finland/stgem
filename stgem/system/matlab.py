@@ -9,8 +9,8 @@ from stgem.sut import SystemUnderTest
 try:
     import matlab
     import matlab.engine
-except ImportError:
-    raise Exception("Error importing Python Matlab engine.")
+except ImportError as exc:
+    raise Exception("Error importing Python Matlab engine.") from exc
 
 class Matlab(SystemUnderTest):
     """Generic class for using Matlab m files or Simulink models.

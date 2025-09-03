@@ -316,8 +316,8 @@ class FeatureVector(Feature):
             ns = key.split(".")
             try:
                 idx = self.names.index(ns[0])
-            except ValueError:
-                raise FeatureNotFoundError(ns[0])
+            except ValueError as exc:
+                raise FeatureNotFoundError(ns[0]) from exc
             if len(ns) > 1:
                 return self._features[idx].__setitem__(".".join(ns[1:]), value)
             self._features[idx].set(value)
@@ -339,8 +339,8 @@ class FeatureVector(Feature):
         """
         try:
             iter(values)
-        except TypeError:
-            raise ValueError("Values to be set must be iterable.")
+        except TypeError as exc:
+            raise ValueError("Values to be set must be iterable.") from exc
 
         if len(values) != len(self._features):
             raise ValueError(f"Cannot set {len(self._features)} features with {len(values)} values.")
@@ -559,8 +559,8 @@ class RealVector(Feature):
 
         try:
             iter(value)
-        except TypeError:
-            raise ValueError("Values must be iterable.")
+        except TypeError as exc:
+            raise ValueError("Values must be iterable.") from exc
         v = np.array(value)
         if len(v) != self.dimension:
             raise ValueError(f"Expected a value of dimension {self.dimension} got {len(v)}.")

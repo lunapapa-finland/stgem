@@ -228,8 +228,8 @@ class TreeIterator:
             self.nodes += node.formulas
 
             return node
-        except IndexError:
-            raise StopIteration
+        except IndexError as exc:
+            raise StopIteration from exc
 
 class STL:
     """Base class for all logical operations and atoms."""
