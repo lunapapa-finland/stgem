@@ -8,15 +8,14 @@ class GeneratorNetwork(nn.Module):
 
     def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation, rng=None):
         super().__init__()
-        
-        # The dimension of the input vector.
+
+        # The number of noise dimensions is also the number of input dimensions.
         self.input_shape = noise_dim
-        # The dimension of the output vector.
+        # Dimension of the output vector.
         self.output_shape = output_shape
-        # List of numbers of neurons in the hidden layers.
+        # List of the numbers of neurons in the hidden layers.
         self.hidden_neurons = hidden_neurons
-        
-        # This ensures determinism.
+
         if rng is not None:
             state_torch_global = rng.set_torch_global_rng_from()
 
@@ -26,8 +25,8 @@ class GeneratorNetwork(nn.Module):
                        "sigmoid": torch.sigmoid,
                        "tanh": torch.tanh}
 
-        if not hidden_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(hidden_activation))
+        if hidden_activation not in activations:
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")
         self.hidden_activation = activations[hidden_activation]
 
         self.layers = nn.ModuleList()
@@ -88,8 +87,8 @@ class DiscriminatorNetwork(nn.Module):
                        "sigmoid": torch.sigmoid,
                        "tanh": torch.tanh}
 
-        if not hidden_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(hidden_activation))
+        if hidden_activation not in activations:
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")
         self.hidden_activation = activations[hidden_activation]
 
         self.layers = nn.ModuleList()
@@ -120,7 +119,7 @@ class DiscriminatorNetwork(nn.Module):
         elif a == "sigmoid":
             self.output_activation = torch.sigmoid
         else:
-            raise Exception("Unknown output activation function '{}'.".format(a))
+            raise Exception(f"Unknown output activation function '{a}'.")
 
         # Restore the RNG.
         if rng is not None:
@@ -176,8 +175,8 @@ class DiscriminatorNetwork1dConv(nn.Module):
                        "tanh": torch.tanh}
 
         # Convolution activation function.
-        if not convolution_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(convolution_activation))
+        if convolution_activation not in activations:
+            raise Exception(f"Unknown activation function '{convolution_activation}'.")
         self.convolution_activation = activations[convolution_activation]
 
         # Define the convolutional layers and maxpool layers. Compute
