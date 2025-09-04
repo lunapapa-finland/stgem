@@ -71,7 +71,7 @@ class FMU(SystemUnderTest):
         else:
             raise Exception(f'Unsupported FMI version: {self.version}')
 
-    def _prepare_binaries(self, model_file, description):
+    def _prepare_binaries(self, model_file, _description):
         """Prepare FMU binaries, compiling if necessary."""
         import sys
         import os

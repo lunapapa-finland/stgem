@@ -257,7 +257,7 @@ class STLRobustness(Monitor):
 default = None
 
 
-def robustness(obj, formula, strict_horizon_check=True, scale=default):
+def robustness(obj, formula, _strict_horizon_check=True, scale=default):
     """
     Evaluate the robustness of an STL formula on a feature vector or dictionary.
 

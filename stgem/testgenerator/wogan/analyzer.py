@@ -112,7 +112,7 @@ class Analyzer_NN(Analyzer):
 
         return A_loss
 
-    def _train_with_batch(self, dataX, dataY, train_settings):
+    def _train_with_batch(self, dataX, dataY, train_settings=None):
         # Save the training modes for later restoring.
         training_A = self.modelA.training
 

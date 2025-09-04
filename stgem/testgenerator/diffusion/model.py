@@ -88,7 +88,7 @@ class Diffusion_Model(Model):
         except Exception as e:
             raise RuntimeError(f"Failed to generate test with N={N}: {e}") from e
 
-    def predict_objective(self, test, device=None):
+    def predict_objective(self, test, _device=None):
         if self.modelA is None:
             raise Exception("No machine learning models available. Has the model been setup correctly?")
 
