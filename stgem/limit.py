@@ -82,9 +82,9 @@ class Limit:
         return CombinedLimit(limits)
 
     def start(self):
-        """ Placeholder method to be overridden by subclasses"""
-        pass
-
+        """Placeholder method to be overridden by subclasses"""
+        # This is intentionally empty - subclasses should implement their own start logic
+        
     def update_limits(self, limits: dict[str, float | int]):
         """
         Updates the limits for the quantities.
