@@ -1,6 +1,6 @@
 from stgem import config
 
-def get_DIFFUSION_parameters(identifier, execution_budget=None, _network_type="convolution"):
+def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="convolution"):
     """Returns preset Diffusion test suite generator parameters according to
     the given identifier. Different initial random searches can be specified
     with a suffix like '_lhs'. The default initial random search is uniform
@@ -60,26 +60,30 @@ def get_DIFFUSION_parameters(identifier, execution_budget=None, _network_type="c
                 "max_depth":           5
             }
             
-            model_parameters = {
-                "analyzer":                  analyzer,
-                "analyzer_parameters":       analyzer_parameters,
-                "backward_model":            backward_model,
-                "backward_model_parameters": backward_model_parameters,
-                "ddpm":                      "DDPM",
-                "ddpm_parameters": {
-                    "N_steps":  75,
-                    "min_beta": 10**(-4),
-                    "max_beta": 0.02
-                },
-                "ddpm_optimizer_parameters": {
-                    "optimizer": "Adam",
-                    "lr":        0.001
-                },
-                "train_settings": {
-                    "epochs":     20,
-                    "batch_size": 32
-                }
-            }
+            match network_type.lower():
+                case "convolution" | "dense":
+                    model_parameters = {
+                        "analyzer":                  analyzer,
+                        "analyzer_parameters":       analyzer_parameters,
+                        "backward_model":            backward_model,
+                        "backward_model_parameters": backward_model_parameters,
+                        "ddpm":                      "DDPM",
+                        "ddpm_parameters": {
+                            "N_steps":  75,
+                            "min_beta": 10**(-4),
+                            "max_beta": 0.02
+                        },
+                        "ddpm_optimizer_parameters": {
+                            "optimizer": "Adam",
+                            "lr":        0.001
+                        },
+                        "train_settings": {
+                            "epochs":     20,
+                            "batch_size": 32
+                        }
+                    }
+                case _:
+                    raise ValueError(f"Unknown network type '{network_type}'.")
             
             tsg_parameters = {
                 "execution_budget":         execution_budget,
