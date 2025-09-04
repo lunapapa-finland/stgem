@@ -35,8 +35,9 @@ class Diffusion(TestGenerator):
 
         # Load the training data sampler.
         module = importlib.import_module("stgem.testgenerator.wogan.sampler")
-        sampler_class = getattr(module, self.training_data_sampler)
-        self.training_data_sampler = sampler_class(parameters=self.training_data_sampler_parameters)
+        training_data_sampler_name = self.parameters["training_data_sampler"]
+        sampler_class = getattr(module, training_data_sampler_name)
+        self.training_data_sampler = sampler_class(parameters=self.parameters["training_data_sampler_parameters"])
         self.training_data_sampler.setup(search_space=self.search_space)
 
         # Set up the samplers.
