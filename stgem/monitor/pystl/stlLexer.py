@@ -1,10 +1,11 @@
 # Generated from stlLexer.g4 by ANTLR 4.13.1
 from antlr4 import *
+from io import StringIO
 import sys
 if sys.version_info[1] > 5:
     from typing import TextIO
 else:
-    from typing import TextIO  # typing.io is deprecated, use typing instead
+    from typing.io import TextIO
 
 
 def serializedATN():
