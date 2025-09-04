@@ -58,3 +58,55 @@ Documentation = "https://gitlab.abo.fi/stc/stgem2"
 
 [tool.setuptools.packages.find]
 include = ['stgem*']
+
+[tool.prospector]
+strictness = "medium"
+test-warnings = false
+doc-warnings = false
+member-warnings = false
+
+ignore-paths = [
+    "stgem/monitor/pystl/stlLexer.py",
+    "stgem/monitor/pystl/stlParser.py"
+]
+
+ignore-patterns = [
+    ".*Lexer\\.py$",
+    ".*Parser\\.py$",
+    ".*__init__\\.py$"
+]
+
+[tool.prospector.pylint]
+disable = [
+    "too-many-positional-arguments",  # New in pylint, often too strict
+    "import-outside-toplevel",        # Sometimes necessary for conditional imports
+    "broad-exception-raised",         # Sometimes generic exceptions are appropriate
+    "trailing-newlines",              # Handled by formatters
+    "useless-object-inheritance",     # Python 2 legacy, not relevant for Python 3+
+    "too-many-locals",                # Fixed some, the rest are complex algorithmic functions
+    "too-many-arguments",             # All arguments are necessary
+    "unused-wildcard-import",         # Wildcard import in visitor.py uses 16 imports from robustness.py
+    "too-many-branches",              # Complex functions
+    "too-many-statements",            # Complex functions
+    "non-parent-init-called",         # The classses need to call different parents
+    "protected-access",               # Internal framework design allows protected member access
+]
+
+[tool.prospector.pyflakes]
+disable = [
+    "F405",  # Star imports in visitor.py from robustness.py
+    "F403",  # Star imports in visitor.py from robustness.py
+]
+
+[tool.prospector.pycodestyle]
+disable = [
+    "E741",  # Ambiguous variable names (I, O sometimes used intentionally)
+]
+
+[tool.prospector.mccabe]
+run = true
+max-complexity = 20  # Higher than the default 10
+
+disable = [
+    "MC0001",  # Specifically robustness.py l543 (STL Until operator), inherently complex
+]
