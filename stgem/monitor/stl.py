@@ -181,7 +181,7 @@ class STLRobustness(Monitor):
 
             args.append(v[0])
             args.append(v[1])
-            if scale:
+            if scale and signal_ranges is not None:
                 signal_ranges[k] = v[2]
 
         trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=sampling_period)
