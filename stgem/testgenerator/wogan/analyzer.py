@@ -112,7 +112,7 @@ class Analyzer_NN(Analyzer):
 
         return A_loss
 
-    def _train_with_batch(self, dataX, dataY, train_settings=None):
+    def _train_with_batch(self, dataX, dataY, _train_settings=None):
         # Save the training modes for later restoring.
         training_A = self.modelA.training
 
@@ -146,7 +146,7 @@ class Analyzer_NN(Analyzer):
 
         dataX = torch.from_numpy(dataX).float().to(config.device)
         dataY = torch.from_numpy(dataY).float().to(config.device)
-        return self._train_with_batch(dataX, dataY, train_settings)
+        return self._train_with_batch(dataX, dataY, _train_settings=train_settings)
 
     def predict(self, test):
         """
@@ -194,7 +194,7 @@ class Analyzer_NN_classifier(Analyzer_NN):
 
         dataX = torch.from_numpy(dataX).float().to(config.device)
         dataY = self.put_to_class(torch.from_numpy(dataY).float().to(config.device))
-        return self._train_with_batch(dataX, dataY)
+        return self._train_with_batch(dataX, dataY, _train_settings=None)
 
     def predict(self, test):
         """
