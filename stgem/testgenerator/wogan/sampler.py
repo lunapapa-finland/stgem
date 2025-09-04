@@ -126,9 +126,11 @@ class SBST_Sampler(Sampler):
         # interval is mapped to 0 and otherwise the point common to the two
         # middle bin intervals is mapped to 0.
         if self.bins % 2 == 0:
-            h = lambda x: x - (int(self.bins / 2) + 0.0) * (1 / self.bins)
+            def h(x):
+                return x - (int(self.bins / 2) + 0.0) * (1 / self.bins)
         else:
-            h = lambda x: x - (int(self.bins / 2) + 0.5) * (1 / self.bins)
+            def h(x):
+                return x - (int(self.bins / 2) + 0.5) * (1 / self.bins)
 
         # We basically take the middle point of a bin interval, map it to
         # [-1, 1] and apply S on the resulting point to find the unnormalized
