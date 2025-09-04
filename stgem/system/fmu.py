@@ -162,7 +162,7 @@ class FMU(SystemUnderTest):
         start_time = time_measure.perf_counter()
         while time < stop_time:
             # Allow input to be a single value or an element in a list
-            real = [i[idx] if type(i)==list else i for i in inputs]
+            real = [i[idx] if isinstance(i, list) else i for i in inputs]
             self.setReal(input_vrs, real)
             self.model.doStep(currentCommunicationPoint=time, communicationStepSize=step)
             time += step
