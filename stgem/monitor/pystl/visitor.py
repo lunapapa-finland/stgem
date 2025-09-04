@@ -1,11 +1,10 @@
-from antlr4 import *
+from antlr4 import ParseTreeVisitor
+from stgem.monitor.pystl.robustness import *
 
 if __name__ is not None and "." in __name__:
     from .stlParser import stlParser
 else:
     from stlParser import stlParser
-
-from stgem.monitor.pystl.robustness import *
 
 
 # This class defines a complete generic visitor for a parse tree produced by stlParser.
