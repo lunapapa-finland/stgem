@@ -183,6 +183,8 @@ class STLRobustness(Monitor):
             args.append(v[1])
             if scale:
                 signal_ranges[k] = v[2]
+            else:
+                signal_ranges = None
 
         trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=sampling_period)
         robustness_timestamps = trajectories.timestamps
