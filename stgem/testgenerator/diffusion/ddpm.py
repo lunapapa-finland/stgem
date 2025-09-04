@@ -170,7 +170,10 @@ class UNet(nn.Module):
     def __init__(self, input_size, time_steps=1000, time_embedding_dim=100, residual_connection=False, max_depth=5, debug=False, device=None, rng=None):
         super().__init__()
 
-        self.debug = (lambda x: print(x)) if debug else (lambda x: None)
+        if debug:
+            self.debug = print
+        else:
+            self.debug = lambda x: None
 
         if max_depth <= 0:
             raise ValueError("UNet depth must be positive.")
@@ -194,11 +197,14 @@ class UNet(nn.Module):
             self.time_embedding.requires_grad_(False)
         else:
             self.time_embedding = None
-        make_te_transformation = (lambda dim_in, dim_out: 
-                                 nn.Sequential(nn.Linear(dim_in, dim_out), 
-                                              nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), 
-                                              nn.SiLU()) 
-                                 if self.time_embedding_possible else None)
+        
+        def make_te_transformation(dim_in, dim_out):
+            if self.time_embedding_possible:
+                return nn.Sequential(nn.Linear(dim_in, dim_out), 
+                                   nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), 
+                                   nn.SiLU())
+            else:
+                return None
 
         BLOCK = partial(Block, kernel_size=3, residual_connection=residual_connection)
         
