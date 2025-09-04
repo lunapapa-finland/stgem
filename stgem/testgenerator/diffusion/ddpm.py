@@ -203,8 +203,7 @@ class UNet(nn.Module):
                 return nn.Sequential(nn.Linear(dim_in, dim_out), 
                                    nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), 
                                    nn.SiLU())
-            else:
-                return None
+            return None
 
         BLOCK = partial(Block, kernel_size=3, residual_connection=residual_connection)
         
