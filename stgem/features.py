@@ -311,7 +311,7 @@ class FeatureVector(Feature):
         """
 
         if isinstance(key, int):
-            assert key >= 0 and key <= len(self._features)
+            assert 0 <= key <= len(self._features)
             self._features[key].set(value)
         elif isinstance(key, str):
             ns = key.split(".")
