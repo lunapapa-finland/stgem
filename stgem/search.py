@@ -77,12 +77,12 @@ class SearchSpace:
         assert self.input_vector, "Input vector is not defined"
         return self.input_vector(name=self.input_vector.name)
 
-    def is_valid(self, input: np.array) -> bool:
+    def is_valid(self, input_array: np.array) -> bool:
         """
         Checks if a given input is valid according to the constraint function.
 
         Parameters:
-        input (np.array): The input to check.
+        input_array (np.array): The input to check.
 
         Returns:
         bool: True if the input is valid, False otherwise.
@@ -91,7 +91,7 @@ class SearchSpace:
         # line ensures that model-based SUTs work and can be pickled.
         if self.constraint is None:
             return True
-        return self.constraint(input)
+        return self.constraint(input_array)
 
     def sample_input_vector(self, max_trials=10000) -> FeatureVector:
         ifv = self.new_ifv()
@@ -120,12 +120,12 @@ class SearchSpace:
 
         raise Exception("sample_input_space: max_trials exceeded")
 
-    def record_normalized(self, input: np.array, output: Union[np.array, float]):
+    def record_normalized(self, input_array: np.array, output: Union[np.array, float]):
         """
         Records a normalized input-output pair.
 
         Parameters:
-        input (np.array): The normalized input.
+        input_array (np.array): The normalized input.
         output (Union[np.array, float]): The normalized output.
         
         Raises:
@@ -138,9 +138,9 @@ class SearchSpace:
             def _max(x):
                 return max(x) if not np.isscalar(x) else x
 
-            assert _min(input) >= -1 and _max(input) <= 1 and \
+            assert _min(input_array) >= -1 and _max(input_array) <= 1 and \
                    _min(output) >= 0 and _max(output <= 1)
-        self.I = np.append(self.I, [input], axis=0)
+        self.I = np.append(self.I, [input_array], axis=0)
         if np.isscalar(output):
             self.O = np.append(self.O, [[output]], axis=0)
         else:

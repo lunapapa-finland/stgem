@@ -21,11 +21,11 @@ def ensure_proper_time_tensor(t, samples=None, device=None):
 
     return t
 
-def check_time_tensor(t, max=None):
+def check_time_tensor(t, max_value=None):
     if torch.any(t < 0):
         raise ValueError("Time steps must be nonnegative.")
-    if max is not None and torch.any(t > max):
-        raise ValueError(f"Time steps must be bounded by {max}.")
+    if max_value is not None and torch.any(t > max_value):
+        raise ValueError(f"Time steps must be bounded by {max_value}.")
 
 class DDPM(nn.Module):
     """This implements the diffusion model of the paper [0]. The forward
@@ -66,7 +66,7 @@ class DDPM(nn.Module):
         n = x0.shape[0]
 
         t = ensure_proper_time_tensor(t, samples=n, device=self.device)
-        check_time_tensor(t, max=self.N_steps)
+        check_time_tensor(t, max_value=self.N_steps)
 
         # Sample z in N(0,1) (or use the given noise) so that y = SD*z + MEAN
         # is distributed N(MEAN, SD^2).
@@ -104,7 +104,7 @@ class DDPM(nn.Module):
         n = xt.shape[0]
 
         t = ensure_proper_time_tensor(t, samples=n, device=self.device)
-        check_time_tensor(t, max=self.N_steps)
+        check_time_tensor(t, max_value=self.N_steps)
 
         z = torch.randn(xt.size(), generator=self.rng, device=self.device)
         # Edit samples corresponding to t = 1 to be zeros.
