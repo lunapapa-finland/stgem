@@ -14,7 +14,7 @@ from stgem.sut import SystemUnderTest
 try:
     from stgem.system import apros_pb2_grpc
     from stgem.system import apros_pb2 as sc
-except:
+except ImportError:
     print('Compiling gRPC components as they are missing')
     # Library includes for compiling
     proto_include = str((resources.files('grpc_tools') / '_proto').resolve())
