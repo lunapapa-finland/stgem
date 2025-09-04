@@ -42,12 +42,12 @@ class stlParserVisitor(ParseTreeVisitor):
     def visitOpFutureExpr(self, ctx: stlParser.OpFutureExprContext):
         if ctx.getRuleContext().getChildCount() == 2:
             raise NotImplementedError("Eventually not supported without specifying an interval.")
-        elif ctx.getRuleContext().getChildCount() == 3:
+        if ctx.getRuleContext().getChildCount() == 3:
             phi = self.visit(ctx.getRuleContext().getChild(2))
             interval = self.visit(ctx.getRuleContext().getChild(1))
-        else:
-            raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
-        return Finally(interval[0], interval[1], phi)
+            return Finally(interval[0], interval[1], phi)
+        
+        raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#parenPhiExpr.
     def visitParenPhiExpr(self, ctx: stlParser.ParenPhiExprContext):
@@ -62,23 +62,23 @@ class stlParserVisitor(ParseTreeVisitor):
         phi1 = self.visit(ctx.getRuleContext().getChild(0))
         if ctx.getRuleContext().getChildCount() == 3:
             raise NotImplementedError("Until not supported without specifying an interval.")
-        elif ctx.getRuleContext().getChildCount() == 4:  # Optional interval
+        if ctx.getRuleContext().getChildCount() == 4:  # Optional interval
             phi2 = self.visit(ctx.getRuleContext().getChild(3))
             interval = self.visit(ctx.getRuleContext().getChild(2))
             return Until(interval[0], interval[1], phi1, phi2)
-        else:
-            raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
+        
+        raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#opGloballyExpr.
     def visitOpGloballyExpr(self, ctx: stlParser.OpGloballyExprContext):
         if ctx.getRuleContext().getChildCount() == 2:
             raise NotImplementedError("Global not supported without specifying an interval.")
-        elif ctx.getRuleContext().getChildCount() == 3:
+        if ctx.getRuleContext().getChildCount() == 3:
             phi = self.visit(ctx.getRuleContext().getChild(2))
             interval = self.visit(ctx.getRuleContext().getChild(1))
-        else:
-            raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
-        return Global(interval[0], interval[1], phi)
+            return Global(interval[0], interval[1], phi)
+        
+        raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#opAndExpr.
     def visitOpAndExpr(self, ctx: stlParser.OpAndExprContext):

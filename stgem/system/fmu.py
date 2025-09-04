@@ -50,26 +50,26 @@ class FMU(SystemUnderTest):
         """Extract FMI version number from version string."""
         if version_string.startswith('1.'):
             return 1
-        elif version_string.startswith('2.'):
+        if version_string.startswith('2.'):
             return 2
-        elif version_string.startswith('3.'):
+        if version_string.startswith('3.'):
             return 3
-        else:
-            raise Exception('Invalid FMU version')
+        
+        raise Exception('Invalid FMU version')
 
     def _get_model_class(self, description):
         """Get appropriate model class based on FMI version and type."""
         if self.version == 1:
             from fmpy.fmi1 import FMU1Model, FMU1Slave
             return FMU1Slave if description.coSimulation else FMU1Model
-        elif self.version == 2:
+        if self.version == 2:
             from fmpy.fmi2 import FMU2Model, FMU2Slave
             return FMU2Slave if description.coSimulation else FMU2Model
-        elif self.version == 3:
+        if self.version == 3:
             from fmpy.fmi3 import FMU3Model, FMU3Slave
             return FMU3Slave if description.coSimulation else FMU3Model
-        else:
-            raise Exception(f'Unsupported FMI version: {self.version}')
+        
+        raise Exception(f'Unsupported FMI version: {self.version}')
 
     def _prepare_binaries(self, model_file, _description):
         """Prepare FMU binaries, compiling if necessary."""
