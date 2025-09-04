@@ -237,9 +237,9 @@ class AnalyzerNetwork_conv(nn.Module):
         """:meta private:"""
         # Reshape to 1 channel.
         x = x.view(x.size()[0], 1, x.size()[1])
-        for n in range(len(self.conv_layers)):
-            C = self.conv_layers[n].to(x.device)
-            M = self.maxpool_layers[n].to(x.device)
+        for n, (conv_layer, maxpool_layer) in enumerate(zip(self.conv_layers, self.maxpool_layers)):
+            C = conv_layer.to(x.device)
+            M = maxpool_layer.to(x.device)
             x = self.convolution_activation(C(x))
             x = M(x)
 

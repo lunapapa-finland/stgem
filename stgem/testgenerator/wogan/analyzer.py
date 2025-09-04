@@ -67,7 +67,7 @@ class Analyzer_NN(Analyzer):
                 loss = torch.nn.MSELoss()
             elif loss_s == "l1":
                 loss = torch.nn.L1Loss()
-            elif loss_s == "mse,logit" or loss_s == "l1,logit":
+            elif loss_s in ("mse,logit", "l1,logit"):
                 # When doing regression with values in [0, 1], we can use a
                 # logit transformation to map the values from [0, 1] to \R
                 # to make errors near 0 and 1 more drastic. Since logit is

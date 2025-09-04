@@ -13,9 +13,9 @@ class Sampler:
         # a key appears in both dictionaries.
         # We would like to write the following but this is not supported in Python 3.7.
         # self.parameters = self.default_parameters | parameters
-        for key in self.default_parameters:
+        for key, value in self.default_parameters.items():
             if key not in parameters:
-                parameters[key] = self.default_parameters[key]
+                parameters[key] = value
 
         self.parameters = parameters
         self.search_space = None

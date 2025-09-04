@@ -166,7 +166,7 @@ class FeatureVector(Feature):
     def dimension(self):
         """Return the dimension of self which is the dimension of the corresponding flattened vector."""
 
-        return sum([c.dimension for c in self._features])
+        return sum(c.dimension for c in self._features)
 
     def __len__(self):
         """Return the number of features."""

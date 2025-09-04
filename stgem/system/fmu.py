@@ -149,8 +149,8 @@ class FMU(SystemUnderTest):
         step = timestamps[1] - start_time
         time = start_time
 
-        input_vrs = [self.input_vrs[i] for i in self.input_vrs]
-        output_vrs = [self.output_vrs[o] for o in self.output_vrs]
+        input_vrs = [vr for i, vr in self.input_vrs.items()]
+        output_vrs = [vr for o, vr in self.output_vrs.items()]
 
         # Reset the model prior to running a new experiment, as we reuse the same model
         self.reset()

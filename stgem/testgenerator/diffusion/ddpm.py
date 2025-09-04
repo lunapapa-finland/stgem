@@ -219,9 +219,9 @@ class UNet(nn.Module):
         # Create the sequence of channels sizes when going downward and upward.
         prev = 1
         down_parameters = []
-        for n in range(len(channel_counts)):
-            down_parameters.append((prev, channel_counts[n]))
-            prev = channel_counts[n]
+        for n, channel_count in enumerate(channel_counts):
+            down_parameters.append((prev, channel_count))
+            prev = channel_count
         down_parameters.append((prev, prev))
         up_parameters = [x[::-1] for x in down_parameters[:-1][::-1]]
         up_parameters[-1] = (up_parameters[-1][0], up_parameters[-1][0])

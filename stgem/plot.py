@@ -256,10 +256,10 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
 
     for r in range(1, len(fv._features)):
         # description = fv._features[0].name + " - " + fv._features[r].name  # unused variable
-        for i in range(len(tests)):
+        for i, test in enumerate(tests):
             ax[r - 1, i].set_title(test_names[i])
-            ax[r - 1, i].scatter(tests[i][fv._features[0].name],
-                                 tests[i][fv._features[r].name])
+            ax[r - 1, i].scatter(test[fv._features[0].name],
+                                 test[fv._features[r].name])
             ax[r - 1, i].set_xlabel(fv._features[0].name)
             ax[r - 1, i].set_ylabel(fv._features[r].name)
             ax[r - 1, i].set_xlim(fv._features[0].range[0], fv._features[0].range[1])
