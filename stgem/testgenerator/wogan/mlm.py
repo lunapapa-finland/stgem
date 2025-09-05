@@ -228,7 +228,7 @@ class AnalyzerNetwork_conv(nn.Module):
 
         # Define the final dense layer.
         self.flatten = nn.Flatten()
-        I = x.reshape(-1).size()[0]
+        I = x.reshape(-1).size()[0]  # noqa: E741
         self.dense_layer = nn.Linear(I, self.dense_neurons)
         torch.nn.init.xavier_uniform_(self.dense_layer.weight)
         self.bottom = nn.Linear(self.dense_neurons, 1)

@@ -52,7 +52,7 @@ class WOGAN(TestGenerator):
         for model in self.models:
             model.to_device(device)
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:  # noqa: E741
         performance = {}
         analyzer_losses = []
         critic_losses = []

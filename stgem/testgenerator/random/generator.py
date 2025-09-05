@@ -34,7 +34,7 @@ class Random(TestGenerator):
         self.model_sampler = model_sampler_class(model_sampler_parameters)
         self.model_sampler.setup(search_space=self.search_space)
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:  # noqa: E741
         return {"training_time": 0}
 
     def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float, dict]:

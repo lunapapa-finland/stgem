@@ -542,7 +542,7 @@ class Until(STL):
         B = min(left_range[0], right_range[0])
         return [A, B]
 
-    def eval(self, traces, signal_ranges=None):
+    def eval(self, traces, signal_ranges=None):  # noqa: MC0001
         left_formula_robustness, left_range, left_formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         right_formula_robustness, right_range, right_formula_effective_range_signal = self.formulas[1].eval(traces, signal_ranges)
         _range = self._compute_range(left_range, right_range)

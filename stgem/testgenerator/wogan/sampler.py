@@ -191,7 +191,7 @@ class SBST_Sampler(Sampler):
         # objective mass is below E.
         # ---------------------------------------------------------------------
         Q = self.quantile(remaining)
-        O = np.sort(objectives)
+        O = np.sort(objectives)  # noqa: E741
         K = len(O)
         M = O[:max(1, int(Q*len(objectives)))][-1]
         m = O[0]

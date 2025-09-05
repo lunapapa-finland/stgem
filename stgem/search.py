@@ -36,10 +36,10 @@ class SearchSpace:
 
         self.input_vector = input_vector
         self.input_dimension = input_dimension
-        self.I = np.empty((0, self.input_dimension))
+        self.I = np.empty((0, self.input_dimension))  # noqa: E741
 
         self.output_dimension = output_dimension
-        self.O = np.empty((0, self.output_dimension))
+        self.O = np.empty((0, self.output_dimension))  # noqa: E741
 
         self.rng = rng if rng is not None else RandomNumberGenerator(seed=None)
 
@@ -59,8 +59,8 @@ class SearchSpace:
             constraint=self.constraint,
             rng=self.rng
         )
-        ss.I = np.copy(self.I)
-        ss.O = np.copy(self.O)
+        ss.I = np.copy(self.I)  # noqa: E741
+        ss.O = np.copy(self.O)  # noqa: E741
         memo[id(self)] = ss
         return ss
 
@@ -140,11 +140,11 @@ class SearchSpace:
 
             assert _min(input_array) >= -1 and _max(input_array) <= 1 and \
                    _min(output) >= 0 and _max(output <= 1)
-        self.I = np.append(self.I, [input_array], axis=0)
+        self.I = np.append(self.I, [input_array], axis=0)  # noqa: E741
         if np.isscalar(output):
-            self.O = np.append(self.O, [[output]], axis=0)
+            self.O = np.append(self.O, [[output]], axis=0)  # noqa: E741
         else:
-            self.O = np.append(self.O, [output], axis=0)
+            self.O = np.append(self.O, [output], axis=0)  # noqa: E741
 
     def record(self, ifv: FeatureVector, output: Union[np.array, float]):
         """
