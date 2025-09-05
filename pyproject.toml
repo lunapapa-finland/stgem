@@ -61,9 +61,6 @@ include = ['stgem*']
 
 [tool.prospector]
 strictness = "medium"
-test-warnings = false
-doc-warnings = false
-member-warnings = false
 
 ignore-paths = [
     "stgem/monitor/pystl/stlLexer.py",
