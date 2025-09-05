@@ -139,6 +139,7 @@ class STLRobustness(Monitor):
         return self._evaluate_signal_dict(args, sampling_period=sampling_period,
                                           strict_horizon_check=strict_horizon_check, scale=scale)
 
+    # pylint: disable=too-many-locals
     def _evaluate_signal_dict(self, d, sampling_period: float, strict_horizon_check: bool = True,
                               scale: bool = False) -> float:
         """

@@ -51,7 +51,7 @@ class Diffusion(TestGenerator):
 
         self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:  # noqa: E741
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:  # noqa: E741 # pylint: disable=too-many-locals
         performance = {}
         analyzer_losses = []
         backward_process_losses = []

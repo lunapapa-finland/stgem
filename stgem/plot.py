@@ -245,7 +245,7 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
     The function creates scatter plots for each pair of features across multiple tests and displays them in a grid.
     """
 
-    nv = len(fv._features) - 1
+    nv = len(fv._features) - 1  # pylint: disable=protected-access
     nt = len(tests)
 
     sns.set_style("darkgrid")
@@ -254,16 +254,16 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
     fig.set_figwidth(5 * nt)
     fig.suptitle(title)
 
-    for r in range(1, len(fv._features)):
+    for r in range(1, len(fv._features)):  # pylint: disable=protected-access
         # description = fv._features[0].name + " - " + fv._features[r].name  # unused variable
         for i, test in enumerate(tests):
             ax[r - 1, i].set_title(test_names[i])
-            ax[r - 1, i].scatter(test[fv._features[0].name],
-                                 test[fv._features[r].name])
-            ax[r - 1, i].set_xlabel(fv._features[0].name)
-            ax[r - 1, i].set_ylabel(fv._features[r].name)
-            ax[r - 1, i].set_xlim(fv._features[0].range[0], fv._features[0].range[1])
-            ax[r - 1, i].set_ylim(fv._features[r].range[0], fv._features[r].range[1])
+            ax[r - 1, i].scatter(test[fv._features[0].name],  # pylint: disable=protected-access
+                                 test[fv._features[r].name])  # pylint: disable=protected-access
+            ax[r - 1, i].set_xlabel(fv._features[0].name)  # pylint: disable=protected-access
+            ax[r - 1, i].set_ylabel(fv._features[r].name)  # pylint: disable=protected-access
+            ax[r - 1, i].set_xlim(fv._features[0].range[0], fv._features[0].range[1])  # pylint: disable=protected-access
+            ax[r - 1, i].set_ylim(fv._features[r].range[0], fv._features[r].range[1])  # pylint: disable=protected-access
 
         r = r + 1
     plt.show()

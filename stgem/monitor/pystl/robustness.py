@@ -20,7 +20,7 @@ class Window:
         self.prev_start_pos = len(self.sequence)
         self.prev_end_pos = len(self.sequence)
 
-    def update(self, start_pos, end_pos):
+    def update(self, start_pos, end_pos):  # pylint: disable=too-many-branches,too-many-statements
         """Update the window location, and return the best value (minimum or
         maximum) in the updated window."""
 
@@ -132,7 +132,7 @@ class Traces:
                 raise ValueError("All signals must have exactly as many samples as there are timestamps.")
 
     @classmethod
-    def from_mixed_signals(C, *args, sampling_period=None):
+    def from_mixed_signals(C, *args, sampling_period=None):  # pylint: disable=too-many-locals
         """Instantiate the class from signals that have different timestamps
         (with 0 as a first timestamp) and different lengths. This is done by
         finding the maximum signal length and using that as a signal length,
@@ -542,7 +542,7 @@ class Until(STL):
         B = min(left_range[0], right_range[0])
         return [A, B]
 
-    def eval(self, traces, signal_ranges=None):  # noqa: MC0001
+    def eval(self, traces, signal_ranges=None):  # noqa: MC0001 # pylint: disable=too-many-branches,too-many-statements,too-many-locals
         left_formula_robustness, left_range, left_formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         right_formula_robustness, right_range, right_formula_effective_range_signal = self.formulas[1].eval(traces, signal_ranges)
         _range = self._compute_range(left_range, right_range)
@@ -663,7 +663,7 @@ class Global(STL):
     def _compute_range(self, _range):
         return _range.copy() if _range is not None else None
 
-    def eval(self, traces, signal_ranges=None):
+    def eval(self, traces, signal_ranges=None):  # pylint: disable=too-many-locals
         formula_robustness, _range, formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         _range = self._compute_range(_range)
         robustness = np.empty(shape=(len(formula_robustness)))

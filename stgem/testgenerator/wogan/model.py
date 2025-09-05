@@ -150,7 +150,7 @@ class WOGAN_Model(Model):
 
         return losses
 
-    def train_with_batch(self, dataX, dataY=None, train_settings=None):
+    def train_with_batch(self, dataX, dataY=None, train_settings=None):  # pylint: disable=too-many-statements,too-many-locals
         """
         Train the WGAN with a batch of training data.
 

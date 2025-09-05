@@ -170,7 +170,7 @@ class SBST_Sampler(Sampler):
 
         return idx
 
-    def __call__(self, N, objectives, remaining, new=None):
+    def __call__(self, N, objectives, remaining, new=None):  # pylint: disable=too-many-locals
         """Samples N test indices corresponding to the given test objectives.
         The sampling is done by picking a bin and uniformly randomly selecting
         a test from the bin. The probability of picking each bin is computed

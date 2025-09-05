@@ -74,7 +74,7 @@ def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> T
     return generator
 
 
-def falsify(sut,  # pylint: disable=too-many-positional-arguments
+def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-arguments
             formula: str | STLRobustness,
             limit: int | Limit = None,
             exploit_generator: str | TestGenerator = None,
@@ -149,7 +149,7 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments
     )
 
 
-def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-positional-arguments
+def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-positional-arguments,too-many-arguments,too-many-locals
                             formula: str | STLRobustness,
                             limit: int | Limit,
                             generator: TestGenerator | str | None = None,

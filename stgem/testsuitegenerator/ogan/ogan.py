@@ -33,7 +33,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_parameters("default", network_type=network_type)
-        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)
+        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)  # pylint: disable=non-parent-init-called
 
         self.random_exploration = False
         self.random_generator = None
@@ -49,7 +49,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         str3 = f",θ={self.random_exploration_probability}" if self.random_exploration else ""
         return f"{self.__class__.__name__}({str1},{str2}{str3})"
 
-    def setup(self,  # pylint: disable=too-many-positional-arguments
+    def setup(self,  # pylint: disable=too-many-positional-arguments,too-many-arguments
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
               limit: Limit | None = None,

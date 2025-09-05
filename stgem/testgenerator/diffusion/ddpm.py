@@ -31,7 +31,9 @@ class DDPM(nn.Module):
     """This implements the diffusion model of the paper [0]. The forward
     process uses the simple linear beta variance schedule."""
 
-    def __init__(self, backward_model=None, N_steps=1000, min_beta=10**(-4), max_beta=0.02, rng=None,  # pylint: disable=too-many-positional-arguments
+    # pylint: disable=too-many-positional-arguments,too-many-arguments
+    def __init__(self, backward_model=None, N_steps=1000, min_beta=10**(-4),
+                 max_beta=0.02, rng=None,
                  device=None):
         super().__init__()
 
@@ -168,7 +170,9 @@ class UNet(nn.Module):
     paper. Time embeddings are added channelwise before the input is fed into
     the two convolution blocks per network level."""
 
-    def __init__(self, input_size, time_steps=1000, time_embedding_dim=100, residual_connection=False,  # pylint: disable=too-many-positional-arguments
+    # pylint: disable=too-many-positional-arguments,too-many-arguments,too-many-locals
+    def __init__(self, input_size, time_steps=1000, time_embedding_dim=100,
+                 residual_connection=False,
                  max_depth=5, debug=False, device=None, rng=None):
         super().__init__()
 

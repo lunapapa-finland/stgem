@@ -128,7 +128,7 @@ class FeatureVector(Feature):
             list: The list of feature names.
         """
 
-        return [f._name for f in self._features]
+        return [f._name for f in self._features]  # pylint: disable=protected-access
 
     def feature(self, name: str) -> Feature:
         """
@@ -160,7 +160,7 @@ class FeatureVector(Feature):
     @property
     def ranges(self):
         """Return the ranges of all features as a dictionary."""
-        return {f._name: f.range for f in self._features}
+        return {f._name: f.range for f in self._features}  # pylint: disable=protected-access
 
     @property
     def dimension(self):
@@ -371,9 +371,9 @@ class FeatureVector(Feature):
         r = {}
         for f in self._features:
             if isinstance(f, FeatureVector):
-                r[f._name] = f.to_dict()
+                r[f._name] = f.to_dict()  # pylint: disable=protected-access
             else:
-                r[f._name] = f._value
+                r[f._name] = f._value  # pylint: disable=protected-access
         return r
 
     def to_list(self):
@@ -384,7 +384,7 @@ class FeatureVector(Feature):
             if isinstance(f, FeatureVector):
                 r.append(f.to_list())
             else:
-                r.append(f._value)
+                r.append(f._value)  # pylint: disable=protected-access
         return r
 
     def __or__(self, other):
@@ -462,7 +462,7 @@ class FeatureVector(Feature):
 class RealVector(Feature):
     """A feature that is a vector of real numbers."""
 
-    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=False):  # pylint: disable=too-many-positional-arguments
+    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=False):  # pylint: disable=too-many-positional-arguments,too-many-arguments
         """
         Initialize the RealVector feature.
 
@@ -577,7 +577,9 @@ class Signal(Feature):
     that can have arbitrary many samples. A signal cannot be packed or
     unpacked."""
 
-    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=False):  # pylint: disable=too-many-positional-arguments
+    # pylint: disable=too-many-positional-arguments,too-many-arguments
+    def __init__(self, name="", min_value=None, max_value=None,
+                 sampling_period=1, clip=False):
         """Initialize a Signal feature.
 
         Args:
@@ -675,7 +677,9 @@ class Signal(Feature):
 class SignalRepresentation(RealVector):
     """Base class for signal representations that can be synthesized to signals."""
 
-    def __init__(self, N_control_points=0, sampling_period=1, min_value=None, max_value=None, name="",  # pylint: disable=too-many-positional-arguments
+    # pylint: disable=too-many-positional-arguments,too-many-arguments
+    def __init__(self, N_control_points=0, sampling_period=1, min_value=None,
+                 max_value=None, name="",
                  clip=False):
         """
         Initialize the SignalRepresentation object.
@@ -709,7 +713,7 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None,  # pylint: disable=too-many-positional-arguments
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None,  # pylint: disable=too-many-positional-arguments,too-many-arguments
                  name="", clip=False, round_duration=True):
         """
         Initialize the PiecewiseConstantSignal object.
@@ -790,7 +794,7 @@ class PiecewiseLinearSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None,  # pylint: disable=too-many-positional-arguments
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None,  # pylint: disable=too-many-positional-arguments,too-many-arguments
                  name="", clip=False, round_duration=True):
         super().__init__(N_control_points=len(piece_durations) + 1, sampling_period=sampling_period,
                          min_value=min_value, max_value=max_value, name=name, clip=clip)
@@ -949,8 +953,8 @@ def find_min_sampling_period(fv):
     for feature in fv.flatten_to_list():
         if isinstance(feature, SignalRepresentation):
             if m is None:
-                m = feature._sampling_period
+                m = feature._sampling_period  # pylint: disable=protected-access
             else:
-                m = min(m, feature._sampling_period)
+                m = min(m, feature._sampling_period)  # pylint: disable=protected-access
 
     return m

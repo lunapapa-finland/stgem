@@ -154,7 +154,7 @@ class OGAN_Model(Model):
         test_tensor = torch.from_numpy(test).float().to(config.device)
         return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
 
-    def train_with_batch(self, dataX, dataY, train_settings=None):
+    def train_with_batch(self, dataX, dataY, train_settings=None):  # pylint: disable=too-many-locals
         """
         Train the OGAN with a batch of training data.
 

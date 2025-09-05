@@ -1,5 +1,5 @@
 from antlr4 import ParseTreeVisitor
-from stgem.monitor.pystl.robustness import *  # noqa: F401,F403
+from stgem.monitor.pystl.robustness import *  # noqa: F401,F403 # pylint: disable=unused-wildcard-import
 
 if __name__ is not None and "." in __name__:
     from .stlParser import stlParser

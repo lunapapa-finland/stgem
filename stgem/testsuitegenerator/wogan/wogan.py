@@ -31,7 +31,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_parameters("default", network_type=network_type)
-        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)
+        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)  # pylint: disable=non-parent-init-called
 
         self.random_generator = None
         self.generator_class = WOGAN
@@ -45,7 +45,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         str2 = "reset training" if self.reset_each_training else ""
         return f"{self.__class__.__name__}({str1},{str2})"
 
-    def setup(self,  # pylint: disable=too-many-positional-arguments
+    def setup(self,  # pylint: disable=too-many-positional-arguments,too-many-arguments
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
               limit: Limit | None = None,

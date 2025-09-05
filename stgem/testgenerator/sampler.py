@@ -67,7 +67,7 @@ class RejectionSampler(ModelSampler):
     of samples have been drawn. The sample with the best estimated objective is
     returned."""
     
-    def __call__(self, model, remaining: float = 1.0):
+    def __call__(self, model, remaining: float = 1.0):  # pylint: disable=too-many-locals
         performance = {}
         N_generated = 0
         N_invalid = 0

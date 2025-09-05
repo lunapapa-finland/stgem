@@ -12,7 +12,7 @@ class SearchSpace:
     Every input (decision variable) is normalized in the interval [-1,1]
     The output (objective) is normalized in the interval [0,1]"""
 
-    def __init__(self,  # pylint: disable=too-many-positional-arguments
+    def __init__(self,  # pylint: disable=too-many-positional-arguments,too-many-arguments
                  input_vector: FeatureVector = None,
                  input_dimension: int = 0,
                  output_dimension: int = 1,
