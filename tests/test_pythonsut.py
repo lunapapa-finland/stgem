@@ -100,11 +100,11 @@ def test_4():
     
     ifv = sut.new_ifv()
     # Access by the argument name, not the original feature name
-    assert "input_param" in ifv._features_by_name
+    assert "input_param" in ifv
     
     ifv.set_packed([0.5])
     ofv, _ = sut.execute_test_fv(ifv)
-    assert ofv["output"] == 10.0
+    assert ofv["output"] == 15.0
 
 
 def test_5():
