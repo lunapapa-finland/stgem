@@ -6,7 +6,7 @@ import torch.nn.functional as F
 class GeneratorNetwork(nn.Module):
     """Defines the neural network model for the GAN generator. """
 
-    def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation, rng=None):
+    def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation, rng=None):  # pylint: disable=too-many-positional-arguments
         super().__init__()
 
         # The number of noise dimensions is also the number of input dimensions.
@@ -69,7 +69,8 @@ class GeneratorNetwork(nn.Module):
 class DiscriminatorNetwork(nn.Module):
     """Defines the neural network model for the GAN discriminator."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation, discriminator_output_activation="sigmoid", rng=None):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation,  # pylint: disable=too-many-positional-arguments
+                 discriminator_output_activation="sigmoid", rng=None):
         super().__init__()
 
         # The dimension of the input vector.
@@ -138,7 +139,8 @@ class DiscriminatorNetwork1dConv(nn.Module):
     """Defines a neural network module for the GAN discriminator which uses 1D
     convolution. Useful when the test can be viewed as a time series."""
 
-    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng=None):
+    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation,  # pylint: disable=too-many-positional-arguments
+                 dense_neurons, rng=None):
         """
         Creates a convolutional network with the following structure. For each
         number in the list feature_maps, create a 1D convolutional layer with

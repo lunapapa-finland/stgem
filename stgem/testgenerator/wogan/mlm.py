@@ -6,7 +6,7 @@ import torch.nn.functional as F
 class WOGAN_NN(nn.Module):
     """Base class for simple dense neural networks."""
 
-    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, 
+    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation,  # pylint: disable=too-many-positional-arguments
                  hidden_activation, batch_normalization=False, layer_normalization=False, 
                  rng=None):
         super().__init__()
@@ -89,7 +89,8 @@ class WOGAN_NN(nn.Module):
 class CriticNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN critic."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu", batch_normalization=False, layer_normalization=False, rng=None):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu",  # pylint: disable=too-many-positional-arguments
+                 batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
@@ -104,7 +105,8 @@ class CriticNetwork(WOGAN_NN):
 class GeneratorNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN generator."""
 
-    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu", batch_normalization=False, layer_normalization=False, rng=None):
+    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu",  # pylint: disable=too-many-positional-arguments
+                 batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__(input_shape=noise_dim,
                          hidden_neurons=hidden_neurons,
                          output_shape=output_shape,
@@ -119,7 +121,8 @@ class GeneratorNetwork(WOGAN_NN):
 class AnalyzerNetwork(WOGAN_NN):
     """Define a regression neural network model for the WOGAN analyzer."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="relu", layer_normalization=False, rng=None):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="relu",  # pylint: disable=too-many-positional-arguments
+                 layer_normalization=False, rng=None):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
@@ -150,7 +153,8 @@ class AnalyzerNetwork_conv(nn.Module):
     """Defines a neural network model for the WOGAN analyzer which uses 1D
     convolution."""
 
-    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng=None):
+    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation,  # pylint: disable=too-many-positional-arguments
+                 dense_neurons, rng=None):
         """
         Creates a convolutional network with the following structure. For each
         number in the list feature_maps, create a 1D convolutional layer with

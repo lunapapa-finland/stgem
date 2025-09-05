@@ -462,7 +462,7 @@ class FeatureVector(Feature):
 class RealVector(Feature):
     """A feature that is a vector of real numbers."""
 
-    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=False):
+    def __init__(self, dimension, min_value=None, max_value=None, name="", clip=False):  # pylint: disable=too-many-positional-arguments
         """
         Initialize the RealVector feature.
 
@@ -577,7 +577,7 @@ class Signal(Feature):
     that can have arbitrary many samples. A signal cannot be packed or
     unpacked."""
 
-    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=False):
+    def __init__(self, name="", min_value=None, max_value=None, sampling_period=1, clip=False):  # pylint: disable=too-many-positional-arguments
         """Initialize a Signal feature.
 
         Args:
@@ -675,7 +675,8 @@ class Signal(Feature):
 class SignalRepresentation(RealVector):
     """Base class for signal representations that can be synthesized to signals."""
 
-    def __init__(self, N_control_points=0, sampling_period=1, min_value=None, max_value=None, name="", clip=False):
+    def __init__(self, N_control_points=0, sampling_period=1, min_value=None, max_value=None, name="",  # pylint: disable=too-many-positional-arguments
+                 clip=False):
         """
         Initialize the SignalRepresentation object.
 
@@ -708,8 +709,8 @@ class PiecewiseConstantSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False,
-                 round_duration=True):
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None,  # pylint: disable=too-many-positional-arguments
+                 name="", clip=False, round_duration=True):
         """
         Initialize the PiecewiseConstantSignal object.
 
@@ -789,8 +790,8 @@ class PiecewiseLinearSignal(SignalRepresentation):
 
     # We assume that the signal begins from time 0.
 
-    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None, name="", clip=False,
-                 round_duration=True):
+    def __init__(self, piece_durations, sampling_period=1, min_value=None, max_value=None,  # pylint: disable=too-many-positional-arguments
+                 name="", clip=False, round_duration=True):
         super().__init__(N_control_points=len(piece_durations) + 1, sampling_period=sampling_period,
                          min_value=min_value, max_value=max_value, name=name, clip=clip)
         self._piece_durations = piece_durations

@@ -49,7 +49,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         str3 = f",θ={self.random_exploration_probability}" if self.random_exploration else ""
         return f"{self.__class__.__name__}({str1},{str2}{str3})"
 
-    def setup(self,
+    def setup(self,  # pylint: disable=too-many-positional-arguments
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
               limit: Limit | None = None,

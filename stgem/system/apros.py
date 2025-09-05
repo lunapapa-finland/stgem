@@ -222,7 +222,7 @@ class Apros(SystemUnderTest):
         Exception: Raised if any necessary arguments are missing or if the model failed to initialise.
     """
 
-    def __init__(self,
+    def __init__(self,  # pylint: disable=too-many-positional-arguments
                  inputs: FeatureVector = None,
                  outputs: FeatureVector = None,
                  apros_grpc_address=os.getenv('APROS_GRPC_ADDRESS', 'localhost:11111'),

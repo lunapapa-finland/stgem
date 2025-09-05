@@ -45,7 +45,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         str2 = "reset training" if self.reset_each_training else ""
         return f"{self.__class__.__name__}({str1},{str2})"
 
-    def setup(self,
+    def setup(self,  # pylint: disable=too-many-positional-arguments
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
               limit: Limit | None = None,

@@ -5,6 +5,9 @@ from stgem.sut import SystemUnderTest
 from fmpy import extract, read_model_description
 import numpy as np
 
+import sys
+import os
+
 class FMU(SystemUnderTest):
     """Class for testing Functional Mock-up Units using the FMI interface.
 
@@ -60,21 +63,19 @@ class FMU(SystemUnderTest):
     def _get_model_class(self, description):
         """Get appropriate model class based on FMI version and type."""
         if self.version == 1:
-            from fmpy.fmi1 import FMU1Model, FMU1Slave
+            from fmpy.fmi1 import FMU1Model, FMU1Slave  # pylint: disable=import-outside-toplevel
             return FMU1Slave if description.coSimulation else FMU1Model
         if self.version == 2:
-            from fmpy.fmi2 import FMU2Model, FMU2Slave
+            from fmpy.fmi2 import FMU2Model, FMU2Slave  # pylint: disable=import-outside-toplevel
             return FMU2Slave if description.coSimulation else FMU2Model
         if self.version == 3:
-            from fmpy.fmi3 import FMU3Model, FMU3Slave
+            from fmpy.fmi3 import FMU3Model, FMU3Slave  # pylint: disable=import-outside-toplevel
             return FMU3Slave if description.coSimulation else FMU3Model
         
         raise Exception(f'Unsupported FMI version: {self.version}')
 
     def _prepare_binaries(self, model_file, _description):
         """Prepare FMU binaries, compiling if necessary."""
-        import sys
-        import os
         unzipdir = extract(model_file)
         binaries = os.path.join(unzipdir, 'binaries')
         subdirs = next(os.walk(binaries))[1]
@@ -99,7 +100,7 @@ class FMU(SystemUnderTest):
         return model
 
     def compile_binaries(self, model_file: str) -> str:
-        from fmpy.util import compile_platform_binary
+        from fmpy.util import compile_platform_binary  # pylint: disable=import-outside-toplevel
         compile_platform_binary(model_file)
         return extract(model_file)
 
