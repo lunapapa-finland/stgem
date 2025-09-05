@@ -43,4 +43,23 @@ def info(msg):
 
 
 def info_bar(*args, **kwargs):
+    if level > INFO:
+        # Return a dummy context manager when logging level is above INFO
+        class DummyBar:
+            def __enter__(self):
+                return self
+            
+            def __exit__(self, exc_type, exc_val, exc_tb):
+                pass
+            
+            def __call__(self, *args, **kwargs):
+                # Allow calling the bar object (for incrementing)
+                pass
+            
+            def __setattr__(self, name, value):
+                # Allow setting attributes like bar.text = "something"
+                pass
+                
+        return DummyBar()
+    
     return alive_progress.alive_bar(*args, **kwargs)
