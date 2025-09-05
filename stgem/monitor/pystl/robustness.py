@@ -36,7 +36,7 @@ class Window:
         start = max(start, 0)
 
         if start >= end:
-            raise Exception(f"Window start position {start} before its end position {end}.")
+            raise ValueError(f"Window start position {start} before its end position {end}.")
 
         # We have three areas we need to care about: an overlap, for which we
         # hopefully know the answer, and two areas to the left and right of the
@@ -161,13 +161,15 @@ class Traces:
             sampling_period = default_sampling_period
 
         if 10**(round(log10(sampling_period), 0)) > default_sampling_period:
-            raise Exception(f"The specified sampling period {sampling_period} differs significantly from the average timestamp gap {default_sampling_period}.")
+            raise ValueError(
+                f"The specified sampling period {sampling_period} differs significantly "
+                f"from the average timestamp gap {default_sampling_period}.")
 
         # Check that all timestamps begin with 0. Otherwise the code below is
         # not valid.
         for i in range(0, len(args), 3):
             if args[i+1][0] != 0:
-                raise Exception("The first timestamp should be 0 in all signals.")
+                raise ValueError("The first timestamp should be 0 in all signals.")
 
         # Maximum signal length.
         T = max(args[i+1][-1] for i in range(0, len(args), 3))
@@ -365,9 +367,9 @@ class Divide(Atom):
         if left_range is None or right_range is None:
             return None
         if right_range[1] == 0:
-            raise Exception("Cannot determine a finite range for division as the right formula upper bound is 0.")
+            raise ZeroDivisionError("Cannot determine a finite range for division as the right formula upper bound is 0.")
         if right_range[0] == 0:
-            raise Exception("Cannot determine a finite range for division as the right formula lower bound is 0.")
+            raise ZeroDivisionError("Cannot determine a finite range for division as the right formula lower bound is 0.")
         A = left_range[0] / right_range[1]
         B = left_range[1] / right_range[0]
         return [A, B]
@@ -580,7 +582,7 @@ class Until(STL):
                 lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
 
                 if lower_bound_pos < 0:
-                    raise Exception(f"No timestamp '{lower_bound}' found even though it should exist.")
+                    raise RuntimeError(f"No timestamp '{lower_bound}' found even though it should exist.")
             # Upper bound.
             if upper_bound > traces.timestamps[-1]:
                 upper_bound_pos = len(traces.timestamps) - 1
@@ -591,7 +593,7 @@ class Until(STL):
                     upper_bound_pos = traces.search_time_index(upper_bound, start=lower_bound_pos)
                     # See above.
                     if upper_bound_pos < 0:
-                        raise Exception(f"No timestamp '{upper_bound}' found even though it should exist.")
+                        raise RuntimeError(f"No timestamp '{upper_bound}' found even though it should exist.")
 
             # Move a window with start position current_time_pos and end
             # position in the interval determined by lower_bound_pos and
@@ -690,7 +692,7 @@ class Global(STL):
                     lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
 
                     if lower_bound_pos < 0:
-                        raise Exception(f"No timestamp '{lower_bound}' found even though it should exist.")
+                        raise RuntimeError(f"No timestamp '{lower_bound}' found even though it should exist.")
             # Upper bound.
             if upper_bound > traces.timestamps[-1]:
                 upper_bound_pos = len(traces.timestamps) - 1
@@ -701,7 +703,7 @@ class Global(STL):
                     upper_bound_pos = traces.search_time_index(upper_bound, start=lower_bound_pos)
                     # See above.
                     if upper_bound_pos < 0:
-                        raise Exception(f"No timestamp '{upper_bound}' found even though it should exist.")
+                        raise RuntimeError(f"No timestamp '{upper_bound}' found even though it should exist.")
 
             # Slide a window corresponding to the indices and find the index of
             # the minimum. The value -1 signifies that the window was out of

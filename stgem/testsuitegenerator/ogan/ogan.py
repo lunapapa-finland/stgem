@@ -64,7 +64,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         TestSuiteGenerator.initialize(self)
 
         if self.search_space is None:
-            raise Exception("Search space not set up when initializing the test suite generator.")
+            raise RuntimeError("Search space not set up when initializing the test suite generator.")
 
         self.random_search_limit = (1 - self.random_search_proportion)*self.limit.remaining()
         match self.random_search.lower():

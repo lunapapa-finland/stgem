@@ -10,7 +10,7 @@ try:
     import matlab
     import matlab.engine
 except ImportError as exc:
-    raise Exception("Error importing Python Matlab engine.") from exc
+    raise ImportError("Error importing Python Matlab engine.") from exc
 
 class Matlab(SystemUnderTest):
     """Generic class for using Matlab m files or Simulink models.
@@ -67,7 +67,7 @@ class Matlab(SystemUnderTest):
         super().__init__()
 
         if not isinstance(model_file, str):
-            raise Exception('Model file must be a string')
+            raise TypeError('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
 
@@ -77,7 +77,7 @@ class Matlab(SystemUnderTest):
         inputRef = type(inputs.feature(inputs.names[0]))
         outputRef = type(outputs.feature(outputs.names[0]))
         if not all(inputRef == type(i) for i in inputs) and not all(outputRef == type(o) for o in outputs):
-            raise Exception('All inputs/outputs in a given feature vector must be the same.')
+            raise TypeError('All inputs/outputs in a given feature vector must be the same.')
 
         self.inputs = inputs
         self.outputs = outputs
@@ -85,7 +85,7 @@ class Matlab(SystemUnderTest):
         self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
         if not os.path.exists(self.model_file + ".m") and not os.path.exists(self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
-            raise Exception(f"The file '{self.model_file}.(m | mdl | slx)' does not exist.")
+            raise FileNotFoundError(f"The file '{self.model_file}.(m | mdl | slx)' does not exist.")
 
         self.script = False
         if os.path.exists(self.model_file + '.m'):
@@ -94,7 +94,7 @@ class Matlab(SystemUnderTest):
 
         self.init_model_file = init_model_file
         if self.init_model_file and not os.path.exists(self.init_model_file + ".m"):
-            raise Exception(f"The file '{self.init_model_file}.m' does not exist.")
+            raise FileNotFoundError(f"The file '{self.init_model_file}.m' does not exist.")
 
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)

@@ -76,7 +76,7 @@ class WOGAN_Model(Model):
 
     def _generate_test(self, N=1):
         if self.modelG is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -120,7 +120,7 @@ class WOGAN_Model(Model):
         """
 
         if self.modelA is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         return self.modelA.predict(test)
 

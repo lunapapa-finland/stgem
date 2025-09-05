@@ -68,7 +68,7 @@ class SBST_Sampler(Sampler):
         super().__init__(parameters)
 
         if self.shift_function not in ["linear"]:
-            raise Exception(f"Unknown shift function '{self.shift_function}'.")
+            raise ValueError(f"Unknown shift function '{self.shift_function}'.")
 
         # Function for computing the bin weights.
         self.bin_weight = lambda x: 1 - 1 / (1 + np.exp(-1 * x))
@@ -100,7 +100,7 @@ class SBST_Sampler(Sampler):
         """Function for obtaining the test bin based on its objective."""
 
         if not (0 <= x <= 1):
-            raise Exception(f"WOGAN expects objectives to be scaled to [0,1]. Got objective with value {x}.")
+            raise ValueError(f"WOGAN expects objectives to be scaled to [0,1]. Got objective with value {x}.")
 
         # Notice that if the maximum M is incorrect, tests whose objective
         # exceeds M go to the highest bin.

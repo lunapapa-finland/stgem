@@ -26,7 +26,7 @@ class GeneratorNetwork(nn.Module):
                        "tanh": torch.tanh}
 
         if hidden_activation not in activations:
-            raise Exception(f"Unknown activation function '{hidden_activation}'.")
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")  # pylint: disable=broad-exception-raised
         self.hidden_activation = activations[hidden_activation]
 
         self.layers = nn.ModuleList()
@@ -89,7 +89,7 @@ class DiscriminatorNetwork(nn.Module):
                        "tanh": torch.tanh}
 
         if hidden_activation not in activations:
-            raise Exception(f"Unknown activation function '{hidden_activation}'.")
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")  # pylint: disable=broad-exception-raised
         self.hidden_activation = activations[hidden_activation]
 
         self.layers = nn.ModuleList()
@@ -120,7 +120,7 @@ class DiscriminatorNetwork(nn.Module):
         elif a == "sigmoid":
             self.output_activation = torch.sigmoid
         else:
-            raise Exception(f"Unknown output activation function '{a}'.")
+            raise Exception(f"Unknown output activation function '{a}'.")  # pylint: disable=broad-exception-raised
 
         # Restore the RNG.
         if rng is not None:
@@ -178,7 +178,7 @@ class DiscriminatorNetwork1dConv(nn.Module):
 
         # Convolution activation function.
         if convolution_activation not in activations:
-            raise Exception(f"Unknown activation function '{convolution_activation}'.")
+            raise Exception(f"Unknown activation function '{convolution_activation}'.")  # pylint: disable=broad-exception-raised
         self.convolution_activation = activations[convolution_activation]
 
         # Define the convolutional layers and maxpool layers. Compute

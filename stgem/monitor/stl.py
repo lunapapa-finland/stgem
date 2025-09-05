@@ -163,7 +163,7 @@ class STLRobustness(Monitor):
                 # We cannot scale when converting from a scalar as there is no
                 # range information.
                 if scale:
-                    raise Exception("Scaling of robustness values requested but no scale available.")
+                    raise ValueError("Scaling of robustness values requested but no scale available.")
             elif len(v) == 2:
                 if np.isscalar(v[0]):
                     # The variable value is a single scalar with range
@@ -175,7 +175,7 @@ class STLRobustness(Monitor):
                     # without range information. We just add undefined ranges.
                     v = [v[0], v[1], None]
                     if scale:
-                        raise Exception("Scaling of robustness values requested but no scale available.")
+                        raise ValueError("Scaling of robustness values requested but no scale available.")
             elif len(v) != 3:
                 raise ValueError(f"Unsupported data for variable '{k}'.")
 
@@ -199,7 +199,7 @@ class STLRobustness(Monitor):
         if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
             adjusted_max_time = int(trajectories.timestamps[-1] * sampling_period)
             self._reset_time_bounds()
-            raise Exception(
+            raise ValueError(
                 f"The horizon {self.horizon} of the formula is too long compared to the "
                 f"final signal timestamp {adjusted_max_time}. The robustness cannot be computed.")
 
@@ -245,7 +245,7 @@ class STLRobustness(Monitor):
             scale = self.default_scale
         if scale:
             if effective_range_signal is None:
-                raise Exception("Scaling of robustness values requested but no scale available.")
+                raise ValueError("Scaling of robustness values requested but no scale available.")
 
             if robustness <= 0:
                 robustness = 0

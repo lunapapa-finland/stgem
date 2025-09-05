@@ -83,7 +83,7 @@ class Analyzer_NN(Analyzer):
 
                 loss = f
             else:
-                raise Exception(f"Unknown loss function '{loss_s}'.")
+                raise ValueError(f"Unknown loss function '{loss_s}'.")
 
             return loss
 

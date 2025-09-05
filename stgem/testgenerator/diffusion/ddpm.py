@@ -84,7 +84,7 @@ class DDPM(nn.Module):
         """Estimate noise that has been added to xt after t steps."""
 
         if self.backward_model is None:
-            raise Exception("No backword process model defined.")
+            raise ValueError("No backword process model defined.")
 
         xt = xt.to(self.device)
         # If xt consists of a single sample, ensure it has proper dimensions.
@@ -270,7 +270,7 @@ class UNet(nn.Module):
         assert timestep is None or isinstance(timestep, torch.Tensor)
         assert timestep is None or timestep.shape == torch.Size([x.shape[0]])
         if timestep is not None and not self.time_embedding_possible:
-            raise Exception("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
+            raise ValueError("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
         
         x = x.to(self.device)
         self.debug(f"x of shape {x.shape}")

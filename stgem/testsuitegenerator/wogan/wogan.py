@@ -63,7 +63,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         TestSuiteGenerator.initialize(self)
 
         if self.search_space is None:
-            raise Exception("Search space not set up when initializing the test suite generator.")
+            raise RuntimeError("Search space not set up when initializing the test suite generator.")
 
         self._initialize_random_generator()
         self._initialize_generator()
@@ -95,7 +95,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         nothing."""
 
         if self.search_space is None:
-            raise Exception("Search space not set up when setting up generators.")
+            raise RuntimeError("Search space not set up when setting up generators.")
         
         TestSuiteGenerator.initialize(self)
         

@@ -117,7 +117,7 @@ def plotting_feature(data, sequence, feature):
     if isinstance(feature, Real):
         return None
     
-    raise Exception("Unknown Feature object")
+    raise Exception("Unknown Feature object")  # pylint: disable=broad-exception-raised
 
 
 def get_robustness_cumavg(data):

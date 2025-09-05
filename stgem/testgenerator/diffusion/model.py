@@ -60,7 +60,7 @@ class Diffusion_Model(Model):
 
     def _generate_test(self, N=1, device=None):
         if self.modelDDPM is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -90,7 +90,7 @@ class Diffusion_Model(Model):
 
     def predict_objective(self, test, _device=None):
         if self.modelA is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         return self.modelA.predict(test)
 

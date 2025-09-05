@@ -514,11 +514,11 @@ class RealVector(Feature):
             np.ndarray: A flattened array of packed values.
 
         Raises:
-            Exception: If value range information is not set or no value is set.
+            ValueError: If value range information is not set or no value is set.
         """
 
         if not self._has_range:
-            raise Exception("Cannot pack without value range information.")
+            raise ValueError("Cannot pack without value range information.")
 
         if self._value is None:
             raise ValueError("Cannot pack as no value has been set.")
@@ -536,10 +536,10 @@ class RealVector(Feature):
             value (iterable): The array of packed values.
 
         Raises:
-            Exception: If value range information is not set.
+            ValueError: If value range information is not set.
         """
         if not self._has_range:
-            raise Exception("Cannot unpack without value range information.")
+            raise ValueError("Cannot unpack without value range information.")
 
         if np.isscalar(value):
             value = [value]
@@ -625,17 +625,17 @@ class Signal(Feature):
         # We could in principle pack a signal (the only problem for unpacking
         # is the unspecified length), but we do not see a current use for this
         # feature, so we skip implementing it.
-        raise Exception("A signal cannot be packed.")
+        raise NotImplementedError("A signal cannot be packed.")
 
     def unpack(self, value):
         """
         Unpack the signal.
 
         Raises:
-            Exception: A signal cannot be unpacked.
+            NotImplementedError: A signal cannot be unpacked.
         """
 
-        raise Exception("A signal cannot be unpacked.")
+        raise NotImplementedError("A signal cannot be unpacked.")
 
     def set(self, value):
         """
@@ -897,12 +897,11 @@ class Real(Feature):
             float: The packed value.
 
         Raises:
-            Exception: If value range information is not set.
-            ValueError: If no value is set.
+            ValueError: If value range information is not set or no value is set.
         """
 
         if not self._has_range:
-            raise Exception("Cannot pack without value range information.")
+            raise ValueError("Cannot pack without value range information.")
 
         if self._value is None:
             raise ValueError("Cannot pack as no value has been set.")
@@ -919,11 +918,11 @@ class Real(Feature):
             value (float): The value to unpack.
 
         Raises:
-            Exception: If value range information is not set.
+            ValueError: If value range information is not set.
         """
 
         if not self._has_range:
-            raise Exception("Cannot unpack without value range information.")
+            raise ValueError("Cannot unpack without value range information.")
 
         M = self._max_value
         m = self._min_value

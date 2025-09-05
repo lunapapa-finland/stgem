@@ -118,7 +118,7 @@ class SearchSpace:
             if self.is_valid(candidate):
                 return candidate
 
-        raise Exception("sample_input_space: max_trials exceeded")
+        raise RuntimeError("sample_input_space: max_trials exceeded")
 
     def record_normalized(self, input_array: np.array, output: Union[np.array, float]):
         """

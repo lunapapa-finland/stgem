@@ -28,7 +28,7 @@ class GYM(SystemUnderTest):
         self.env = env
 
         if not hasattr(self.env, 'reset') or not hasattr(self.env, 'step'):
-            raise Exception(f"The environment {self.env} is not a valid Gymnasium environment.")
+            raise ValueError(f"The environment {self.env} is not a valid Gymnasium environment.")
 
         self.inputs = inputs
         self.outputs = outputs

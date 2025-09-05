@@ -11,7 +11,7 @@ class Random_Model(Model):
 
     def random_func(self):
         if self.search_space is None:
-            raise Exception("Model needs to be set up before random number generator can be used.")
+            raise RuntimeError("Model needs to be set up before random number generator can be used.")
         return self.search_space.get_rng("numpy").uniform(-1, 1, size=self.input_dimension)
 
     def _generate_test(self, N: int = 1, random_func: Callable[[], np.array] = None):
@@ -41,7 +41,7 @@ class Uniform(Random_Model):
         super().setup(search_space)
 
         if self.min_distance < 0:
-            raise Exception("Random search minimum distance must be non-negative.")
+            raise ValueError("Random search minimum distance must be non-negative.")
 
         if self.min_distance > 0:
             # If all used points were stored in a Numpy array, we could use
@@ -79,7 +79,7 @@ class Halton(Random_Model):
     
     def random_func(self):
         if self.search_space is None:
-            raise Exception("Model needs to be set up before random number generator can be used.")
+            raise RuntimeError("Model needs to be set up before random number generator can be used.")
         return 2*self.hal.random().reshape(-1) - 1
 
     def setup(self, search_space: SearchSpace):
@@ -116,11 +116,11 @@ class LHS(Random_Model):
 
     def random_func(self):
         if self.search_space is None:
-            raise Exception("Model needs to be set up before random number generator can be used.")
+            raise RuntimeError("Model needs to be set up before random number generator can be used.")
         
         self.current += 1
         if self.current >= len(self.random_tests):
-            raise Exception("Random sample exhausted.")
+            raise IndexError("Random sample exhausted.")
         return self.random_tests[self.current]
 
     def lhs(self, n, samples=None, criterion=None, iterations=None):

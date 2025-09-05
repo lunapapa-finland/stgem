@@ -77,7 +77,7 @@ class OGAN_Model(Model):
                         return (torch.abs(g(0.98*X + 0.01) - g(0.98*Y + 0.01)) + L*torch.abs(g((1 + X - Y) / 2))).mean()
                 loss = f
             else:
-                raise Exception(f"Unknown loss function '{loss_s}'.")
+                raise ValueError(f"Unknown loss function '{loss_s}'.")
 
             return loss
 
@@ -100,7 +100,7 @@ class OGAN_Model(Model):
 
     def _generate_test(self, N=1):
         if self.modelG is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -149,7 +149,7 @@ class OGAN_Model(Model):
 
     def _predict_objective(self, test):
         if self.modelG is None or self.modelD is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         test_tensor = torch.from_numpy(test).float().to(config.device)
         return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
@@ -173,7 +173,7 @@ class OGAN_Model(Model):
         """
 
         if self.modelG is None or self.modelD is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if train_settings is None:
             train_settings = self.default_parameters["train_settings"]

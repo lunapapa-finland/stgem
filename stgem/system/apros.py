@@ -232,7 +232,7 @@ class Apros(SystemUnderTest):
         super().__init__()
 
         if not inputs or not outputs:
-            raise Exception('Missing input and/or output FeatureVectors')
+            raise ValueError('Missing input and/or output FeatureVectors')
 
         self.inputs = inputs
         self.outputs = outputs
@@ -256,7 +256,7 @@ class Apros(SystemUnderTest):
         # Load the model with the given initial condition
         ok, message = self.apros.initialize(model, initial_condition)
         if not ok:
-            raise Exception(f'Failed to initialise model: {message}')
+            raise RuntimeError(f'Failed to initialise model: {message}')
 
     def __del__(self):
         if hasattr(self, 'apros'):

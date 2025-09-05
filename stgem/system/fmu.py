@@ -24,7 +24,7 @@ class FMU(SystemUnderTest):
         super().__init__()
 
         if not isinstance(model_file, str):
-            raise Exception('Model file must be a string')
+            raise TypeError('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
 
@@ -58,7 +58,7 @@ class FMU(SystemUnderTest):
         if version_string.startswith('3.'):
             return 3
         
-        raise Exception('Invalid FMU version')
+        raise ValueError('Invalid FMU version')
 
     def _get_model_class(self, description):
         """Get appropriate model class based on FMI version and type."""
@@ -72,7 +72,7 @@ class FMU(SystemUnderTest):
             from fmpy.fmi3 import FMU3Model, FMU3Slave  # pylint: disable=import-outside-toplevel
             return FMU3Slave if description.coSimulation else FMU3Model
         
-        raise Exception(f'Unsupported FMI version: {self.version}')
+        raise ValueError(f'Unsupported FMI version: {self.version}')
 
     def _prepare_binaries(self, model_file, _description):
         """Prepare FMU binaries, compiling if necessary."""
@@ -85,7 +85,7 @@ class FMU(SystemUnderTest):
         # If not, compile them if source is available
         if not any(d.startswith(platform) for d in subdirs):
             if not os.path.exists(os.path.join(unzipdir, 'sources')):
-                raise Exception('FMU missing binary for this platform and no sources available.')
+                raise RuntimeError('FMU missing binary for this platform and no sources available.')
             unzipdir = self.compile_binaries(model_file)
         
         return unzipdir
@@ -215,7 +215,7 @@ def extract_fmu_features(model_path: str, input_representation: str = 'piecewise
     """
 
     if not isinstance(model_path, str):
-        raise Exception('Model file must be a string')
+        raise TypeError('Model file must be a string')
     
     match input_representation:
         case 'piecewise constant':

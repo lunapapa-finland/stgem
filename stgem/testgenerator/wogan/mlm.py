@@ -23,7 +23,7 @@ class WOGAN_NN(nn.Module):
         self.layer_normalization = layer_normalization
 
         if self.batch_normalization and self.layer_normalization:
-            raise Exception("Cannot use both batch normalization and layer normalization (not recommended).")
+            raise Exception("Cannot use both batch normalization and layer normalization (not recommended).")  # pylint: disable=broad-exception-raised
         
         # This ensures determinism.
         if rng is not None:
@@ -38,12 +38,12 @@ class WOGAN_NN(nn.Module):
 
         # Hidden layer activation.
         if hidden_activation not in activations:
-            raise Exception(f"Unknown activation function '{hidden_activation}'.")
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")  # pylint: disable=broad-exception-raised
         self.hidden_activation = activations[hidden_activation]
 
         # Output activation.
         if output_activation not in activations:
-            raise Exception(f"Unknown activation function '{output_activation}'.")
+            raise Exception(f"Unknown activation function '{output_activation}'.")  # pylint: disable=broad-exception-raised
         self.output_activation = activations[output_activation]
 
         # We use fully connected layers with the specified number of neurons.
@@ -192,7 +192,7 @@ class AnalyzerNetwork_conv(nn.Module):
 
         # Convolution activation function.
         if convolution_activation not in activations:
-            raise Exception(f"Unknown activation function '{convolution_activation}'.")
+            raise Exception(f"Unknown activation function '{convolution_activation}'.")  # pylint: disable=broad-exception-raised
         self.convolution_activation = activations[convolution_activation]
 
         # Define the convolutional layers and maxpool layers. Compute

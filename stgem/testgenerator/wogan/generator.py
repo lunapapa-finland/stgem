@@ -74,7 +74,7 @@ class WOGAN(TestGenerator):
         BS = min(self.wgan_batch_size, len(O))
 
         if len(O) < 2:
-            raise Exception("WOGAN needs at least two training data samples to train.")
+            raise ValueError("WOGAN needs at least two training data samples to train.")
 
         # Train the analyzer and the WGAN.
         # -----------------------------------------------------------------
