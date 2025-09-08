@@ -1,0 +1,10 @@
+strictness: medium
+
+ignore-paths:
+  - stgem/monitor/pystl/stlLexer.py
+  - stgem/monitor/pystl/stlParser.py
+
+ignore-patterns:
+  - ".*Lexer\\.py$"
+  - ".*Parser\\.py$"
+  - ".*__init__\\.py$"

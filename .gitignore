@@ -29,7 +29,3 @@ dist
 docs/build
 
 .DS_Store*
-
-# Prospector output and profile
-prospector.txt
-prospector.yaml
