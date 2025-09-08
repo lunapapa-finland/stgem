@@ -7,20 +7,23 @@ stgem
 =================================
 
 .. toctree::
-    :caption: Contents
+    :caption: Introduction
     :maxdepth: 2
 
     ../../README
 
-    examples
-    files/Concepts
-
 .. toctree::
     :caption: Installation
-    :maxdepth: 3
+    :maxdepth: 2
 
     ../../INSTALLATION
-    ../../CONTRIBUTING
+
+
+.. toctree::
+    :caption: Examples
+    :maxdepth: 2
+
+    examples
 
 
 .. toctree::
@@ -28,6 +31,16 @@ stgem
     :maxdepth: 3
 
     classes
+
+
+
+.. toctree::
+    :caption: Development
+    :maxdepth: 2
+
+    ../../CONTRIBUTING
+
+
 
 Indices and tables
 ==================
