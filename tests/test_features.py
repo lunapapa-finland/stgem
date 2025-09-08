@@ -100,14 +100,12 @@ def test_fv_get_set():
         assert False, "Expected exception for value below range"
     except ValueError:
         pass
-    
-    # NOTE: The current implementation seems to have a bug - it doesn't validate the upper bound
-    # when clip=False. Testing current behavior:
-    fv["e2"] = 250  # Above maximum - currently allows this (potential bug)
-    assert fv["e2"] == 250  # This passes with current implementation
-    
-    # Reset to valid value for next tests
-    fv["e2"] = 150
+
+    try:
+        fv.e2 = 250 # Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
     
     # e3.d1 has range [-100, 100], test values outside this range.
     try:
@@ -115,13 +113,12 @@ def test_fv_get_set():
         assert False, "Expected exception for value below range"
     except ValueError:
         pass
-    
-    # Again, upper bound not validated in current implementation
-    fv["e3.d1"] = 150  # Above maximum - currently allows this
-    assert fv["e3.d1"] == 150
-    
-    # Reset to valid value
-    fv["e3.d1"] = 50
+
+    try:
+        fv.e3.d1 = 150  # Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
     
     # e3.d2 has range [100, 200], test values outside this range.
     try:
@@ -129,13 +126,12 @@ def test_fv_get_set():
         assert False, "Expected exception for value below range"
     except ValueError:
         pass
-    
-    # Upper bound not validated
-    fv["e3"]["d2"] = 300  # Above maximum - currently allows this
-    assert fv["e3"]["d2"] == 300
-    
-    # Reset to valid value
-    fv["e3"]["d2"] = 175
+
+    try:
+        fv.e3.d2 = 300  #  Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
     
     # e4 has range [0, 500], test values outside this range.
     try:
@@ -143,10 +139,12 @@ def test_fv_get_set():
         assert False, "Expected exception for value below range"
     except ValueError:
         pass
-    
-    # Upper bound not validated
-    fv["e4"] = 600  # Above maximum - currently allows this
-    assert fv["e4"] == 600
+
+    try:
+        fv.e4 = 600  #  Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
 
 
 def test_fv_dict():
