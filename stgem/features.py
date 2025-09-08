@@ -941,6 +941,9 @@ class Real(Feature):
         if self._has_range and value < self._min_value:
             raise ValueError(
                 f"Cannot set a value '{value}' that is smaller than the minimum value '{self._min_value}'.")
+        if self._has_range and value > self._max_value:
+            raise ValueError(
+                f"Cannot set a value '{value}' that is larger than the maximum value '{self._max_value}'.")
 
         self._value = value
 
