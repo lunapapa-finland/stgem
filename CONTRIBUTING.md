@@ -1,4 +1,5 @@
-# Developing stgem
+# Contributing to stgem
+
 ## How to contribute code
 
 Follow these steps to submit your code contribution.
@@ -56,4 +57,3 @@ If you want to report an error please make sure that your report contains the fo
    triple backticks for code blocks.
 
 This information is really useful for us to reproduce the errors and try to solve it.
-

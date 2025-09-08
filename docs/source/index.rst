@@ -3,7 +3,7 @@
 .. You can adapt this file completely to your liking, but it should at least
 .. contain the root `toctree` directive.
 
-Welcome to stgem's documentation!
+stgem
 =================================
 
 .. toctree::
@@ -11,16 +11,23 @@ Welcome to stgem's documentation!
     :maxdepth: 2
 
     ../../README
-    ../../INSTALLATION
+
+    examples
     files/Concepts
-    ../../CONTRIBUTING
 
 .. toctree::
-    :caption: Structure
+    :caption: Installation
+    :maxdepth: 3
+
+    ../../INSTALLATION
+    ../../CONTRIBUTING
+
+
+.. toctree::
+    :caption: Reference
     :maxdepth: 3
 
     classes
-    tests
 
 Indices and tables
 ==================
