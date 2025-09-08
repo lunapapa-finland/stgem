@@ -179,52 +179,54 @@ class SearchSpace:
         """
         return self.O
 
-    def record_dataframe(self, df: pd.DataFrame, input_columns=None, output_columns=None):
-        """
-        Records all rows from a pandas DataFrame containing normalized data.
-        
-        This function expects the DataFrame to contain normalized values:
-        - Input columns should contain values in the range [-1, 1]
-        - Output columns should contain values in the range [0, 1]
-        
-        Parameters:
-        df (pd.DataFrame): The DataFrame containing normalized data to record.
-        input_columns (list, optional): List of column names to use as inputs. 
-                                      If None, uses all columns except output_columns.
-        output_columns (list, optional): List of column names to use as outputs.
-                                       If None, uses the last column(s) based on output_dimension.
-                                       
-        Raises:
-        ValueError: If the DataFrame dimensions don't match the search space dimensions.
-        AssertionError: If the data is not properly normalized (debug mode only).
-        """
-        if df.empty:
-            return
-            
-        # Determine input and output columns
+    def _determine_dataframe_columns(self, df: pd.DataFrame, input_columns=None, output_columns=None):
         if input_columns is None and output_columns is None:
-            # Default: last output_dimension columns are outputs, rest are inputs
             total_cols = len(df.columns)
             input_columns = df.columns[:total_cols - self.output_dimension].tolist()
             output_columns = df.columns[total_cols - self.output_dimension:].tolist()
         elif input_columns is None:
-            # Use remaining columns for inputs, but only take what we need
             remaining_columns = [col for col in df.columns if col not in output_columns]
             if len(remaining_columns) < self.input_dimension:
                 raise ValueError(f"After excluding output columns, only {len(remaining_columns)} columns remain, "
                                f"but search space expects {self.input_dimension} input columns")
-            # Take the first input_dimension columns from remaining
             input_columns = remaining_columns[:self.input_dimension]
         elif output_columns is None:
-            # Use remaining columns for outputs, but only take what we need
             remaining_columns = [col for col in df.columns if col not in input_columns]
             if len(remaining_columns) < self.output_dimension:
                 raise ValueError(f"After excluding input columns, only {len(remaining_columns)} columns remain, "
                                f"but search space expects {self.output_dimension} output columns")
-            # Take the first output_dimension columns from remaining
             output_columns = remaining_columns[:self.output_dimension]
             
-        # Validate dimensions
+        return input_columns, output_columns
+
+    def _validate_dataframe_data(self, input_data: np.array, output_data: np.array):
+        if not __debug__:
+            return
+            
+        def _min(x):
+            return np.min(x) if not np.isscalar(x) else x
+
+        def _max(x):
+            return np.max(x) if not np.isscalar(x) else x
+            
+        if len(input_data) > 0:
+            input_min = _min(input_data)
+            input_max = _max(input_data)
+            assert input_min >= -1.0 and input_max <= 1.0, \
+                f"Input data must be in range [-1, 1], got [{input_min:.3f}, {input_max:.3f}]"
+        
+        if len(output_data) > 0:
+            output_min = _min(output_data)
+            output_max = _max(output_data)
+            assert output_min >= 0.0 and output_max <= 1.0, \
+                f"Output data must be in range [0, 1], got [{output_min:.3f}, {output_max:.3f}]"
+
+    def record_dataframe(self, df: pd.DataFrame, input_columns=None, output_columns=None):
+        if df.empty:
+            return
+            
+        input_columns, output_columns = self._determine_dataframe_columns(df, input_columns, output_columns)
+            
         if len(input_columns) != self.input_dimension:
             raise ValueError(f"DataFrame has {len(input_columns)} input columns, "
                            f"but search space expects {self.input_dimension}")
@@ -233,33 +235,11 @@ class SearchSpace:
             raise ValueError(f"DataFrame has {len(output_columns)} output columns, "
                            f"but search space expects {self.output_dimension}")
         
-        # Extract input and output data
         input_data = df[input_columns].values
         output_data = df[output_columns].values
         
-        # Validate ranges if in debug mode (consistent with record_normalized)
-        if __debug__:
-            def _min(x):
-                return np.min(x) if not np.isscalar(x) else x
-
-            def _max(x):
-                return np.max(x) if not np.isscalar(x) else x
-                
-            # Validate input ranges [-1, 1]
-            if len(input_data) > 0:
-                input_min = _min(input_data)
-                input_max = _max(input_data)
-                assert input_min >= -1.0 and input_max <= 1.0, \
-                    f"Input data must be in range [-1, 1], got [{input_min:.3f}, {input_max:.3f}]"
-            
-            # Validate output ranges [0, 1]
-            if len(output_data) > 0:
-                output_min = _min(output_data)
-                output_max = _max(output_data)
-                assert output_min >= 0.0 and output_max <= 1.0, \
-                    f"Output data must be in range [0, 1], got [{output_min:.3f}, {output_max:.3f}]"
+        self._validate_dataframe_data(input_data, output_data)
         
-        # Record each row
         for i in range(len(df)):
             input_row = input_data[i]
             output_row = output_data[i] if self.output_dimension > 1 else output_data[i, 0]
