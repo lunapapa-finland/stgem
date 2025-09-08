@@ -31,4 +31,5 @@ docs/build
 .DS_Store*
 
 # Prospector output and profile
-demo/powertrain*
+prospector.txt
+prospector.yaml
