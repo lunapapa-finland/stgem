@@ -30,5 +30,5 @@ docs/build
 
 .DS_Store*
 
-# Prospector output and profile
+# Demo output
 demo/powertrain*
