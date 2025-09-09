@@ -27,6 +27,13 @@ stgem
 
 
 .. toctree::
+    :caption: Demos
+    :maxdepth: 2
+
+    demos
+
+
+.. toctree::
     :caption: Reference
     :maxdepth: 3
 
