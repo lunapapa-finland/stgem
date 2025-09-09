@@ -35,8 +35,9 @@ class Diffusion(TestGenerator):
 
         # Load the training data sampler.
         module = importlib.import_module("stgem.testgenerator.wogan.sampler")
-        sampler_class = getattr(module, self.training_data_sampler)
-        self.training_data_sampler = sampler_class(parameters=self.training_data_sampler_parameters)
+        training_data_sampler_name = self.parameters["training_data_sampler"]
+        sampler_class = getattr(module, training_data_sampler_name)
+        self.training_data_sampler = sampler_class(parameters=self.parameters["training_data_sampler_parameters"])
         self.training_data_sampler.setup(search_space=self.search_space)
 
         # Set up the samplers.
@@ -50,7 +51,7 @@ class Diffusion(TestGenerator):
 
         self.model_trained = 0  # Keeps track on how many tests were generated when a model was previously trained.
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:  # noqa: E741 # pylint: disable=too-many-locals
         performance = {}
         analyzer_losses = []
         backward_process_losses = []
@@ -104,7 +105,7 @@ class Diffusion(TestGenerator):
 
         try:
             candidate_test, estimated_objective, performance = sampler(model, remaining=remaining)
-        except:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to generate candidate test using sampler: {e}") from e
 
         return candidate_test.reshape(-1), estimated_objective, performance

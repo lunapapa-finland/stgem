@@ -9,7 +9,7 @@ calls = 0
 def f1(x1: Real(min_value=0, max_value=2 * math.pi),
        x2: Real(min_value=0, max_value=2 * math.pi),
        x3: Real(min_value=0, max_value=2 * math.pi)) \
-        -> Real('result', min_value=-10, max_value=300):
+        -> Real('result', min_value=-10, max_value=610):
 
     # keep track of calls to SUT
     global calls
@@ -23,7 +23,7 @@ def f1(x1: Real(min_value=0, max_value=2 * math.pi),
 def f2(x1: Real(min_value=0, max_value=2 * math.pi),
        x2: Real(min_value=0, max_value=2 * math.pi),
        x3: Real(min_value=0, max_value=2 * math.pi)) \
-        -> Real('result', min_value=-10, max_value=300):
+        -> Real('result', min_value=-10, max_value=610):
     # keep track of calls to SUT
     global calls
     calls += 1

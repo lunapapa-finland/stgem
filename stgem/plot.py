@@ -55,7 +55,7 @@ def plotting(data, sequence):
         y=min_values,
         mode='lines',
         name=f'Min Values for Signal: {sequence}',
-        line=dict(dash='dash'),
+        line={"dash": "dash"},
         visible='legendonly'
     ))
 
@@ -65,7 +65,7 @@ def plotting(data, sequence):
         y=max_values,
         mode='lines',
         name=f'Max Values for Signal: {sequence}',
-        line=dict(dash='dot'),
+        line={"dash": "dot"},
         visible='legendonly'
     ))
 
@@ -75,15 +75,13 @@ def plotting(data, sequence):
         xaxis_title='Time',
         yaxis_title='Values',
         template='plotly_white',
-        xaxis=dict(
-            rangeslider=dict(
-                visible=True
-            ),
-            type="linear"
-        ),
-        yaxis=dict(
-            fixedrange=False
-        )
+        xaxis={
+            "rangeslider": {"visible": True},
+            "type": "linear"
+        },
+        yaxis={
+            "fixedrange": False
+        }
     )
 
     return fig
@@ -113,23 +111,27 @@ def plotting_feature(data, sequence, feature):
 
         return plotting(formated_data, sequence)
 
-    elif isinstance(feature, Signal):
+    if isinstance(feature, Signal):
         return plotting(data, sequence)
 
-    elif isinstance(feature, Real):
-        pass
-    else:
-        raise Exception("Unknown Feature object")
+    if isinstance(feature, Real):
+        return None
+    
+    raise Exception("Unknown Feature object")  # pylint: disable=broad-exception-raised
 
 
 def get_robustness_cumavg(data):
     """
     Using the cumulative average robustness score as a surrogate for the Kaplan-Meier survival curve.
     
-    We suppose the robustness scores will be positive during the initial running of several executions of the test generators due to the nature of the exploration.
-    With time (execution) goes on, the robustness scores will decrease due to the fact that the generator will have a higher chance to generate test cases
-    which can be treated as Critical task (robustness < Threshold) or even counterexamples (robustness <= 0) due to its exploitation nature.
-    Thus, using cumulated average robustness score could be a choice to synthesize the Kaplan-Meier Survival Curve.
+    We suppose the robustness scores will be positive during the initial running of several 
+    executions of the test generators due to the nature of the exploration.
+    With time (execution) goes on, the robustness scores will decrease due to the fact that 
+    the generator will have a higher chance to generate test cases which can be treated as 
+    Critical task (robustness < Threshold) or even counterexamples (robustness <= 0) due to 
+    its exploitation nature.
+    Thus, using cumulated average robustness score could be a choice to synthesize the 
+    Kaplan-Meier Survival Curve.
 
     Parameters:
         data (pd.Series): A pandas Series containing the robustness data for multiple executions given by the test results.
@@ -206,20 +208,20 @@ def results_plotting(sut, results):
         if feature.name not in results.columns:
             print(f"Input feature: {feature.name} does not exist in the results set!")
             continue
-        else:
-            fig = plotting_feature(data=results[feature.name], sequence=f'Input {index + 1}', feature=feature)
-            if fig:
-                fig.show()
+        
+        fig = plotting_feature(data=results[feature.name], sequence=f'Input {index + 1}', feature=feature)
+        if fig:
+            fig.show()
 
     # Plotting each output feature's data based on the mapping between feature name and colomn name in dataframe
     for index, feature in enumerate(output_features):
         if feature.name not in results.columns:
             print(f"Output feature: {feature.name} does not exist in the results set!")
             continue
-        else:
-            fig = plotting_feature(data=results[feature.name], sequence=f'Output {index + 1}', feature=feature)
-            if fig:
-                fig.show()
+        
+        fig = plotting_feature(data=results[feature.name], sequence=f'Output {index + 1}', feature=feature)
+        if fig:
+            fig.show()
 
     # Plotting robustness survival curve
     if list(results.index) == list(range(results.index[0], results.index[0] + len(results))):
@@ -243,7 +245,7 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
     The function creates scatter plots for each pair of features across multiple tests and displays them in a grid.
     """
 
-    nv = len(fv._features) - 1
+    nv = len(fv._features) - 1  # pylint: disable=protected-access
     nt = len(tests)
 
     sns.set_style("darkgrid")
@@ -252,16 +254,16 @@ def plot_multiple_tests_scatter(fv: FeatureVector, title, test_names, tests):
     fig.set_figwidth(5 * nt)
     fig.suptitle(title)
 
-    for r in range(1, len(fv._features)):
-        description = fv._features[0].name + " - " + fv._features[r].name
-        for i in range(len(tests)):
+    for r in range(1, len(fv._features)):  # pylint: disable=protected-access
+        # description = fv._features[0].name + " - " + fv._features[r].name  # unused variable
+        for i, test in enumerate(tests):
             ax[r - 1, i].set_title(test_names[i])
-            ax[r - 1, i].scatter(tests[i][fv._features[0].name],
-                                 tests[i][fv._features[r].name])
-            ax[r - 1, i].set_xlabel(fv._features[0].name)
-            ax[r - 1, i].set_ylabel(fv._features[r].name)
-            ax[r - 1, i].set_xlim(fv._features[0].range[0], fv._features[0].range[1])
-            ax[r - 1, i].set_ylim(fv._features[r].range[0], fv._features[r].range[1])
+            ax[r - 1, i].scatter(test[fv._features[0].name],  # pylint: disable=protected-access
+                                 test[fv._features[r].name])  # pylint: disable=protected-access
+            ax[r - 1, i].set_xlabel(fv._features[0].name)  # pylint: disable=protected-access
+            ax[r - 1, i].set_ylabel(fv._features[r].name)  # pylint: disable=protected-access
+            ax[r - 1, i].set_xlim(fv._features[0].range[0], fv._features[0].range[1])  # pylint: disable=protected-access
+            ax[r - 1, i].set_ylim(fv._features[r].range[0], fv._features[r].range[1])  # pylint: disable=protected-access
 
         r = r + 1
     plt.show()

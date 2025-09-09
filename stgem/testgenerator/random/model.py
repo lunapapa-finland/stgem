@@ -11,7 +11,7 @@ class Random_Model(Model):
 
     def random_func(self):
         if self.search_space is None:
-            raise Exception("Model needs to be set up before random number generator can be used.")
+            raise RuntimeError("Model needs to be set up before random number generator can be used.")
         return self.search_space.get_rng("numpy").uniform(-1, 1, size=self.input_dimension)
 
     def _generate_test(self, N: int = 1, random_func: Callable[[], np.array] = None):
@@ -41,7 +41,7 @@ class Uniform(Random_Model):
         super().setup(search_space)
 
         if self.min_distance < 0:
-            raise Exception("Random search minimum distance must be non-negative.")
+            raise ValueError("Random search minimum distance must be non-negative.")
 
         if self.min_distance > 0:
             # If all used points were stored in a Numpy array, we could use
@@ -79,7 +79,7 @@ class Halton(Random_Model):
     
     def random_func(self):
         if self.search_space is None:
-            raise Exception("Model needs to be set up before random number generator can be used.")
+            raise RuntimeError("Model needs to be set up before random number generator can be used.")
         return 2*self.hal.random().reshape(-1) - 1
 
     def setup(self, search_space: SearchSpace):
@@ -116,11 +116,11 @@ class LHS(Random_Model):
 
     def random_func(self):
         if self.search_space is None:
-            raise Exception("Model needs to be set up before random number generator can be used.")
+            raise RuntimeError("Model needs to be set up before random number generator can be used.")
         
         self.current += 1
         if self.current >= len(self.random_tests):
-            raise Exception("Random sample exhausted.")
+            raise IndexError("Random sample exhausted.")
         return self.random_tests[self.current]
 
     def lhs(self, n, samples=None, criterion=None, iterations=None):
@@ -185,13 +185,11 @@ class LHS(Random_Model):
 
         """
 
-        """
-        This code is based on
-        https://github.com/tisimst/pyDOE/blob/master/pyDOE/doe_lhs.py (BSD
-        licence). We needed to do the modification to support a separate numpy
-        random number generator instead of the numpy global random number
-        generator. This ensures deterministic design when setup with a seed.
-        """
+        # This code is based on
+        # https://github.com/tisimst/pyDOE/blob/master/pyDOE/doe_lhs.py (BSD
+        # licence). We needed to do the modification to support a separate numpy
+        # random number generator instead of the numpy global random number
+        # generator. This ensures deterministic design when setup with a seed.
 
         H = None
 
@@ -201,7 +199,7 @@ class LHS(Random_Model):
         if criterion is not None:
             assert criterion.lower() in ('center', 'c', 'maximin', 'm',
                                          'centermaximin', 'cm', 'correlation',
-                                         'corr'), 'Invalid value for "criterion": {}'.format(criterion)
+                                         'corr'), f'Invalid value for "criterion": {criterion}'
         else:
             H = self._lhsclassic(n, samples)
 
@@ -213,13 +211,13 @@ class LHS(Random_Model):
 
         if H is None:
             if criterion.lower() in ('center', 'c'):
-                H = _lhscentered(n, samples)
+                H = self._lhscentered(n, samples)
             elif criterion.lower() in ('maximin', 'm'):
-                H = _lhsmaximin(n, samples, iterations, 'maximin')
+                H = self._lhsmaximin(n, samples, iterations, 'maximin')
             elif criterion.lower() in ('centermaximin', 'cm'):
-                H = _lhsmaximin(n, samples, iterations, 'centermaximin')
+                H = self._lhsmaximin(n, samples, iterations, 'centermaximin')
             elif criterion.lower() in ('correlate', 'corr'):
-                H = _lhscorrelate(n, samples, iterations)
+                H = self._lhscorrelate(n, samples, iterations)
 
         return H
 
@@ -262,32 +260,42 @@ class LHS(Random_Model):
 
     def _lhsmaximin(self, n, samples, iterations, lhstype):
         maxdist = 0
+        H = None  # Initialize H to handle case where no improvement is found
 
         # Maximize the minimum distance between points
-        for i in range(iterations):
+        for _ in range(iterations):
             if lhstype == 'maximin':
-                Hcandidate = _lhsclassic(n, samples)
+                Hcandidate = self._lhsclassic(n, samples)
             else:
-                Hcandidate = _lhscentered(n, samples)
+                Hcandidate = self._lhscentered(n, samples)
 
-            d = _pdist(Hcandidate)
+            d = self._pdist(Hcandidate)
             if maxdist < np.min(d):
                 maxdist = np.min(d)
                 H = Hcandidate.copy()
+
+        # If no improvement was found, return a classic LHS
+        if H is None:
+            H = self._lhsclassic(n, samples)
 
         return H
 
     def _lhscorrelate(self, n, samples, iterations):
         mincorr = np.inf
+        H = None  # Initialize H to handle case where no improvement is found
 
         # Minimize the components correlation coefficients
-        for i in range(iterations):
+        for _ in range(iterations):
             # Generate a random LHS
-            Hcandidate = _lhsclassic(n, samples)
+            Hcandidate = self._lhsclassic(n, samples)
             R = np.corrcoef(Hcandidate)
             if np.max(np.abs(R[R != 1])) < mincorr:
                 mincorr = np.max(np.abs(R - np.eye(R.shape[0])))
                 H = Hcandidate.copy()
+
+        # If no improvement was found, return a classic LHS
+        if H is None:
+            H = self._lhsclassic(n, samples)
 
         return H
 
@@ -325,7 +333,7 @@ class LHS(Random_Model):
         x = np.atleast_2d(x)
         assert len(x.shape) == 2, 'Input array must be 2d-dimensional'
 
-        m, n = x.shape
+        m, _ = x.shape
         if m < 2:
             return []
 

@@ -28,7 +28,7 @@ class GYM(SystemUnderTest):
         self.env = env
 
         if not hasattr(self.env, 'reset') or not hasattr(self.env, 'step'):
-            raise Exception(f"The environment {self.env} is not a valid Gymnasium environment.")
+            raise ValueError(f"The environment {self.env} is not a valid Gymnasium environment.")
 
         self.inputs = inputs
         self.outputs = outputs
@@ -51,7 +51,7 @@ class GYM(SystemUnderTest):
             inputs.append(feature.synthesize_signal())
 
         timestamps = inputs[0][0]
-        if type(self.env.action_space) == Discrete:
+        if isinstance(self.env.action_space, Discrete):
             values = np.int64([np.round(input[1], 0) for input in inputs])
         else:
             values = [input[1] for input in inputs]
@@ -77,22 +77,20 @@ class GYM(SystemUnderTest):
         timestamps, inputs = test_input
         start_time = timestamps[0]
         stop_time = timestamps[-1]
-        step = 1
         time = start_time
 
-        observation, info = self.reset()
+        observation, _ = self.reset()  # 'info' was unused
         results.append((time, *observation))
 
-        if type(self.env.action_space) == Box:
+        if isinstance(self.env.action_space, Box):
             inputs = inputs[..., np.newaxis]
 
         while time < stop_time:
-
             action = ([i[idx] for i in inputs]) if inputs.shape[0] > 1 else ([i[idx] for i in inputs])[0]
 
-            observation, reward, terminated, truncated, info = self.env.step(action)
+            observation, _, terminated, truncated, _ = self.env.step(action)  # 'reward' and 'info' were unused
 
-            time += step
+            time += 1  # Use literal instead of step variable
             idx += 1
 
             results.append((time, *observation))
@@ -140,13 +138,13 @@ def extract_gym_features(env, time_steps: int) -> FeatureVector:
     output_features = []
 
     # Input is usually of the type Discrete or Box
-    if type(env.action_space) == Discrete:
-        input_features.append(PiecewiseConstantSignal(name=f'action',
+    if isinstance(env.action_space, Discrete):
+        input_features.append(PiecewiseConstantSignal(name='action',
                                                       piece_durations=[1] * time_steps,
                                                       min_value=0,
                                                       max_value=env.action_space.n - 1))
 
-    elif type(env.action_space) == Box:
+    elif isinstance(env.action_space, Box):
         for i in range(env.action_space.shape[0]):
             input_features.append(PiecewiseConstantSignal(name=f'action_{i}',
                                                           piece_durations=[1] * time_steps,

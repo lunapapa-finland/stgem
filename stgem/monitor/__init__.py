@@ -1,6 +1,6 @@
 from stgem.features import FeatureVector
 
-class Monitor(object):
+class Monitor:
     """
     Base class for monitor objects.
     """
@@ -20,5 +20,3 @@ class Monitor(object):
             NotImplementedError: If the method is not implemented by subclasses.
         """        
         raise NotImplementedError
-
-

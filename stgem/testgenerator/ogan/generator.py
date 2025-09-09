@@ -1,6 +1,7 @@
 import importlib
 import time
 from typing import List
+import numpy as np
 
 from stgem import logging, SearchSpace
 from stgem.testgenerator import TestGenerator
@@ -38,7 +39,7 @@ class OGAN(TestGenerator):
         self.model_sampler = model_sampler_class(self.model_sampler_parameters)
         self.model_sampler.setup(search_space=self.search_space)
 
-    def train(self, I, O, remaining=1.0):
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs):  # noqa: E741
         performance = {}
         discriminator_losses = []
         generator_losses = []
@@ -71,7 +72,7 @@ class OGAN(TestGenerator):
 
         try:
             candidate_test, estimated_objective, performance = self.model_sampler(model, remaining=remaining)
-        except:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"OGAN model sampling failed: {e}") from e
 
         return candidate_test.reshape(-1), estimated_objective, performance

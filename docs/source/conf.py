@@ -43,7 +43,7 @@ source_suffix = {
     '.md': 'markdown',
 }
 
-root_doc = "docs/source/index"
+root_doc = "index"
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ['_templates']

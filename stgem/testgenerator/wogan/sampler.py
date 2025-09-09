@@ -13,9 +13,9 @@ class Sampler:
         # a key appears in both dictionaries.
         # We would like to write the following but this is not supported in Python 3.7.
         # self.parameters = self.default_parameters | parameters
-        for key in self.default_parameters:
-            if not key in parameters:
-                parameters[key] = self.default_parameters[key]
+        for key, value in self.default_parameters.items():
+            if key not in parameters:
+                parameters[key] = value
 
         self.parameters = parameters
         self.search_space = None
@@ -27,10 +27,9 @@ class Sampler:
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
-        elif "parameters" in self.__dict__ and name in self.parameters:
+        if "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-        else:
-            raise AttributeError(name)
+        raise AttributeError(name)
 
     def __call__(self, N, objectives, remaining, new=None):
         """A function that returns N indices to objectives which represent a
@@ -68,8 +67,8 @@ class SBST_Sampler(Sampler):
     def __init__(self, parameters=None):
         super().__init__(parameters)
 
-        if not self.shift_function in ["linear"]:
-            raise Exception("Unknown shift function '{}'.".format(self.shift_function))
+        if self.shift_function not in ["linear"]:
+            raise ValueError(f"Unknown shift function '{self.shift_function}'.")
 
         # Function for computing the bin weights.
         self.bin_weight = lambda x: 1 - 1 / (1 + np.exp(-1 * x))
@@ -101,39 +100,37 @@ class SBST_Sampler(Sampler):
         """Function for obtaining the test bin based on its objective."""
 
         if not (0 <= x <= 1):
-            raise Exception("WOGAN expects objectives to be scaled to [0,1]. Got objective with value {}.".format(x))
+            raise ValueError(f"WOGAN expects objectives to be scaled to [0,1]. Got objective with value {x}.")
 
         # Notice that if the maximum M is incorrect, tests whose objective
         # exceeds M go to the highest bin.
         if x <= M:
             if x < M:
                 return int( (self.bins)/(M - m) * (x - m) )
-            else:
-                return self.bins - 1
-        else:
-            return self.bins
+            return self.bins - 1
+        return self.bins
 
     def bin_weights(self, shift):
         """Get unnormalized weights for bins."""
 
-        """
-        The distribution on the bin indices is defined as follows. Suppose that
-        S is a non-negative and decreasing function satisfying S(-x) = 1 - S(x)
-        for all x. Consider the middle points of the bins. We map the middle
-        point of the middle bin to 0 and the remaining middle points
-        symmetrically around 0 with first middle point corresponding to -1 and
-        the final to 1. We then shift these mapped middle points to the left by
-        the given amount. The weight of the bin is S(x) where x is the mapped
-        and shifted middle point. We use the function self.bin_weight for S.
-        """
+        # The distribution on the bin indices is defined as follows. Suppose that
+        # S is a non-negative and decreasing function satisfying S(-x) = 1 - S(x)
+        # for all x. Consider the middle points of the bins. We map the middle
+        # point of the middle bin to 0 and the remaining middle points
+        # symmetrically around 0 with first middle point corresponding to -1 and
+        # the final to 1. We then shift these mapped middle points to the left by
+        # the given amount. The weight of the bin is S(x) where x is the mapped
+        # and shifted middle point. We use the function self.bin_weight for S.
 
         # If the number of bins is odd, then the middle point of the middle bin
         # interval is mapped to 0 and otherwise the point common to the two
         # middle bin intervals is mapped to 0.
         if self.bins % 2 == 0:
-            h = lambda x: x - (int(self.bins / 2) + 0.0) * (1 / self.bins)
+            def h(x):
+                return x - (int(self.bins / 2) + 0.0) * (1 / self.bins)
         else:
-            h = lambda x: x - (int(self.bins / 2) + 0.5) * (1 / self.bins)
+            def h(x):
+                return x - (int(self.bins / 2) + 0.5) * (1 / self.bins)
 
         # We basically take the middle point of a bin interval, map it to
         # [-1, 1] and apply S on the resulting point to find the unnormalized
@@ -173,7 +170,7 @@ class SBST_Sampler(Sampler):
 
         return idx
 
-    def __call__(self, N, objectives, remaining, new=None):
+    def __call__(self, N, objectives, remaining, new=None):  # pylint: disable=too-many-locals
         """Samples N test indices corresponding to the given test objectives.
         The sampling is done by picking a bin and uniformly randomly selecting
         a test from the bin. The probability of picking each bin is computed
@@ -194,7 +191,7 @@ class SBST_Sampler(Sampler):
         # objective mass is below E.
         # ---------------------------------------------------------------------
         Q = self.quantile(remaining)
-        O = np.sort(objectives)
+        O = np.sort(objectives)  # noqa: E741
         K = len(O)
         M = O[:max(1, int(Q*len(objectives)))][-1]
         m = O[0]
@@ -283,12 +280,11 @@ class Quantile_Sampler(SBST_Sampler):
         # Initial unnormalized weights. The weights are 1, 2, ..., self.bins in
         # reverse order. The sink bin has weight 0.
         weights = list(range(self.bins, 0, -1)) + [0]
-        """
+        
         # If a bin has no tests, we set its sampling probability to 0.
-        for n in range(self.bins):
-            if len(bins[n]) == 0:
-                weights[n] = 0.0
-        """
+        # for n in range(self.bins):
+        #     if len(bins[n]) == 0:
+        #         weights[n] = 0.0
 
         # Normalize weights.
         weights = weights / np.sum(weights)
@@ -351,4 +347,3 @@ class Random_Sampler(Sampler):
     def __call__(self, N, objectives, remaining, new=None):
         rng = self.search_space.get_rng("numpy")
         return rng.choice(list(range(len(objectives))), N)
-

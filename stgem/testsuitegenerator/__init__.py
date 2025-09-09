@@ -227,10 +227,9 @@ def run(tsg: TestSuiteGenerator,
             return str(limit)
         else:
             if "estimated_robustness" in step_result:
-                return str(limit) + " O:{:.3f} ({:.3f})".format(step_result["robustness"],
-                                                                step_result["estimated_robustness"])
+                return f"{limit} O:{step_result['robustness']:.3f} ({step_result['estimated_robustness']:.3f})"
             else:
-                return str(limit) + " O:{:.3f}".format(step_result["robustness"])
+                return f"{limit} O:{step_result['robustness']:.3f}"
 
     # This loops forever if the step method does not ensure that the
     # stopping condition is eventually satisfied.
@@ -292,7 +291,7 @@ def run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_worke
             done = []
 
         seed = seed_generator()
-        if not idx in done:
+        if idx not in done:
             tsg = cls()
             tsg.setup(seed=seed)
             result = run(tsg)

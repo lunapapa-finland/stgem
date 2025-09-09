@@ -69,12 +69,12 @@ def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> T
             model_parameters = parameters["model_parameters"]
             generator = WOGAN(parameters=generator_parameters, models=WOGAN_Model(model_parameters))
         case _:
-            raise ValueError("Unknown generator '{}'.".format(generator))
+            raise ValueError(f"Unknown generator '{generator}'.")
 
     return generator
 
 
-def falsify(sut,
+def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-arguments
             formula: str | STLRobustness,
             limit: int | Limit = None,
             exploit_generator: str | TestGenerator = None,
@@ -149,7 +149,7 @@ def falsify(sut,
     )
 
 
-def generate_critical_tests(sut: SystemUnderTest,
+def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-positional-arguments,too-many-arguments,too-many-locals
                             formula: str | STLRobustness,
                             limit: int | Limit,
                             generator: TestGenerator | str | None = None,
@@ -231,11 +231,11 @@ def generate_critical_tests(sut: SystemUnderTest,
     )
 
     start = time.time()
-    print("\nAttempting to falsify {} using {} ".format(formula, tsg))
+    print(f"\nAttempting to falsify {formula} using {tsg} ")
     results = run(tsg, checkpoint_name=checkpoint_name)
     end = time.time()
 
-    print("{} tests generated and executed in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
+    print(f"{len(results)} tests generated and executed in {end - start:.2f} seconds, {len(results) / (end - start):.2f} tests/s.")
 
     critical_results = results[results["robustness"] <= robustness_threshold]
     if robustness_threshold == 0:
@@ -243,10 +243,10 @@ def generate_critical_tests(sut: SystemUnderTest,
     else:
         what = "critical test"
     if len(critical_results) == 1:
-        print("Found 1 {} for formula {}.".format(what, formula))
+        print(f"Found 1 {what} for formula {formula}.")
     else:
         what = what + "s"
-        print("Found {} {} for formula {}, {:.2f}% of all executed tests".format(len(critical_results), what, formula, 100*len(critical_results) / len(results)))
+        print(f"Found {len(critical_results)} {what} for formula {formula}, {100*len(critical_results) / len(results):.2f}% of all executed tests")
     pd.option_context("display.max_cols", None)
     pd.option_context("display.max_rows", None)
     pd.set_option("display.width", None)
@@ -299,17 +299,17 @@ def generate_tests_offline(sut, limit: int | Limit, generator: str = "Uniform"):
             case "Halton":
                 mo = Halton()
             case _:
-                raise ValueError("Unknown generator '{}'".format(generator))
+                raise ValueError(f"Unknown generator '{generator}'")
         generator = RandomGenerator(models=mo)
 
-    print("\nGenerating tests using {}".format(generator.__class__.__name__))
+    print(f"\nGenerating tests using {generator.__class__.__name__}")
     start = time.time()
     tester = OfflineTestGeneration(generator=generator)
     tester.setup(sut=as_SystemUnderTest(sut), limit=limit)
     results = run(tester)
     end = time.time()
 
-    print("{} tests generated in {:.2f} seconds, {:.2f} tests/s.".format(len(results), end - start, len(results) / (end - start)))
+    print(f"{len(results)} tests generated in {end - start:.2f} seconds, {len(results) / (end - start):.2f} tests/s.")
 
     pd.option_context("display.max_cols", None)
     pd.option_context("display.max_rows", None)

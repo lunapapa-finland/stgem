@@ -55,7 +55,7 @@ class Limit:
                 value = self.report[quantity](self.quantities)
                 if isinstance(value, float):
                     value = round(value, 1)
-                s += "{}:{}/{} ".format(short, value, self.limits[quantity])
+                s += f"{short}:{value}/{self.limits[quantity]} "
             
         return s[:-1]
 
@@ -77,14 +77,14 @@ class Limit:
         elif isinstance(other, Limit):
             limits = [self] + [other]
         else:
-            raise ValueError("Unsupported type '{}' to be combined with a Limit.".format(type(other)))
+            raise ValueError(f"Unsupported type '{type(other)}' to be combined with a Limit.")
 
         return CombinedLimit(limits)
 
     def start(self):
-        """ Placeholder method to be overridden by subclasses"""
-        pass
-
+        """Placeholder method to be overridden by subclasses"""
+        # This is intentionally empty - subclasses should implement their own start logic
+        
     def update_limits(self, limits: dict[str, float | int]):
         """
         Updates the limits for the quantities.
@@ -106,8 +106,7 @@ class Limit:
         for quantity, limit in limits.items():
             if quantity in self.quantities and limit < self.quantities[quantity]:
                 raise ValueError(
-                    "Cannot update quantity limit from '{}' to '{}' since it is below the current value '{}'.".format(
-                        quantity, limit, self.quantities[quantity]))
+                    f"Cannot update quantity limit from '{quantity}' to '{limit}' since it is below the current value '{self.quantities[quantity]}'.")
 
             # If the quantity does not exist, we add it here. This can thus be
             # used to add new quantities on top of the default ones.
@@ -221,13 +220,12 @@ class ResourceLimit(Limit):
     default_quantities = ["generated_tests", "executed_tests", "execution_time", "generation_time", "training_time", "wall_time"]
 
     def __init__(self, limits: dict[str, float | int] = None):
-        super().__init__(limits)
-        """
-        Initialize the ResourceLimit object.
+        """Initialize the ResourceLimit object.
 
         Args:
             limits (dict[str, float | int], optional): A dictionary specifying the upper limits for each resource. Default is None.
         """
+        super().__init__(limits)
 
         # Set up (automatic) wall time reporting. We start automatic wall time
         # consumption only when the start method has been called.
@@ -265,7 +263,9 @@ class GoalLimit(Limit):
 class CombinedLimit(Limit):
     """
     This class combines several Limit objects that result when the & operation is used.
-    This class ensures that ResourceLimit objects and GoalLimit objects are kept separate so that their remaining quantities can separately be queried using the methods resources_remaining and goals_remaining.
+    This class ensures that ResourceLimit objects and GoalLimit objects are kept separate 
+    so that their remaining quantities can separately be queried using the methods 
+    resources_remaining and goals_remaining.
     """
 
     def __init__(self, limits: list):
@@ -312,7 +312,7 @@ class CombinedLimit(Limit):
         elif isinstance(other, Limit):
             limits = self.get_limits() + [other]
         else:
-            raise ValueError("Unsupported type '{}' to be combined with a Limit.".format(type(other)))
+            raise ValueError(f"Unsupported type '{type(other)}' to be combined with a Limit.")
 
         return CombinedLimit(limits)
 

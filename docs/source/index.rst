@@ -3,24 +3,51 @@
 .. You can adapt this file completely to your liking, but it should at least
 .. contain the root `toctree` directive.
 
-Welcome to stgem's documentation!
+stgem
 =================================
 
 .. toctree::
-    :caption: Contents
+    :caption: Introduction
     :maxdepth: 2
 
     ../../README
-    ../../INSTALLATION
-    files/Concepts
-    ../../CONTRIBUTING
 
 .. toctree::
-    :caption: Structure
+    :caption: Installation
+    :maxdepth: 2
+
+    ../../INSTALLATION
+
+
+.. toctree::
+    :caption: Examples
+    :maxdepth: 2
+
+    examples
+
+
+.. toctree::
+    :caption: Demos
+    :maxdepth: 2
+
+    demos
+
+
+.. toctree::
+    :caption: Reference
     :maxdepth: 3
 
     classes
-    tests
+
+
+
+.. toctree::
+    :caption: Development
+    :maxdepth: 2
+
+    ../../CONTRIBUTING
+
+
 
 Indices and tables
 ==================

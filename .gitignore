@@ -29,3 +29,6 @@ dist
 docs/build
 
 .DS_Store*
+
+# Demo output
+demo/powertrain*

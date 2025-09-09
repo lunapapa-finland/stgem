@@ -1,7 +1,7 @@
 import importlib
 
 import torch
-import torch.nn as nn
+from torch import nn
 from sklearn.ensemble import RandomForestRegressor
 
 from stgem import config, filter_arguments, logging, SearchSpace
@@ -60,7 +60,7 @@ class Diffusion_Model(Model):
 
     def _generate_test(self, N=1, device=None):
         if self.modelDDPM is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -85,12 +85,12 @@ class Diffusion_Model(Model):
     def generate_test(self, N=1):
         try:
             return self._generate_test(N, config.device)
-        except:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to generate test with N={N}: {e}") from e
 
-    def predict_objective(self, test, device=None):
+    def predict_objective(self, test, _device=None):
         if self.modelA is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         return self.modelA.predict(test)
 
@@ -101,7 +101,7 @@ class Diffusion_Model(Model):
 
         return 0
 
-    def train_ddpm_with_batch(self, data_X):
+    def train_ddpm_with_batch(self, dataX):
         # Save the training mode for later restoring.
         training = self.modelDDPM.training
         self.modelDDPM.train(True)
@@ -109,7 +109,7 @@ class Diffusion_Model(Model):
         rng = self.search_space.rng.get_rng("torch")
 
         # Training data.
-        x0 = torch.from_numpy(data_X).float().to(config.device)
+        x0 = torch.from_numpy(dataX).float().to(config.device)
         n = len(x0)
         # True noise to each image.
         noise = torch.randn(x0.size(), generator=rng, device=config.device)
@@ -126,7 +126,7 @@ class Diffusion_Model(Model):
         loss.backward()
         self.optimizerDDPM.step()
 
-        logging.debug("DDPM batch loss: {}".format(loss.item()))
+        logging.debug(f"DDPM batch loss: {loss.item}")
 
         self.modelDDPM.train(training)
 

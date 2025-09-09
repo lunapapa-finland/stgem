@@ -76,7 +76,7 @@ class WOGAN_Model(Model):
 
     def _generate_test(self, N=1):
         if self.modelG is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -120,17 +120,17 @@ class WOGAN_Model(Model):
         """
 
         if self.modelA is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         return self.modelA.predict(test)
 
-    def train_analyzer_with_batch(self, data_X, data_Y, train_settings):
+    def train_analyzer_with_batch(self, dataX, dataY, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
 
         Args:
-            data_X (np.ndarray): Array of tests of shape (N, self.input_dimensions).
-            data_Y (np.ndarray): Array of test outputs of shape (N, 1).
+            dataX (np.ndarray): Array of tests of shape (N, self.input_dimensions).
+            dataY (np.ndarray): Array of test outputs of shape (N, 1).
             train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
                                    The keys are as follows: 
                                    analyzer_epochs: How many total runs are made with the given training data.
@@ -142,20 +142,20 @@ class WOGAN_Model(Model):
 
         losses = []
         for _ in range(train_settings["analyzer_epochs"]):
-            loss = self.modelA.train_with_batch(data_X, data_Y, train_settings)
+            loss = self.modelA.train_with_batch(dataX, dataY, train_settings)
             losses.append(loss)
 
         m = np.mean(losses)
-        logging.debug("Analyzer epochs {}, Loss: {} -> {} (mean {})".format(train_settings["analyzer_epochs"], losses[0], losses[-1], m))
+        logging.debug(f"Analyzer epochs {train_settings['analyzer_epochs']}, Loss: {losses[0]} -> {losses[-1]} (mean {m})")
 
         return losses
 
-    def train_with_batch(self, data_X, train_settings=None):
+    def train_with_batch(self, dataX, dataY=None, train_settings=None):  # pylint: disable=too-many-statements,too-many-locals
         """
         Train the WGAN with a batch of training data.
 
         Args:
-            data_X (np.ndarray): Array of tests of shape (M, self.input_dimensions).
+            dataX (np.ndarray): Array of tests of shape (M, self.input_dimensions).
             train_settings (dict): A dictionary setting up the number of training epochs for various parts of the model.
                                    The keys are as follows:
                                      critic_steps: How many times the critic is trained per epoch.
@@ -169,7 +169,7 @@ class WOGAN_Model(Model):
         if train_settings is None:
             train_settings = self.default_parameters["train_settings"]
 
-        data_X = torch.from_numpy(data_X).float().to(config.device)
+        dataX = torch.from_numpy(dataX).float().to(config.device)
         rng = self.search_space.rng.get_rng("torch")
 
         # Unpack values from the epochs dictionary.
@@ -188,10 +188,10 @@ class WOGAN_Model(Model):
         for m in range(critic_steps):
             # Here the mini batch size of the WGAN-GP is set to be the number
             # of training samples for the critic
-            M = data_X.shape[0]
+            M = dataX.shape[0]
 
             # Loss on real data.
-            real_inputs = data_X
+            real_inputs = dataX
             real_outputs = self.modelC(real_inputs)
             real_loss = real_outputs.mean(0)
 
@@ -233,7 +233,9 @@ class WOGAN_Model(Model):
 
         m1 = np.mean(C_losses)
         m2 = np.mean(gradient_penalties)
-        logging.debug("Critic steps {}, Loss: {} -> {} (mean {}), GP: {} -> {} (mean {})".format(critic_steps, C_losses[0], C_losses[-1], m1, gradient_penalties[0], gradient_penalties[-1], m2))
+        logging.debug(f"Critic steps {critic_steps}, Loss: {C_losses[0]} -> {C_losses[-1]} "
+                     f"(mean {m1}), GP: {gradient_penalties[0]} -> {gradient_penalties[-1]} "
+                     f"(mean {m2})")
 
         self.modelC.train(False)
 
@@ -256,14 +258,14 @@ class WOGAN_Model(Model):
             self.optimizerG.step()
 
         m = np.mean(G_losses)
-        logging.debug("Generator steps {}, Loss: {} -> {} (mean {})".format(generator_steps, G_losses[0], G_losses[-1], m))
+        logging.debug(f"Generator steps {generator_steps}, Loss: {G_losses[0]} -> {G_losses[-1]} (mean {m})")
 
         self.modelG.train(False)
 
         report_wd = self.report_wd if "report_wd" in self.parameters else False
         if report_wd:
             # Same as above in critic training.
-            real_inputs = data_X
+            real_inputs = dataX
             real_outputs = self.modelC(real_inputs)
             real_loss = real_outputs.mean(0)
 
@@ -275,7 +277,7 @@ class WOGAN_Model(Model):
 
             W_distance = real_loss - fake_loss
 
-            logging.debug("Batch W. distance: {}".format(W_distance[0]))
+            logging.debug(f"Batch W. distance: {W_distance[0]}")
 
         # Visualize the computational graph.
         # print(make_dot(G_loss, params=dict(self.modelG.named_parameters())))

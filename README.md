@@ -9,6 +9,8 @@ model online to produce system inputs that yield a low robustness.
 stgem is under development, and we are adding new algorithms and features. So far, the tool implements the algorithms
 presented in the following articles.
 
+Please refer to the demo folder for a full demonstration on how to configure system under test, use `stgem` in conjunction with a test generator to search for inputs that violate specified safety requirements and subsequently how to analyze the results gathered ´stgem´.
+
 - J. Peltomäki, I. Porres.
   Requirement falsification for cyber-physical systems using generative models.
   Autom. Softw. Eng 32(33) (2025).

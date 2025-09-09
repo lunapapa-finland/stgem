@@ -1,7 +1,6 @@
 import copy
 import importlib
 
-import numpy as np
 import torch
 
 from stgem import config
@@ -22,10 +21,9 @@ class Analyzer:
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
-        elif "parameters" in self.__dict__ and name in self.parameters:
+        if "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-        else:
-            raise AttributeError(name)
+        raise AttributeError(name)
 
     def setup(self, rng=None):
         self.rng = rng
@@ -69,7 +67,7 @@ class Analyzer_NN(Analyzer):
                 loss = torch.nn.MSELoss()
             elif loss_s == "l1":
                 loss = torch.nn.L1Loss()
-            elif loss_s == "mse,logit" or loss_s == "l1,logit":
+            elif loss_s in ("mse,logit", "l1,logit"):
                 # When doing regression with values in [0, 1], we can use a
                 # logit transformation to map the values from [0, 1] to \R
                 # to make errors near 0 and 1 more drastic. Since logit is
@@ -85,22 +83,22 @@ class Analyzer_NN(Analyzer):
 
                 loss = f
             else:
-                raise Exception("Unknown loss function '{}'.".format(loss_s))
+                raise ValueError(f"Unknown loss function '{loss_s}'.")
 
             return loss
 
         try:
             self.loss_A = get_loss(self.loss)
-        except:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to initialize WOGAN analyzer loss function '{self.loss}': {e}") from e
 
-    def analyzer_loss(self, data_X, data_Y):
+    def analyzer_loss(self, dataX, dataY):
         """
-        Computes the analyzer loss for data_X given real outputs data_Y.
+        Computes the analyzer loss for dataX given real outputs dataY.
         """
 
         # Compute the configured loss.
-        model_loss = self.loss_A(data_X, data_Y)
+        model_loss = self.loss_A(dataX, dataY)
 
         # Compute L2 regularization if needed.
         l2_regularization = 0
@@ -114,14 +112,14 @@ class Analyzer_NN(Analyzer):
 
         return A_loss
 
-    def _train_with_batch(self, data_X, data_Y, train_settings):
+    def _train_with_batch(self, dataX, dataY, _train_settings=None):
         # Save the training modes for later restoring.
         training_A = self.modelA.training
 
         # Train the analyzer.
         # ---------------------------------------------------------------------
         self.modelA.train(True)
-        A_loss = self.analyzer_loss(self.modelA(data_X), data_Y)
+        A_loss = self.analyzer_loss(self.modelA(dataX), dataY)
         self.optimizerA.zero_grad()
         A_loss.backward()
         self.optimizerA.step()
@@ -133,22 +131,22 @@ class Analyzer_NN(Analyzer):
 
         return A_loss.item()
 
-    def train_with_batch(self, data_X, data_Y, train_settings):
+    def train_with_batch(self, dataX, dataY, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
 
         Args:
-            data_X (np.ndarray): Array of tests of shape
+            dataX (np.ndarray): Array of tests of shape
                 (N, self.modelA.input_shape).
-            data_Y (np.ndarray): Array of test outputs of shape (N, 1).
+            dataY (np.ndarray): Array of test outputs of shape (N, 1).
                 train_settings (dict): A dictionary for setting up the training.
                 Currently, all keys are ignored.
             train_settings (bool)
         """
 
-        data_X = torch.from_numpy(data_X).float().to(config.device)
-        data_Y = torch.from_numpy(data_Y).float().to(config.device)
-        return self._train_with_batch(data_X, data_Y, train_settings)
+        dataX = torch.from_numpy(dataX).float().to(config.device)
+        dataY = torch.from_numpy(dataY).float().to(config.device)
+        return self._train_with_batch(dataX, dataY, _train_settings=train_settings)
 
     def predict(self, test):
         """
@@ -182,21 +180,21 @@ class Analyzer_NN_classifier(Analyzer_NN):
         Z = (Y * self.classes).int()
         return (Z - (Z == self.classes).int()).long()
 
-    def train_with_batch(self, data_X, data_Y, train_settings):
+    def train_with_batch(self, dataX, dataY, train_settings):
         """
         Train the analyzer part of the model with a batch of training data.
 
         Args:
-            data_X (np.ndarray):   Array of tests of shape
+            dataX (np.ndarray):   Array of tests of shape
                 (N, self.modelA.input_shape).
-            data_Y (np.ndarray):   Array of test outputs of shape (N, 1).
+            dataY (np.ndarray):   Array of test outputs of shape (N, 1).
             train_settings (dict): A dictionary for setting up the training.
                 Currently all keys are ignored.
         """
 
-        data_X = torch.from_numpy(data_X).float().to(config.device)
-        data_Y = self.put_to_class(torch.from_numpy(data_Y).float().to(config.device))
-        return self._train_with_batch(data_X, data_Y)
+        dataX = torch.from_numpy(dataX).float().to(config.device)
+        dataY = self.put_to_class(torch.from_numpy(dataY).float().to(config.device))
+        return self._train_with_batch(dataX, dataY, _train_settings=None)
 
     def predict(self, test):
         """

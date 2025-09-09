@@ -7,6 +7,7 @@ from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testgenerator.wogan.generator import WOGAN
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_WOGAN_parameters as get_parameters
+from stgem.features import PiecewiseConstantSignal
 
 class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
     """Implements the WOGAN test suite generator."""
@@ -30,7 +31,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_parameters("default", network_type=network_type)
-        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)
+        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)  # pylint: disable=non-parent-init-called
 
         self.random_generator = None
         self.generator_class = WOGAN
@@ -40,11 +41,11 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.robustness_threshold = 0.0
 
     def __str__(self):
-        str1 = "{}".format(self.random_search_proportion)
+        str1 = f"{self.random_search_proportion}"
         str2 = "reset training" if self.reset_each_training else ""
-        return "{}({},{})".format(self.__class__.__name__, str1, str2)
+        return f"{self.__class__.__name__}({str1},{str2})"
 
-    def setup(self,
+    def setup(self,  # pylint: disable=too-many-positional-arguments,too-many-arguments
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
               limit: Limit | None = None,
@@ -62,7 +63,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         TestSuiteGenerator.initialize(self)
 
         if self.search_space is None:
-            raise Exception("Search space not set up when initializing the test suite generator.")
+            raise RuntimeError("Search space not set up when initializing the test suite generator.")
 
         self._initialize_random_generator()
         self._initialize_generator()
@@ -77,7 +78,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         elif self.random_search == "lhs":
             self.random_generator = RandomGenerator(LHS())
         else:
-            raise ValueError("Unknown random search '{}'.".format(self.random_search))
+            raise ValueError(f"Unknown random search '{self.random_search}'.")
         self.random_generator.setup(search_space=self.search_space)
     
     def _initialize_generator(self):
@@ -94,7 +95,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         nothing."""
 
         if self.search_space is None:
-            raise Exception("Search space not set up when setting up generators.")
+            raise RuntimeError("Search space not set up when setting up generators.")
         
         TestSuiteGenerator.initialize(self)
         

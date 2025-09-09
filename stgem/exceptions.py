@@ -13,6 +13,4 @@ class FeatureNotFoundError(Exception):
         self.name = name
 
     def __str__(self):
-        return "No feature with name '{}' exists.".format(self.name)
-
-
+        return f"No feature with name '{self.name}' exists."

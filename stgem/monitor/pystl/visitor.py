@@ -1,11 +1,10 @@
-from antlr4 import *
+from antlr4 import ParseTreeVisitor
+from stgem.monitor.pystl.robustness import *  # noqa: F401,F403 # pylint: disable=unused-wildcard-import
 
 if __name__ is not None and "." in __name__:
     from .stlParser import stlParser
 else:
     from stlParser import stlParser
-
-from stgem.monitor.pystl.robustness import *
 
 
 # This class defines a complete generic visitor for a parse tree produced by stlParser.
@@ -22,17 +21,17 @@ class stlParserVisitor(ParseTreeVisitor):
         operator = ctx.getRuleContext().getChild(1).getText()
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator == "<=":
-            return LessThan(phi1, phi2)
-        elif operator == ">=":
-            return GreaterThan(phi1, phi2)
-        elif operator == "<":
-            return StrictlyLessThan(phi1, phi2)
-        elif operator == ">":
-            return StrictlyGreaterThan(phi1, phi2)
-        elif operator == "==":
-            return Equals(phi1, phi2)
-        else:  # !=
-            return Not(Equals(phi1, phi2))
+            return LessThan(phi1, phi2)  # noqa: F405
+        if operator == ">=":
+            return GreaterThan(phi1, phi2)  # noqa: F405
+        if operator == "<":
+            return StrictlyLessThan(phi1, phi2)  # noqa: F405
+        if operator == ">":
+            return StrictlyGreaterThan(phi1, phi2)  # noqa: F405
+        if operator == "==":
+            return Equals(phi1, phi2)  # noqa: F405
+        # !=
+        return Not(Equals(phi1, phi2))  # noqa: F405
 
     # Visit a parse tree produced by stlParser#signalExpr.
     def visitSignalExpr(self, ctx: stlParser.SignalExprContext):
@@ -42,10 +41,12 @@ class stlParserVisitor(ParseTreeVisitor):
     def visitOpFutureExpr(self, ctx: stlParser.OpFutureExprContext):
         if ctx.getRuleContext().getChildCount() == 2:
             raise NotImplementedError("Eventually not supported without specifying an interval.")
-        elif ctx.getRuleContext().getChildCount() == 3:
+        if ctx.getRuleContext().getChildCount() == 3:
             phi = self.visit(ctx.getRuleContext().getChild(2))
             interval = self.visit(ctx.getRuleContext().getChild(1))
-        return Finally(interval[0], interval[1], phi)
+            return Finally(interval[0], interval[1], phi)  # noqa: F405
+        
+        raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#parenPhiExpr.
     def visitParenPhiExpr(self, ctx: stlParser.ParenPhiExprContext):
@@ -60,19 +61,23 @@ class stlParserVisitor(ParseTreeVisitor):
         phi1 = self.visit(ctx.getRuleContext().getChild(0))
         if ctx.getRuleContext().getChildCount() == 3:
             raise NotImplementedError("Until not supported without specifying an interval.")
-        elif ctx.getRuleContext().getChildCount() == 4:  # Optional interval
+        if ctx.getRuleContext().getChildCount() == 4:  # Optional interval
             phi2 = self.visit(ctx.getRuleContext().getChild(3))
             interval = self.visit(ctx.getRuleContext().getChild(2))
-            return Until(interval[0], interval[1], phi1, phi2)
+            return Until(interval[0], interval[1], phi1, phi2)  # noqa: F405
+        
+        raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#opGloballyExpr.
     def visitOpGloballyExpr(self, ctx: stlParser.OpGloballyExprContext):
         if ctx.getRuleContext().getChildCount() == 2:
             raise NotImplementedError("Global not supported without specifying an interval.")
-        elif ctx.getRuleContext().getChildCount() == 3:
+        if ctx.getRuleContext().getChildCount() == 3:
             phi = self.visit(ctx.getRuleContext().getChild(2))
             interval = self.visit(ctx.getRuleContext().getChild(1))
-        return Global(interval[0], interval[1], phi)
+            return Global(interval[0], interval[1], phi)  # noqa: F405
+        
+        raise ValueError(f"Unexpected child count: {ctx.getRuleContext().getChildCount()}")
 
     # Visit a parse tree produced by stlParser#opAndExpr.
     def visitOpAndExpr(self, ctx: stlParser.OpAndExprContext):
@@ -93,20 +98,20 @@ class stlParserVisitor(ParseTreeVisitor):
         phi1 = self.visit(ctx.getRuleContext().getChild(0))
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         formulas = []
-        if isinstance(phi1, And) and not hasattr(phi1, "parenthesized"):
+        if isinstance(phi1, And) and not hasattr(phi1, "parenthesized"):  # noqa: F405
             formulas += phi1.formulas
         else:
             formulas.append(phi1)
-        if isinstance(phi2, And) and not hasattr(phi2, "parenthesized"):
+        if isinstance(phi2, And) and not hasattr(phi2, "parenthesized"):  # noqa: F405
             formulas += phi2.formulas
         else:
             formulas.append(phi2)
 
-        return And(*formulas)
+        return And(*formulas)  # noqa: F405
 
     # Visit a parse tree produced by stlParser#opNextExpr.
     def visitOpNextExpr(self, ctx: stlParser.OpNextExprContext):
-        return Next(self.visit(ctx.getRuleContext().getChild(1)))
+        return Next(self.visit(ctx.getRuleContext().getChild(1)))  # noqa: F405
 
     # Visit a parse tree produced by stlParser#opPropExpr.
     def visitOpPropExpr(self, ctx: stlParser.OpPropExprContext):
@@ -114,9 +119,10 @@ class stlParserVisitor(ParseTreeVisitor):
         operator = ctx.getRuleContext().getChild(1).getText()
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator in ["implies", "->"]:
-            return Implication(phi1, phi2)
-        elif operator in ["iff", "<->"]:
+            return Implication(phi1, phi2)  # noqa: F405
+        if operator in ["iff", "<->"]:
             raise NotImplementedError("Equivalence not implemented.")
+        raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#opOrExpr.
     def visitOpOrExpr(self, ctx: stlParser.OpOrExprContext):
@@ -124,21 +130,21 @@ class stlParserVisitor(ParseTreeVisitor):
         phi1 = self.visit(ctx.getRuleContext().getChild(0))
         phi2 = self.visit(ctx.getRuleContext().getChild(2))
         formulas = []
-        if isinstance(phi1, Or) and not hasattr(phi1, "parenthesized"):
+        if isinstance(phi1, Or) and not hasattr(phi1, "parenthesized"):  # noqa: F405
             formulas += phi1.formulas
         else:
             formulas.append(phi1)
-        if isinstance(phi2, Or) and not hasattr(phi2, "parenthesized"):
+        if isinstance(phi2, Or) and not hasattr(phi2, "parenthesized"):  # noqa: F405
             formulas += phi2.formulas
         else:
             formulas.append(phi2)
 
-        return Or(*formulas)
+        return Or(*formulas)  # noqa: F405
 
     # Visit a parse tree produced by stlParser#opNegExpr.
     def visitOpNegExpr(self, ctx: stlParser.OpNegExprContext):
         phi = self.visit(ctx.getRuleContext().getChild(1))
-        return Not(phi)
+        return Not(phi)  # noqa: F405
 
     # Visit a parse tree produced by stlParser#signalParenthesisExpr.
     def visitSignalParenthesisExpr(self, ctx: stlParser.SignalParenthesisExprContext):
@@ -147,11 +153,11 @@ class stlParserVisitor(ParseTreeVisitor):
     # Visit a parse tree produced by stlParser#signalName.
     def visitSignalName(self, ctx: stlParser.SignalNameContext):
         name = ctx.getText()
-        return Signal(name)
+        return Signal(name)  # noqa: F405
 
     # Visit a parse tree produced by stlParser#signalAbsExpr.
     def visitSignalAbsExpr(self, ctx: stlParser.SignalAbsExprContext):
-        return Abs(self.visit(ctx.getRuleContext().getChild(1)))
+        return Abs(self.visit(ctx.getRuleContext().getChild(1)))  # noqa: F405
 
     # Visit a parse tree produced by stlParser#signalSumExpr.
     def visitSignalSumExpr(self, ctx: stlParser.SignalSumExprContext):
@@ -159,14 +165,15 @@ class stlParserVisitor(ParseTreeVisitor):
         operator = ctx.getRuleContext().getChild(1).getText()
         signal2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator == "+":
-            return Sum(signal1, signal2)
-        elif operator == "-":
-            return Subtract(signal1, signal2)
+            return Sum(signal1, signal2)  # noqa: F405
+        if operator == "-":
+            return Subtract(signal1, signal2)  # noqa: F405
+        raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#signalNumber.
     def visitSignalNumber(self, ctx: stlParser.SignalNumberContext):
         value = float(ctx.getText())
-        return Constant(value)
+        return Constant(value)  # noqa: F405
 
     # Visit a parse tree produced by stlParser#signalMultExpr.
     def visitSignalMultExpr(self, ctx: stlParser.SignalMultExprContext):
@@ -174,9 +181,10 @@ class stlParserVisitor(ParseTreeVisitor):
         operator = ctx.getRuleContext().getChild(1).getText()
         signal2 = self.visit(ctx.getRuleContext().getChild(2))
         if operator == "*":
-            return Multiply(signal1, signal2)
-        elif operator == "/":
-            return Divide(signal1, signal2)
+            return Multiply(signal1, signal2)  # noqa: F405
+        if operator == "/":
+            return Divide(signal1, signal2)  # noqa: F405
+        raise ValueError(f"Unsupported operator: {operator}")
 
     # Visit a parse tree produced by stlParser#interval.
     def visitInterval(self, ctx: stlParser.IntervalContext):

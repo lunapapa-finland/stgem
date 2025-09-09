@@ -1,22 +1,23 @@
 import torch
-import torch.nn as nn
+from torch import nn
 import torch.nn.functional as F
 
 
 class GeneratorNetwork(nn.Module):
     """Defines the neural network model for the GAN generator. """
 
-    def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation, rng=None):
+    # pylint: disable=too-many-positional-arguments,too-many-arguments
+    def __init__(self, noise_dim, output_shape, hidden_neurons, hidden_activation,
+                 rng=None):
         super().__init__()
-        
-        # The dimension of the input vector.
+
+        # The number of noise dimensions is also the number of input dimensions.
         self.input_shape = noise_dim
-        # The dimension of the output vector.
+        # Dimension of the output vector.
         self.output_shape = output_shape
-        # List of numbers of neurons in the hidden layers.
+        # List of the numbers of neurons in the hidden layers.
         self.hidden_neurons = hidden_neurons
-        
-        # This ensures determinism.
+
         if rng is not None:
             state_torch_global = rng.set_torch_global_rng_from()
 
@@ -26,8 +27,8 @@ class GeneratorNetwork(nn.Module):
                        "sigmoid": torch.sigmoid,
                        "tanh": torch.tanh}
 
-        if not hidden_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(hidden_activation))
+        if hidden_activation not in activations:
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")  # pylint: disable=broad-exception-raised
         self.hidden_activation = activations[hidden_activation]
 
         self.layers = nn.ModuleList()
@@ -70,7 +71,8 @@ class GeneratorNetwork(nn.Module):
 class DiscriminatorNetwork(nn.Module):
     """Defines the neural network model for the GAN discriminator."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation, discriminator_output_activation="sigmoid", rng=None):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation,  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 discriminator_output_activation="sigmoid", rng=None):
         super().__init__()
 
         # The dimension of the input vector.
@@ -88,8 +90,8 @@ class DiscriminatorNetwork(nn.Module):
                        "sigmoid": torch.sigmoid,
                        "tanh": torch.tanh}
 
-        if not hidden_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(hidden_activation))
+        if hidden_activation not in activations:
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")  # pylint: disable=broad-exception-raised
         self.hidden_activation = activations[hidden_activation]
 
         self.layers = nn.ModuleList()
@@ -120,7 +122,7 @@ class DiscriminatorNetwork(nn.Module):
         elif a == "sigmoid":
             self.output_activation = torch.sigmoid
         else:
-            raise Exception("Unknown output activation function '{}'.".format(a))
+            raise Exception(f"Unknown output activation function '{a}'.")  # pylint: disable=broad-exception-raised
 
         # Restore the RNG.
         if rng is not None:
@@ -139,7 +141,8 @@ class DiscriminatorNetwork1dConv(nn.Module):
     """Defines a neural network module for the GAN discriminator which uses 1D
     convolution. Useful when the test can be viewed as a time series."""
 
-    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng=None):
+    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation,  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 dense_neurons, rng=None):
         """
         Creates a convolutional network with the following structure. For each
         number in the list feature_maps, create a 1D convolutional layer with
@@ -176,8 +179,8 @@ class DiscriminatorNetwork1dConv(nn.Module):
                        "tanh": torch.tanh}
 
         # Convolution activation function.
-        if not convolution_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(convolution_activation))
+        if convolution_activation not in activations:
+            raise Exception(f"Unknown activation function '{convolution_activation}'.")  # pylint: disable=broad-exception-raised
         self.convolution_activation = activations[convolution_activation]
 
         # Define the convolutional layers and maxpool layers. Compute
@@ -213,7 +216,7 @@ class DiscriminatorNetwork1dConv(nn.Module):
 
         # Define the final dense layer.
         self.flatten = nn.Flatten()
-        I = x.reshape(-1).size()[0]
+        I = x.reshape(-1).size()[0]  # noqa: E741
         self.dense_layer = nn.Linear(I, self.dense_neurons)
         torch.nn.init.xavier_uniform_(self.dense_layer.weight)
         self.bottom = nn.Linear(self.dense_neurons, 1)
@@ -226,9 +229,9 @@ class DiscriminatorNetwork1dConv(nn.Module):
         """:meta private:"""
         # Reshape to 1 channel.
         x = x.view(x.size()[0], 1, x.size()[1])
-        for n in range(len(self.conv_layers)):
-            C = self.conv_layers[n].to(x.device)
-            M = self.maxpool_layers[n].to(x.device)
+        for conv_layer, maxpool_layer in zip(self.conv_layers, self.maxpool_layers):
+            C = conv_layer.to(x.device)
+            M = maxpool_layer.to(x.device)
             x = self.convolution_activation(C(x))
             x = M(x)
 

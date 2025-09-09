@@ -1,4 +1,5 @@
-import heapq, time
+import heapq
+import time
 
 from stgem import SearchSpace, logging, merge_dictionary
 from stgem.exceptions import GenerationException
@@ -22,10 +23,9 @@ class ModelSampler:
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
-        elif "parameters" in self.__dict__ and name in self.parameters:
+        if "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-        else:
-            raise AttributeError(name)
+        raise AttributeError(name)
 
     def setup(self, search_space: SearchSpace):
         self.search_space = search_space
@@ -41,13 +41,13 @@ class ModelSampler:
             # If we have already generated many tests and all have been
             # invalid, we give up.
             if N_invalid >= self.invalid_threshold:
-                raise GenerationException("Could not generate a valid test within {} tests.".format(N_invalid))
+                raise GenerationException(f"Could not generate a valid test within {N_invalid} tests.")
             
             try:
                 candidate_test = model.generate_test()
                 N_generated += 1
-            except:
-                raise
+            except Exception as e:
+                raise RuntimeError(f"Model test generation failed after {N_generated} attempts: {e}") from e
 
             if self.search_space.is_valid(candidate_test) != 1.0:
                 N_invalid += 1
@@ -67,7 +67,7 @@ class RejectionSampler(ModelSampler):
     of samples have been drawn. The sample with the best estimated objective is
     returned."""
     
-    def __call__(self, model, remaining: float = 1.0):
+    def __call__(self, model, remaining: float = 1.0):  # pylint: disable=too-many-locals
         performance = {}
         N_generated = 0
         N_invalid = 0
@@ -84,15 +84,15 @@ class RejectionSampler(ModelSampler):
                 # If we have already generated many tests and all have been
                 # invalid, we give up.
                 if N_invalid >= self.invalid_threshold:
-                    raise GenerationException("Could not generate a valid test within {} tests.".format(N_invalid))
+                    raise GenerationException(f"Could not generate a valid test within {N_invalid} tests.")
 
                 # Generate several tests along with their objective estimates
                 # as long as a valid test is found.
                 try:
                     candidate_test = model.generate_test()
                     N_generated += 1
-                except:
-                    raise
+                except Exception as e:
+                    raise RuntimeError(f"Model test generation failed during objective-based sampling after {N_generated} attempts: {e}") from e
 
                 if self.search_space.is_valid(candidate_test) != 1.0:
                     N_invalid += 1
@@ -120,6 +120,8 @@ class RejectionSampler(ModelSampler):
         best_test = heap[0][2]
         best_estimated_objective = heap[0][0]
         
-        logging.debug("Chose test {} with predicted minimum objective {}. Generated total {} tests of which {} were invalid.".format(best_test, best_estimated_objective, N_generated, N_invalid))
+        logging.debug(f"Chose test {best_test} with predicted minimum objective "
+                     f"{best_estimated_objective}. Generated total {N_generated} tests "
+                     f"of which {N_invalid} were invalid.")
 
         return best_test, best_estimated_objective, performance

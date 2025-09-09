@@ -19,4 +19,3 @@ def parse(phi):
     visitor = Visitor()
 
     return visitor.visit(tree)  # type: ignore
-

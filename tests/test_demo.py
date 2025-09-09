@@ -19,7 +19,7 @@ def test_demo1():
     def f1(x1: Real(min_value=0, max_value=2 * math.pi),
            x2: Real(min_value=0, max_value=2 * math.pi),
            x3: Real(min_value=0, max_value=2 * math.pi)
-           ) -> Real("result", min_value=-3, max_value=300):
+           ) -> Real("result", min_value=-3, max_value=610):
         return 300 - 101 * (math.sin(x1) + math.sin(x2 * 2) + math.sin(x3 * 3))
 
     falsify(sut=f1, formula="result>0", limit=TestCount(300))
@@ -32,7 +32,7 @@ def test_ss():
     def f1(x1: Real(min_value=0, max_value=2 * math.pi),
            x2: Real(min_value=0, max_value=2 * math.pi),
            x3: Real(min_value=0, max_value=2 * math.pi)
-           ) -> Real("result", min_value=-3, max_value=300):
+           ) -> Real("result", min_value=-3, max_value=610):
         return 300 - 101 * (math.sin(x1) + math.sin(x2 * 2) + math.sin(x3 * 3))
 
     # part 1: feature vectors
@@ -41,7 +41,7 @@ def test_ss():
         Real(name="x2", min_value=0, max_value=2 * math.pi),
         Real(name="x3", min_value=0, max_value=2 * math.pi)])
 
-    ofv = FeatureVector(features=[Real("result", min_value=-3, max_value=300)])
+    ofv = FeatureVector(features=[Real("result", min_value=-3, max_value=610)])
 
     # part 2: monitor
     monitor = STLRobustness("result>0", scale=True)

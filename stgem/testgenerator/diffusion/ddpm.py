@@ -2,7 +2,7 @@ from functools import partial
 
 import torch
 import torch.utils
-import torch.nn as nn
+from torch import nn
 
 # [0] J. Ho, A. Jain, P. Abbeel. Denoising diffusion probabilistic models. https://arxiv.org/abs/2006.11239
 # [1] A. Vaswani et al.. Attention is all you need. https://arxiv.org/abs/1706.03762
@@ -17,21 +17,24 @@ def ensure_proper_time_tensor(t, samples=None, device=None):
     elif torch.is_tensor(t):
         t = t.to(device)
     else:
-        raise ValueError("Unsupported time step of type '{}'.".format(type(t)))
+        raise ValueError(f"Unsupported time step of type '{type(t)}'.")
 
     return t
 
-def check_time_tensor(t, max=None):
+def check_time_tensor(t, max_value=None):
     if torch.any(t < 0):
         raise ValueError("Time steps must be nonnegative.")
-    if max is not None and torch.any(t > max):
-        raise ValueError("Time steps must be bounded by {}.".format(max))
+    if max_value is not None and torch.any(t > max_value):
+        raise ValueError(f"Time steps must be bounded by {max_value}.")
 
 class DDPM(nn.Module):
     """This implements the diffusion model of the paper [0]. The forward
     process uses the simple linear beta variance schedule."""
 
-    def __init__(self, backward_model=None, N_steps=1000, min_beta=10**(-4), max_beta=0.02, rng=None, device=None):
+    # pylint: disable=too-many-positional-arguments,too-many-arguments
+    def __init__(self, backward_model=None, N_steps=1000, min_beta=10**(-4),
+                 max_beta=0.02, rng=None,
+                 device=None):
         super().__init__()
 
         self.device = device
@@ -51,7 +54,7 @@ class DDPM(nn.Module):
         # to maximum. We add 0 to front to get the indexing to work correctly.
         self.betas = torch.cat((torch.tensor([0.0]), torch.linspace(min_beta, max_beta, self.N_steps)), dim=0).to(self.device)
         self.alphas = 1 - self.betas
-        z = torch.cumprod(self.alphas, axis=0)
+        # z = torch.cumprod(self.alphas, axis=0)  # unused variable
         self.alpha_bars = torch.cumprod(self.alphas, axis=0)
 
     def forward(self, x0, t, noise=None):
@@ -66,7 +69,7 @@ class DDPM(nn.Module):
         n = x0.shape[0]
 
         t = ensure_proper_time_tensor(t, samples=n, device=self.device)
-        check_time_tensor(t, max=self.N_steps)
+        check_time_tensor(t, max_value=self.N_steps)
 
         # Sample z in N(0,1) (or use the given noise) so that y = SD*z + MEAN
         # is distributed N(MEAN, SD^2).
@@ -83,7 +86,7 @@ class DDPM(nn.Module):
         """Estimate noise that has been added to xt after t steps."""
 
         if self.backward_model is None:
-            raise Exception("No backword process model defined.")
+            raise ValueError("No backword process model defined.")
 
         xt = xt.to(self.device)
         # If xt consists of a single sample, ensure it has proper dimensions.
@@ -104,7 +107,7 @@ class DDPM(nn.Module):
         n = xt.shape[0]
 
         t = ensure_proper_time_tensor(t, samples=n, device=self.device)
-        check_time_tensor(t, max=self.N_steps)
+        check_time_tensor(t, max_value=self.N_steps)
 
         z = torch.randn(xt.size(), generator=self.rng, device=self.device)
         # Edit samples corresponding to t = 1 to be zeros.
@@ -114,7 +117,9 @@ class DDPM(nn.Module):
         sigma = self.betas[t].sqrt()
         # Option 2 from the DDPM paper.
         #sigma = (((1 - self.alpha_bars[t-1]) / (1 - self.alpha_bars[t]))*self.betas(t)).sqrt() if t > 1 else 0
-        y = (1/self.alphas[t].sqrt()).reshape(n,1) * (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1) * self.backward(xt, t)) + sigma.reshape(n,1) * z
+        y = ((1/self.alphas[t].sqrt()).reshape(n,1) * 
+             (xt - (self.betas[t] / (1-self.alpha_bars[t]).sqrt()).reshape(n,1) * 
+              self.backward(xt, t)) + sigma.reshape(n,1) * z)
         
         return y
 
@@ -157,8 +162,7 @@ class Block(nn.Module):
         y = self.activation(y)
         if self.residual_connection:
             return y + self.residual_transformation(x)
-        else:
-            return y
+        return y
 
 class UNet(nn.Module):
     """Simple UNet model that starts from 8 channels on top and doubles the
@@ -166,10 +170,16 @@ class UNet(nn.Module):
     paper. Time embeddings are added channelwise before the input is fed into
     the two convolution blocks per network level."""
 
-    def __init__(self, input_size, time_steps=1000, time_embedding_dim=100, residual_connection=False, max_depth=5, debug=False, device=None, rng=None):
+    # pylint: disable=too-many-positional-arguments,too-many-arguments,too-many-locals
+    def __init__(self, input_size, time_steps=1000, time_embedding_dim=100,
+                 residual_connection=False,
+                 max_depth=5, debug=False, device=None, rng=None):
         super().__init__()
 
-        self.debug = (lambda x: print(x)) if debug else (lambda x: None)
+        if debug:
+            self.debug = print
+        else:
+            self.debug = lambda x: None
 
         if max_depth <= 0:
             raise ValueError("UNet depth must be positive.")
@@ -181,19 +191,25 @@ class UNet(nn.Module):
             state_torch_global = rng.set_torch_global_rng_from()
 
         # We disable time embedding model creation if it is not needed.
-        self.time_embedding_possible = not(time_steps is None or time_embedding_dim is None)
+        self.time_embedding_possible = not (time_steps is None or time_embedding_dim is None)
 
         # Sinusoidal time embedding.
         if self.time_embedding_possible:
             self.time_embedding = nn.Embedding(time_steps + 1, time_embedding_dim)
             try:
                 self.time_embedding.weight.data = sinusoidal_embedding(time_steps + 1, time_embedding_dim)
-            except:
-                raise
+            except Exception as e:
+                raise RuntimeError(f"Failed to initialize time embedding weights: {e}") from e
             self.time_embedding.requires_grad_(False)
         else:
             self.time_embedding = None
-        make_te_transformation = lambda dim_in, dim_out: nn.Sequential(nn.Linear(dim_in, dim_out), nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), nn.SiLU()) if self.time_embedding_possible else None
+        
+        def make_te_transformation(dim_in, dim_out):
+            if self.time_embedding_possible:
+                return nn.Sequential(nn.Linear(dim_in, dim_out), 
+                                   nn.GroupNorm(1, dim_out) if dim_out > 1 else nn.Identity(), 
+                                   nn.SiLU())
+            return None
 
         BLOCK = partial(Block, kernel_size=3, residual_connection=residual_connection)
         
@@ -214,9 +230,9 @@ class UNet(nn.Module):
         # Create the sequence of channels sizes when going downward and upward.
         prev = 1
         down_parameters = []
-        for n in range(len(channel_counts)):
-            down_parameters.append((prev, channel_counts[n]))
-            prev = channel_counts[n]
+        for n, channel_count in enumerate(channel_counts):
+            down_parameters.append((prev, channel_count))
+            prev = channel_count
         down_parameters.append((prev, prev))
         up_parameters = [x[::-1] for x in down_parameters[:-1][::-1]]
         up_parameters[-1] = (up_parameters[-1][0], up_parameters[-1][0])
@@ -237,7 +253,9 @@ class UNet(nn.Module):
         for n, (channels_in, channels_out) in enumerate(up_parameters):
             size = upsampling_sizes[-1 - n]
             time_embedding_transformation = make_te_transformation(time_embedding_dim, 2*channels_in)
-            up_transformation = nn.ConvTranspose1d(channels_in, channels_in, 4, 2, 1) if size % 2 == 0 else nn.ConvTranspose1d(channels_in, channels_in, 3, 2, 0)
+            up_transformation = (nn.ConvTranspose1d(channels_in, channels_in, 4, 2, 1) 
+                                 if size % 2 == 0 
+                                 else nn.ConvTranspose1d(channels_in, channels_in, 3, 2, 0))
             block = nn.Sequential(
                 BLOCK(2*channels_in, channels_in),
                 BLOCK(channels_in, channels_out),
@@ -256,21 +274,21 @@ class UNet(nn.Module):
         assert timestep is None or isinstance(timestep, torch.Tensor)
         assert timestep is None or timestep.shape == torch.Size([x.shape[0]])
         if timestep is not None and not self.time_embedding_possible:
-            raise Exception("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
+            raise ValueError("Cannot use provided timestep information as the UNet was initialized without time embedding information.")
         
         x = x.to(self.device)
-        self.debug("x of shape {}".format(x.shape))
+        self.debug(f"x of shape {x.shape}")
         # Ensure proper channels in the input.
         if len(x.shape) == 2:
             x = x.reshape(x.shape[0], 1, -1)
         elif len(x.shape) == 1:
             x = x.reshape(1, 1, -1)
-        self.debug("x reshaped to shape {}".format(x.shape))
+        self.debug(f"x reshaped to shape {x.shape}")
         
         timestep = timestep.to(self.device) if timestep is not None else None
         t = self.time_embedding(timestep) if timestep is not None else None
         if t is not None:
-            self.debug("Time embedding of shape {}.".format(t.shape))
+            self.debug(f"Time embedding of shape {t.shape}.")
         
         # Go down the UNet. We use residual block + downsampling except we
         # omit the last downsampling.
@@ -279,37 +297,37 @@ class UNet(nn.Module):
         for n, (time_embedding_transformation, block, downsample) in enumerate(self.down_blocks):
             if t is not None:
                 te = time_embedding_transformation(t)
-                self.debug("Time embedding transformed to shape {}".format(te.shape))
+                self.debug(f"Time embedding transformed to shape {te.shape}")
                 te = te.reshape(x.shape[0],-1,1)
-                self.debug("Reshaped the transformed time embedding to shape {}.".format(te.shape))
+                self.debug(f"Reshaped the transformed time embedding to shape {te.shape}.")
                 x = x + te
             self.debug("Added this to x.")
-            self.debug("x of shape {} into block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} into block.")
             x = block(x)
-            self.debug("x of shape {} out from block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} out from block.")
             # Do not downsample and save left input when at the very bottom.
             if n < len(self.down_blocks) - 1:
                 left_inputs.append(x)
                 x = downsample(x)
-            self.debug("Downsampled x to shape {}.".format(x.shape))
+            self.debug(f"Downsampled x to shape {x.shape}.")
             self.debug("")
 
         self.debug("Starting right part...")
         for n, (time_embedding_transformation, block, upsample) in enumerate(self.up_blocks):
             if t is not None:
                 te = time_embedding_transformation(t)
-                self.debug("Transformed the time embedding to shape {}.".format(te.shape))
-            self.debug("Umpsampling x of shape {}.".format(x.shape))
+                self.debug(f"Transformed the time embedding to shape {te.shape}.")
+            self.debug(f"Umpsampling x of shape {x.shape}.")
             y = torch.cat((left_inputs[-1-n], upsample(x)), dim=1)
-            self.debug("Concatenated upsampled with a left input of size to get shape {}.".format(left_inputs[-1-n].shape))
+            self.debug(f"Concatenated upsampled with a left input of size to get shape {left_inputs[-1-n].shape}.")
             if t is not None:
                 y = y + te.reshape(x.shape[0],-1,1)
             self.debug("Added this to x.")
-            self.debug("x of shape {} into block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} into block.")
             x = block(y)
-            self.debug("x of shape {} out from block.".format(x.shape))
+            self.debug(f"x of shape {x.shape} out from block.")
 
         x = self.final(x)
         x = x.squeeze(1) # Remove the channel.
-        self.debug("Final x shape {}.".format(x.shape))
+        self.debug(f"Final x shape {x.shape}.")
         return x

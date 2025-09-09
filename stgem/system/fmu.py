@@ -5,6 +5,9 @@ from stgem.sut import SystemUnderTest
 from fmpy import extract, read_model_description
 import numpy as np
 
+import sys
+import os
+
 class FMU(SystemUnderTest):
     """Class for testing Functional Mock-up Units using the FMI interface.
 
@@ -20,8 +23,8 @@ class FMU(SystemUnderTest):
     def __init__(self, model_file: str, inputs: FeatureVector, outputs: FeatureVector) -> None:
         super().__init__()
 
-        if type(model_file) != str:
-            raise Exception('Model file must be a string')
+        if not isinstance(model_file, str):
+            raise TypeError('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
 
@@ -29,10 +32,15 @@ class FMU(SystemUnderTest):
         self.outputs = outputs
         self.model_file = model_file
 
-        version=None
         description = read_model_description(model_file)
+        self._setup_value_references(description)
+        self.version = self._get_fmi_version(description.fmiVersion)
+        Model = self._get_model_class(description)
+        unzipdir = self._prepare_binaries(model_file, description)
+        self.model = self._create_model_instance(description, Model, unzipdir)
 
-        # Value references
+    def _setup_value_references(self, description):
+        """Extract value references for inputs and outputs."""
         self.output_vrs = {}
         self.input_vrs = {}
         for var in description.modelVariables:
@@ -41,49 +49,58 @@ class FMU(SystemUnderTest):
             if var.causality == 'input':
                 self.input_vrs[var.name] = var.valueReference
 
-        version = description.fmiVersion
+    def _get_fmi_version(self, version_string):
+        """Extract FMI version number from version string."""
+        if version_string.startswith('1.'):
+            return 1
+        if version_string.startswith('2.'):
+            return 2
+        if version_string.startswith('3.'):
+            return 3
+        
+        raise ValueError('Invalid FMU version')
 
-        # The model class is used for model exchange FMUs, while the slave class
-        # is used for cosimulation FMUs.
-        # See https://modelon.com/blog/fmi-functional-mock-up-unit-types/
-        if version.startswith('1.'):
-            from fmpy.fmi1 import FMU1Model, FMU1Slave
-            Model = FMU1Slave if description.coSimulation else FMU1Model
-            self.version = 1
-        elif version.startswith('2.'):
-            from fmpy.fmi2 import FMU2Model, FMU2Slave
-            Model = FMU2Slave if description.coSimulation else FMU2Model
-            self.version = 2
-        elif version.startswith('3.'):
-            from fmpy.fmi3 import FMU3Model, FMU3Slave
-            Model = FMU3Slave if description.coSimulation else FMU3Model
-            self.version = 3
-        else:
-            raise Exception('Invalid FMU version')
+    def _get_model_class(self, description):
+        """Get appropriate model class based on FMI version and type."""
+        if self.version == 1:
+            from fmpy.fmi1 import FMU1Model, FMU1Slave  # pylint: disable=import-outside-toplevel
+            return FMU1Slave if description.coSimulation else FMU1Model
+        if self.version == 2:
+            from fmpy.fmi2 import FMU2Model, FMU2Slave  # pylint: disable=import-outside-toplevel
+            return FMU2Slave if description.coSimulation else FMU2Model
+        if self.version == 3:
+            from fmpy.fmi3 import FMU3Model, FMU3Slave  # pylint: disable=import-outside-toplevel
+            return FMU3Slave if description.coSimulation else FMU3Model
+        
+        raise ValueError(f'Unsupported FMI version: {self.version}')
 
-        import sys
-        import os
+    def _prepare_binaries(self, model_file, _description):
+        """Prepare FMU binaries, compiling if necessary."""
         unzipdir = extract(model_file)
         binaries = os.path.join(unzipdir, 'binaries')
         subdirs = next(os.walk(binaries))[1]
         platform = sys.platform
+        
         # Check if the binaries for the current platform exist
         # If not, compile them if source is available
-        if not any([d.startswith(platform) for d in subdirs]):
+        if not any(d.startswith(platform) for d in subdirs):
             if not os.path.exists(os.path.join(unzipdir, 'sources')):
-                raise Exception('FMU missing binary for this platform and no sources available.')
+                raise RuntimeError('FMU missing binary for this platform and no sources available.')
             unzipdir = self.compile_binaries(model_file)
+        
+        return unzipdir
 
+    def _create_model_instance(self, description, Model, unzipdir):
+        """Create and instantiate the FMU model."""
         identifier = description.coSimulation.modelIdentifier if description.coSimulation else description.modelExchange.modelIdentifier
-
-        self.model = Model(guid=description.guid,
-                           unzipDirectory=unzipdir,
-                           modelIdentifier=identifier)
-
-        self.model.instantiate()
+        model = Model(guid=description.guid,
+                      unzipDirectory=unzipdir,
+                      modelIdentifier=identifier)
+        model.instantiate()
+        return model
 
     def compile_binaries(self, model_file: str) -> str:
-        from fmpy.util import compile_platform_binary
+        from fmpy.util import compile_platform_binary  # pylint: disable=import-outside-toplevel
         compile_platform_binary(model_file)
         return extract(model_file)
 
@@ -133,8 +150,8 @@ class FMU(SystemUnderTest):
         step = timestamps[1] - start_time
         time = start_time
 
-        input_vrs = [self.input_vrs[i] for i in self.input_vrs]
-        output_vrs = [self.output_vrs[o] for o in self.output_vrs]
+        input_vrs = [vr for i, vr in self.input_vrs.items()]
+        output_vrs = [vr for o, vr in self.output_vrs.items()]
 
         # Reset the model prior to running a new experiment, as we reuse the same model
         self.reset()
@@ -146,7 +163,7 @@ class FMU(SystemUnderTest):
         start_time = time_measure.perf_counter()
         while time < stop_time:
             # Allow input to be a single value or an element in a list
-            real = [i[idx] if type(i)==list else i for i in inputs]
+            real = [i[idx] if isinstance(i, list) else i for i in inputs]
             self.setReal(input_vrs, real)
             self.model.doStep(currentCommunicationPoint=time, communicationStepSize=step)
             time += step
@@ -172,15 +189,16 @@ class FMU(SystemUnderTest):
     def getReal(self, vrs):
         if self.version == 3:
             return self.model.getFloat64(vrs)
-        else:
-            return self.model.getReal(vrs)
+        return self.model.getReal(vrs)
 
     def __del__(self):
         # Free the model resources
         self.model.terminate()
         self.model.freeInstance()
 
-def extract_fmu_features(model_path: str, input_representation: str = 'piecewise constant', pieces: int = 5, duration: int = None, sampling_period: float = None) -> FeatureVector:
+def extract_fmu_features(model_path: str, input_representation: str = 'piecewise constant', 
+                        pieces: int = 5, duration: int = None, 
+                        sampling_period: float = None) -> FeatureVector:
     """Creates feature vectors for the FMU based on the model description
 
     Args:
@@ -196,8 +214,8 @@ def extract_fmu_features(model_path: str, input_representation: str = 'piecewise
         FeatureVector: input and output feature vectors, in that order.
     """
 
-    if type(model_path) != str:
-        raise Exception('Model file must be a string')
+    if not isinstance(model_path, str):
+        raise TypeError('Model file must be a string')
     
     match input_representation:
         case 'piecewise constant':
@@ -205,7 +223,7 @@ def extract_fmu_features(model_path: str, input_representation: str = 'piecewise
         case 'piecewise linear':
             C = PiecewiseLinearSignal
         case _:
-            raise ValueError('Unknown input representation "{}".'.format(input_representation))
+            raise ValueError(f'Unknown input representation "{input_representation}".')
 
     description = read_model_description(model_path)
 

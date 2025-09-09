@@ -61,7 +61,7 @@ class OGAN_Model(Model):
                 loss = torch.nn.MSELoss()
             elif loss_s == "l1":
                 loss = torch.nn.L1Loss()
-            elif loss_s == "mse,logit" or loss_s == "l1,logit":
+            elif loss_s in ("mse,logit", "l1,logit"):
                 # When doing regression with values in [0, 1], we can use a
                 # logit transformation to map the values from [0, 1] to \R
                 # to make errors near 0 and 1 more drastic. Since logit is
@@ -77,15 +77,15 @@ class OGAN_Model(Model):
                         return (torch.abs(g(0.98*X + 0.01) - g(0.98*Y + 0.01)) + L*torch.abs(g((1 + X - Y) / 2))).mean()
                 loss = f
             else:
-                raise Exception("Unknown loss function '{}'.".format(loss_s))
+                raise ValueError(f"Unknown loss function '{loss_s}'.")
 
             return loss
 
         try:
             self.lossG = get_loss(self.generator_loss)
             self.lossD = get_loss(self.discriminator_loss)
-        except:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to initialize OGAN loss functions: {e}") from e
 
     def reset(self):
         self._initialize(hard_reset=True)
@@ -100,7 +100,7 @@ class OGAN_Model(Model):
 
     def _generate_test(self, N=1):
         if self.modelG is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -149,12 +149,12 @@ class OGAN_Model(Model):
 
     def _predict_objective(self, test):
         if self.modelG is None or self.modelD is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         test_tensor = torch.from_numpy(test).float().to(config.device)
         return self.modelD(test_tensor).cpu().detach().numpy().reshape(-1)
 
-    def train_with_batch(self, dataX, dataY, train_settings=None):
+    def train_with_batch(self, dataX, dataY, train_settings=None):  # pylint: disable=too-many-locals
         """
         Train the OGAN with a batch of training data.
 
@@ -173,7 +173,7 @@ class OGAN_Model(Model):
         """
 
         if self.modelG is None or self.modelD is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise ValueError("No machine learning models available. Has the model been setup correctly?")
 
         if train_settings is None:
             train_settings = self.default_parameters["train_settings"]
@@ -208,7 +208,7 @@ class OGAN_Model(Model):
 
         m = np.mean(D_losses)
         if discriminator_epochs > 0:
-            logging.debug("Discriminator epochs {}, Loss: {} -> {} (mean {})".format(discriminator_epochs, D_losses[0], D_losses[-1], m))
+            logging.debug(f"Discriminator epochs {discriminator_epochs}, Loss: {D_losses[0]} -> {D_losses[-1]} (mean {m})")
 
         self.modelD.train(False)
 
@@ -227,7 +227,7 @@ class OGAN_Model(Model):
         k = 0
         while k < inputs.shape[0]:
             noise = torch.rand(1, self.modelG.input_shape, generator=self.search_space.get_rng("torch"))*2 - 1
-            new_test = self.modelG(noise.to(config.device)).cpu().detach().numpy()
+            # new_test = self.modelG(noise.to(config.device)).cpu().detach().numpy()  # unused variable
             # if self.search_space.is_valid(new_test) == 0: continue
             inputs[k, :] = noise[0, :]
             k += 1
@@ -257,7 +257,7 @@ class OGAN_Model(Model):
         m = np.mean(G_losses)
         if self.noise_batch_size > 0:
             logging.debug(
-                "Generator steps {}, Loss: {} -> {}, mean {}".format(self.noise_batch_size // generator_batch_size + 1, G_losses[0], G_losses[-1], m))
+                f"Generator steps {self.noise_batch_size // generator_batch_size + 1}, Loss: {G_losses[0]} -> {G_losses[-1]}, mean {m}")
 
         self.modelG.train(False)
 

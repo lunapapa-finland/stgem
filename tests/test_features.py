@@ -93,6 +93,59 @@ def test_fv_get_set():
     fv.e1 = -500
     assert fv.e1 == -100
 
+    # Test setting values outside designated ranges for non-clipping features.
+    # e2 has range [100, 200], test values outside this range should raise exception.
+    try:
+        fv.e2 = 50  # Below minimum
+        assert False, "Expected exception for value below range"
+    except ValueError:
+        pass
+
+    try:
+        fv.e2 = 250 # Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
+    
+    # e3.d1 has range [-100, 100], test values outside this range.
+    try:
+        fv.e3.d1 = -150  # Below minimum
+        assert False, "Expected exception for value below range"
+    except ValueError:
+        pass
+
+    try:
+        fv.e3.d1 = 150  # Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
+    
+    # e3.d2 has range [100, 200], test values outside this range.
+    try:
+        fv.e3.d2 = 50  # Below minimum
+        assert False, "Expected exception for value below range"
+    except ValueError:
+        pass
+
+    try:
+        fv.e3.d2 = 300  #  Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
+    
+    # e4 has range [0, 500], test values outside this range.
+    try:
+        fv.e4 = -10  # Below minimum
+        assert False, "Expected exception for value below range"
+    except ValueError:
+        pass
+
+    try:
+        fv.e4 = 600  #  Above maximum
+        assert False, "Expected exception for value above range"
+    except ValueError:
+        pass
+
 
 def test_fv_dict():
     # Test converting to dictionary.

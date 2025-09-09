@@ -1,4 +1,5 @@
-import os, time
+import os
+import time
 
 import numpy as np
 
@@ -8,8 +9,8 @@ from stgem.sut import SystemUnderTest
 try:
     import matlab
     import matlab.engine
-except ImportError:
-    raise Exception("Error importing Python Matlab engine.")
+except ImportError as exc:
+    raise ImportError("Error importing Python Matlab engine.") from exc
 
 class Matlab(SystemUnderTest):
     """Generic class for using Matlab m files or Simulink models.
@@ -65,8 +66,8 @@ class Matlab(SystemUnderTest):
                  init_model_file: str = None):
         super().__init__()
 
-        if type(model_file) != str:
-            raise Exception('Model file must be a string')
+        if not isinstance(model_file, str):
+            raise TypeError('Model file must be a string')
         if not isinstance(inputs, FeatureVector) or not isinstance(outputs, FeatureVector):
             raise TypeError('Inputs and outputs must be of type FeatureVector')
 
@@ -76,7 +77,7 @@ class Matlab(SystemUnderTest):
         inputRef = type(inputs.feature(inputs.names[0]))
         outputRef = type(outputs.feature(outputs.names[0]))
         if not all(inputRef == type(i) for i in inputs) and not all(outputRef == type(o) for o in outputs):
-            raise Exception('All inputs/outputs in a given feature vector must be the same.')
+            raise TypeError('All inputs/outputs in a given feature vector must be the same.')
 
         self.inputs = inputs
         self.outputs = outputs
@@ -84,7 +85,7 @@ class Matlab(SystemUnderTest):
         self.model_file = model_file
         # Model file can be an actual model or a script that runs the model
         if not os.path.exists(self.model_file + ".m") and not os.path.exists(self.model_file + '.mdl') and not os.path.exists(self.model_file + '.slx'):
-            raise Exception("The file '{}.(m | mdl | slx)' does not exist.".format(self.model_file))
+            raise FileNotFoundError(f"The file '{self.model_file}.(m | mdl | slx)' does not exist.")
 
         self.script = False
         if os.path.exists(self.model_file + '.m'):
@@ -93,7 +94,7 @@ class Matlab(SystemUnderTest):
 
         self.init_model_file = init_model_file
         if self.init_model_file and not os.path.exists(self.init_model_file + ".m"):
-            raise Exception("The file '{}.m' does not exist.".format(self.init_model_file))
+            raise FileNotFoundError(f"The file '{self.init_model_file}.m' does not exist.")
 
         self.idim = len(self.inputs)
         self.odim = len(self.outputs)
@@ -151,9 +152,9 @@ class Matlab(SystemUnderTest):
         assert len(values) == len(self.outputs), "Output dimension mismatch"
 
         toSet = []
-        for idx in range(len(values)):
-            assert len(values[idx]) == len(timestamps), 'Length of values and timestamps do not match'
-            toSet.append([timestamps, values[idx]] if timestamps is not None else values[idx])
+        for value in values:
+            assert len(value) == len(timestamps), 'Length of values and timestamps do not match'
+            toSet.append([timestamps, value] if timestamps is not None else value)
 
         fv.set(toSet)
         return fv
@@ -242,23 +243,21 @@ class Matlab(SystemUnderTest):
             for i in range(self.odim):
                 output_signals[i] = data[:, i]
         else:  # Simulink
-            """
-            Output formats depends on the solver.
-
-            Fixed-step solver:
-            -------------------------------------------------------------------
-            Since the simulation steps are known in advance, Matlab can put the
-            outputs in a matrix with columns time, output1, output2, ... This
-            means that three values are returned timestamps, internal state,
-            and the output matrix.
-
-            Variable-step solver:
-            -------------------------------------------------------------------
-            Since the simulation timesteps are not known in advance, the size
-            of the matrix described is not known. Here Matlab returns 2 +
-            outputs arrays. The first has the timesteps, the second is the
-            internal state, and the remaining are the outputs.
-            """
+            # Output formats depends on the solver.
+            #
+            # Fixed-step solver:
+            # -------------------------------------------------------------------
+            # Since the simulation steps are known in advance, Matlab can put the
+            # outputs in a matrix with columns time, output1, output2, ... This
+            # means that three values are returned timestamps, internal state,
+            # and the output matrix.
+            #
+            # Variable-step solver:
+            # -------------------------------------------------------------------
+            # Since the simulation timesteps are not known in advance, the size
+            # of the matrix described is not known. Here Matlab returns 2 +
+            # outputs arrays. The first has the timesteps, the second is the
+            # internal state, and the remaining are the outputs.
 
             simulation_time = matlab.double([timestamps[0], timestamps[-1]])
             if self.variable_step:
@@ -278,12 +277,12 @@ class Matlab(SystemUnderTest):
         output_timestamps = np.array(output_timestamps).flatten()
         return output_signals, output_timestamps
 
-    def execute_test(self, inputs: list[list]):
+    def execute_test(self, test_input: list[list]):
         """Passes the unpacked values generated by the test generator to the
         Matlab model/script.
 
         Args:
-            inputs (list[list]): Inputs to the matlab call.
+            test_input (list[list]): Inputs to the matlab call.
 
         Returns:
             tuple: Outputs from the Matlab call.
@@ -301,15 +300,15 @@ class Matlab(SystemUnderTest):
         
         if isinstance(self.inputs.features[0], Real):
             if isinstance(self.outputs.features[0], Real):
-                output = self._execute_vector_vector(inputs)
+                output = self._execute_vector_vector(test_input)
             else:
-                output = self._execute_vector_signal(inputs)
+                output = self._execute_vector_signal(test_input)
         else:
             # Assuming all inputs will contain timestamps and that they're
             # always the same for each input (at the time of writing this, this
             # is true).
-            timestamps = inputs[0][0]
-            signals = [input[1] for input in inputs]
+            timestamps = test_input[0][0]
+            signals = [input[1] for input in test_input]
 
             if isinstance(self.outputs.features[0], Real):
                 output = self._execute_signal_vector(timestamps, signals)

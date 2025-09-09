@@ -35,8 +35,9 @@ class WOGAN(TestGenerator):
 
         # Load the training data sampler.
         module = importlib.import_module("stgem.testgenerator.wogan.sampler")
-        sampler_class = getattr(module, self.training_data_sampler)
-        self.training_data_sampler = sampler_class(parameters=self.training_data_sampler_parameters)
+        training_data_sampler_name = self.parameters["training_data_sampler"]
+        sampler_class = getattr(module, training_data_sampler_name)
+        self.training_data_sampler = sampler_class(parameters=self.parameters["training_data_sampler_parameters"])
         self.training_data_sampler.setup(search_space=self.search_space)
 
         # Set up the model sampler.
@@ -51,7 +52,7 @@ class WOGAN(TestGenerator):
         for model in self.models:
             model.to_device(device)
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs) -> dict:  # noqa: E741 # pylint: disable=too-many-locals
         performance = {}
         analyzer_losses = []
         critic_losses = []
@@ -73,7 +74,7 @@ class WOGAN(TestGenerator):
         BS = min(self.wgan_batch_size, len(O))
 
         if len(O) < 2:
-            raise Exception("WOGAN needs at least two training data samples to train.")
+            raise ValueError("WOGAN needs at least two training data samples to train.")
 
         # Train the analyzer and the WGAN.
         # -----------------------------------------------------------------
@@ -110,7 +111,7 @@ class WOGAN(TestGenerator):
 
         try:
             candidate_test, estimated_objective, performance = self.model_sampler(model, remaining=remaining)
-        except:
-            raise
+        except Exception as e:
+            raise RuntimeError(f"WOGAN model sampling failed: {e}") from e
 
         return candidate_test.reshape(-1), estimated_objective, performance

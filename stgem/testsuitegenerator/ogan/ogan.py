@@ -6,6 +6,7 @@ from stgem.testgenerator.ogan.generator import OGAN
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters as get_parameters
+from stgem.features import PiecewiseConstantSignal
 
 class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
     """Implements the OGAN test suite generator as described in the paper
@@ -32,7 +33,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_parameters("default", network_type=network_type)
-        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)
+        TestSuiteGenerator.__init__(self, sut=sut, goal=goal, limit=limit, parameters=parameters)  # pylint: disable=non-parent-init-called
 
         self.random_exploration = False
         self.random_generator = None
@@ -43,12 +44,12 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.robustness_threshold = 0.0
 
     def __str__(self):
-        str1 = "{} {}".format(self.random_search, self.random_search_proportion)
+        str1 = f"OGAN {self.random_search}, {self.random_search_proportion}"
         str2 = "reset training" if self.reset_each_training else ""
-        str3 = ",θ={}".format(self.random_exploration_probability) if self.random_exploration else ""
-        return "{}({},{}{})".format(self.__class__.__name__, str1, str2, str3)
+        str3 = f",θ={self.random_exploration_probability}" if self.random_exploration else ""
+        return f"{self.__class__.__name__}({str1},{str2}{str3})"
 
-    def setup(self,
+    def setup(self,  # pylint: disable=too-many-positional-arguments,too-many-arguments
               sut: SystemUnderTest | None = None,
               goal: Monitor | None = None,
               limit: Limit | None = None,
@@ -63,7 +64,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         TestSuiteGenerator.initialize(self)
 
         if self.search_space is None:
-            raise Exception("Search space not set up when initializing the test suite generator.")
+            raise RuntimeError("Search space not set up when initializing the test suite generator.")
 
         self.random_search_limit = (1 - self.random_search_proportion)*self.limit.remaining()
         match self.random_search.lower():
@@ -72,7 +73,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             case "lhs":
                 random_model = LHS({"samples": self.lhs_samples})
             case _:
-                raise ValueError("Unknown random search type '{}'.".format(self.random_search_lower))
+                raise ValueError(f"Unknown random search type '{self.random_search_lower}'.")
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
 
@@ -104,7 +105,8 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             # generator (uniform random search) is used according to this
             # probability instead of the OGAN generator. During the warm-up
             # period only OGAN generator is selected.
-            if self.random_exploration and self.ogan_selected > self.exploration_warm_up and self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability:
+            if (self.random_exploration and self.ogan_selected > self.exploration_warm_up and
+                    self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability):
                 generator = self.explore_generator
                 self.perform_generator_training = False
             else:

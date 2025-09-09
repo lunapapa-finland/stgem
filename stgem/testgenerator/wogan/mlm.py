@@ -1,12 +1,14 @@
 import torch
-import torch.nn as nn
+from torch import nn
 import torch.nn.functional as F
 
 
 class WOGAN_NN(nn.Module):
     """Base class for simple dense neural networks."""
 
-    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation, hidden_activation, batch_normalization=False, layer_normalization=False, rng=None):
+    def __init__(self, input_shape, hidden_neurons, output_shape, output_activation,  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 hidden_activation, batch_normalization=False, layer_normalization=False, 
+                 rng=None):
         super().__init__()
 
         # The dimension of the input vector.
@@ -21,7 +23,7 @@ class WOGAN_NN(nn.Module):
         self.layer_normalization = layer_normalization
 
         if self.batch_normalization and self.layer_normalization:
-            raise Exception("Cannot use both batch normalization and layer normalization (not recommended).")
+            raise Exception("Cannot use both batch normalization and layer normalization (not recommended).")  # pylint: disable=broad-exception-raised
         
         # This ensures determinism.
         if rng is not None:
@@ -35,13 +37,13 @@ class WOGAN_NN(nn.Module):
                        "tanh": torch.tanh}
 
         # Hidden layer activation.
-        if not hidden_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(hidden_activation))
+        if hidden_activation not in activations:
+            raise Exception(f"Unknown activation function '{hidden_activation}'.")  # pylint: disable=broad-exception-raised
         self.hidden_activation = activations[hidden_activation]
 
         # Output activation.
-        if not output_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(output_activation))
+        if output_activation not in activations:
+            raise Exception(f"Unknown activation function '{output_activation}'.")  # pylint: disable=broad-exception-raised
         self.output_activation = activations[output_activation]
 
         # We use fully connected layers with the specified number of neurons.
@@ -87,7 +89,8 @@ class WOGAN_NN(nn.Module):
 class CriticNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN critic."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu", batch_normalization=False, layer_normalization=False, rng=None):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="leaky_relu",  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
@@ -102,7 +105,8 @@ class CriticNetwork(WOGAN_NN):
 class GeneratorNetwork(WOGAN_NN):
     """Define the neural network model for the WGAN generator."""
 
-    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu", batch_normalization=False, layer_normalization=False, rng=None):
+    def __init__(self, noise_dim, hidden_neurons, output_shape, hidden_activation="relu",  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 batch_normalization=False, layer_normalization=False, rng=None):
         super().__init__(input_shape=noise_dim,
                          hidden_neurons=hidden_neurons,
                          output_shape=output_shape,
@@ -117,7 +121,8 @@ class GeneratorNetwork(WOGAN_NN):
 class AnalyzerNetwork(WOGAN_NN):
     """Define a regression neural network model for the WOGAN analyzer."""
 
-    def __init__(self, input_shape, hidden_neurons, hidden_activation="relu", layer_normalization=False, rng=None):
+    def __init__(self, input_shape, hidden_neurons, hidden_activation="relu",  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 layer_normalization=False, rng=None):
         super().__init__(input_shape=input_shape,
                          hidden_neurons=hidden_neurons,
                          output_shape=1,
@@ -148,7 +153,8 @@ class AnalyzerNetwork_conv(nn.Module):
     """Defines a neural network model for the WOGAN analyzer which uses 1D
     convolution."""
 
-    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng=None):
+    def __init__(self, input_shape, feature_maps, kernel_sizes, convolution_activation,  # pylint: disable=too-many-positional-arguments,too-many-arguments
+                 dense_neurons, rng=None):
         """
         Creates a convolutional network with the following structure. For each
         number in the list feature_maps, create a 1D convolutional layer with
@@ -185,8 +191,8 @@ class AnalyzerNetwork_conv(nn.Module):
                        "tanh": torch.tanh}
 
         # Convolution activation function.
-        if not convolution_activation in activations:
-            raise Exception("Unknown activation function '{}'.".format(convolution_activation))
+        if convolution_activation not in activations:
+            raise Exception(f"Unknown activation function '{convolution_activation}'.")  # pylint: disable=broad-exception-raised
         self.convolution_activation = activations[convolution_activation]
 
         # Define the convolutional layers and maxpool layers. Compute
@@ -222,7 +228,7 @@ class AnalyzerNetwork_conv(nn.Module):
 
         # Define the final dense layer.
         self.flatten = nn.Flatten()
-        I = x.reshape(-1).size()[0]
+        I = x.reshape(-1).size()[0]  # noqa: E741
         self.dense_layer = nn.Linear(I, self.dense_neurons)
         torch.nn.init.xavier_uniform_(self.dense_layer.weight)
         self.bottom = nn.Linear(self.dense_neurons, 1)
@@ -235,9 +241,9 @@ class AnalyzerNetwork_conv(nn.Module):
         """:meta private:"""
         # Reshape to 1 channel.
         x = x.view(x.size()[0], 1, x.size()[1])
-        for n in range(len(self.conv_layers)):
-            C = self.conv_layers[n].to(x.device)
-            M = self.maxpool_layers[n].to(x.device)
+        for conv_layer, maxpool_layer in zip(self.conv_layers, self.maxpool_layers):
+            C = conv_layer.to(x.device)
+            M = maxpool_layer.to(x.device)
             x = self.convolution_activation(C(x))
             x = M(x)
 
