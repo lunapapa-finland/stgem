@@ -9,7 +9,7 @@ model online to produce system inputs that yield a low robustness.
 stgem is under development, and we are adding new algorithms and features. So far, the tool implements the algorithms
 presented in the following articles.
 
-Please refer to the demo folder for a full demonstration on how to configure system under test, use `stgem` in conjunction with a test generator to search for inputs that violate specified safety requirements and subsequently how to analyze the results gathered ´stgem´.
+Please refer to the demo folder for a full demonstration on how to configure system under test, use `stgem` in conjunction with a test generator to search for inputs that violate specified safety requirements and subsequently how to analyze the results.
 
 - J. Peltomäki, I. Porres.
   Requirement falsification for cyber-physical systems using generative models.
@@ -37,6 +37,9 @@ Please refer to the demo folder for a full demonstration on how to configure sys
   The 17th Intl. Workshop on Search-Based and Fuzz Testing, SBFT 2024 (2024).
   [DOI](https://doi.org/10.1145/3643659.3648603).
   The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/wogan-uav).
+
+- J. Winsten, I. Porres.
+  Unified Search for Multi-requirement Falsification for Cyber-Physical Systems. Proceedings of International Conference on Software Testing, Verification and Validation Workshops, ICSTW 2025 (2025). [DOI](https://ieeexplore.ieee.org/document/10962525). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/multi-requirement-falsification).
 
 - J. Peltomäki, J. Winsten, M. Methais, I. Porres.
   Testing cyber-physical systems with explicit output coverage.
