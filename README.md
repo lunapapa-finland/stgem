@@ -6,7 +6,7 @@ model online to produce system inputs that yield a low robustness.
 
 This repository contains `stgem` implementing the API Version 2. 
 
-The [INSTALLATION].md](INSTALLATION.md) file describes how to set up `stgem`. 
+The [INSTALLATION.md](INSTALLATION.md) file describes how to set up `stgem`. 
 
 # Documentation
 
@@ -100,4 +100,3 @@ Please refer to the [demo](demo) folder for a demonstration on how to setup a sy
 # Contact us
 
 `stgem` is developed at [Åbo Akademi University](https://www.abo.fi). Contact Ivan Porres ivan.porres@abo.fi for more information.
-
