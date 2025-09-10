@@ -1,17 +1,24 @@
 # stgem: System Testing Using Generative Models
 
-stgem API Version 2
-
-stgem is a tool for runtime verification of cyber-physical systems. It supports falsification of requirements described
-in Signal Temporal Logic (STL) using robustness semantics. This is achieved by training a generative machine learning
+`stgem` is a tool for runtime verification of cyber-physical systems. It supports falsification of requirements described
+in Signal Temporal Logic (STL) and other runtime monitors using robustness semantics. This is achieved by training a generative machine learning
 model online to produce system inputs that yield a low robustness.
 
-stgem is under development, and we are adding new algorithms and features. So far, the tool implements the algorithms
-presented in the following articles.
+This repository contains `stgem` implementing the API Version 2. 
 
-Please refer to the demo folder for a full demonstration on how to configure system under test, use `stgem` in conjunction with a test generator to search for inputs that violate specified safety requirements and subsequently how to analyze the results.
+The [INSTALLATION].md](INSTALLATION.md) file describes how to set up `stgem`. 
 
-## Description of main algorithms
+# Documentation
+
+Use the `generate-docs.sh` script to build `stgem` documentation, available in the [docs](docs) folder.
+
+Please refer to the [demo](demo) folder for a demonstration on how to setup a system under test, use `stgem` in conjunction with a test generator to search for inputs that violate a specified safety requirements and subsequently how to analyze the results.
+
+# Research Articles
+
+`stgem` has been used in the folling research articles:
+
+## Main algorithms
 
 - J. Peltomäki, I. Porres.
   Requirement falsification for cyber-physical systems using generative models.
@@ -89,8 +96,8 @@ Please refer to the demo folder for a full demonstration on how to configure sys
   [DOI](http://dx.doi.org/10.1109/ICSTW55395.2022.00018),
   [Preprint](http://arxiv.org/abs/2205.11057).
 
-Read the [CONTRIBUTING.md](CONTRIBUTING.md) file to learn how to set up stgem.
 
-stgem is developed at [Åbo Akademi University](https://www.abo.fi). Contact Ivan Porres ivan.porres@abo.fi for more
-information.
+# Contact us
+
+`stgem` is developed at [Åbo Akademi University](https://www.abo.fi). Contact Ivan Porres ivan.porres@abo.fi for more information.
 
