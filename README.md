@@ -11,6 +11,8 @@ presented in the following articles.
 
 Please refer to the demo folder for a full demonstration on how to configure system under test, use `stgem` in conjunction with a test generator to search for inputs that violate specified safety requirements and subsequently how to analyze the results.
 
+## Description of main algorithms
+
 - J. Peltomäki, I. Porres.
   Requirement falsification for cyber-physical systems using generative models.
   Autom. Softw. Eng 32(33) (2025).
@@ -22,6 +24,8 @@ Please refer to the demo folder for a full demonstration on how to configure sys
   Learning test generators for cyber-physical systems (2024), submitted.
   [Preprint](http://arxiv.org/abs/2410.03202)
 
+## Benchmarks
+
 - T. Khandait, F. Formica, P. Arcaini, S. Chotaliya, G.
   Fainekos, A. Hekal, A. Kundu, E. Lew, M. Loreti, C.
   Menghi, L. Nenzi, G. Pedrielli, J. Peltomäki, I. Porres,
@@ -32,20 +36,6 @@ Please refer to the demo folder for a full demonstration on how to configure sys
   [DOI](https://doi.org/10.29007/hgfv).
   The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/arch-comp-2024).
 
-- J. Winsten, V. Soloviev, J. Peltomäki, I. Porres.
-  Adaptive test generation for unmanned aerial vehicles using WOGAN-UAV.
-  The 17th Intl. Workshop on Search-Based and Fuzz Testing, SBFT 2024 (2024).
-  [DOI](https://doi.org/10.1145/3643659.3648603).
-  The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/wogan-uav).
-
-- J. Winsten, I. Porres.
-  Unified Search for Multi-requirement Falsification for Cyber-Physical Systems. Proceedings of International Conference on Software Testing, Verification and Validation Workshops, ICSTW 2025 (2025). [DOI](https://ieeexplore.ieee.org/document/10962525). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/multi-requirement-falsification).
-
-- J. Peltomäki, J. Winsten, M. Methais, I. Porres.
-  Testing cyber-physical systems with explicit output coverage.
-  Proceedings of International Conference on Software Testing, Verification and Validation Workshops, ICSTW 2024 (2024).
-  [DOI](https://doi.org/10.1109/ICSTW60967.2024.00036). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/stgem_output_coverage).
-
 - C. Menghi, P. Arcaini, W. Baptista, G. Ernst, G. Fainekos, F. Formica, S. Gon, T. Khandait, A. Kundu, G. Pedrielli, J.
   Peltomäki, I. Porres, R. Ray, M. Waga, Z. Zhang.
   ARCH-COMP 2023 category report: Falsification.
@@ -53,6 +43,22 @@ Please refer to the demo folder for a full demonstration on how to configure sys
   EPiC Series in Computing, Vol. 96, 151-169 (2023).
   [DOI](https://doi.org/10.29007/6nqs).
   The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/ogan).
+
+## Applications
+
+- J. Winsten, I. Porres.
+  Unified Search for Multi-requirement Falsification for Cyber-Physical Systems. Proceedings of International Conference on Software Testing, Verification and Validation Workshops, ICSTW 2025 (2025). [DOI](https://ieeexplore.ieee.org/document/10962525). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/multi-requirement-falsification).
+
+- J. Winsten, V. Soloviev, J. Peltomäki, I. Porres.
+  Adaptive test generation for unmanned aerial vehicles using WOGAN-UAV.
+  The 17th Intl. Workshop on Search-Based and Fuzz Testing, SBFT 2024 (2024).
+  [DOI](https://doi.org/10.1145/3643659.3648603).
+  The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/wogan-uav).
+
+- J. Peltomäki, J. Winsten, M. Methais, I. Porres.
+  Testing cyber-physical systems with explicit output coverage.
+  Proceedings of International Conference on Software Testing, Verification and Validation Workshops, ICSTW 2024 (2024).
+  [DOI](https://doi.org/10.1109/ICSTW60967.2024.00036). The code specific for this paper is available [here](https://gitlab.abo.fi/stc/experiments/stgem_output_coverage).
 
 - J. Winsten, I. Porres.
   WOGAN at the SBFT 2023 tool competition - Cyber-physical systems track.
