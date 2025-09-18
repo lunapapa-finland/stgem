@@ -1,332 +1,345 @@
 import json
 import time
+from typing import Any, Dict, Optional, Tuple, List
+import os, uuid
+
 import numpy as np
-from typing import Dict, List, Any, Optional, Tuple
 
-from stgem import SearchSpace, logging
-from stgem.testgenerator.model import Model
-from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
+from stgem import logging, SearchSpace
+from stgem.testgenerator.model import Model as BaseModel
+from stgem.testgenerator.llm.client import build_llm_client, LLMClientResult
 
 
-class LLM_Model(Model):
-    """Model class for LLM-based test generation.
-    
-    This class handles the interaction with Large Language Models for generating
-    test cases. It manages the prompts, API calls, and response parsing.
-    """
-    
-    # The default parameters will be fetched via the function get_parameters.
+class LLM_Model(BaseModel):
     default_parameters = {}
 
-    def __init__(self, parameters: dict = None):
-        if parameters is None:
-            parameters = get_parameters("default")["model_parameters"]
-        super().__init__(parameters)
-        
-        # LLM client will be initialized during setup
-        self.client = None
-        self.model_name = None
-        self.system_prompt = ""
-        self.context_window = self.parameters.get("context_window", 4000)
-        self.max_tokens = self.parameters.get("max_tokens", 500)
-        self.temperature = self.parameters.get("temperature", 0.7)
-        
+    def __init__(self, parameters: Optional[dict] = None):
+        super().__init__(parameters=parameters or {})
+
+        # Provider/model config
+        p = self.parameters
+        self.provider = p.get("provider", "mock")
+        self.model_name = p.get("model_name", "gpt-4")
+        self.api_key = p.get("api_key")
+        self.temperature = float(p.get("temperature", 0.7))
+        self.max_tokens = int(p.get("max_tokens", 500))
+        self.top_p = float(p.get("top_p", 1.0))
+        self.client_kwargs = p.get("client_kwargs", {"timeout": 30, "max_retries": 3})
+
+        # Prompt toggles (we keep it minimal)
+        self.prompt_cfg = p.get("prompt", {})
+        self.include_contract_header = bool(self.prompt_cfg.get("include_contract_header", True))
+        self.include_sut_summary = bool(self.prompt_cfg.get("include_sut_summary", True))
+        self.include_discipline = bool(self.prompt_cfg.get("include_discipline", True))
+        self.include_history = bool(self.prompt_cfg.get("include_history", True))
+
+        # History compaction defaults (used in train(); candidate can omit history for simplicity)
+        self.history_compaction = self.prompt_cfg.get("history_compaction", {"k_best": 10, "last_n": 20})
+
+        # Internal
+        self._client = None
+        self._names: List[str] = []
+        self._ranges: Dict[str, Tuple[float, float]] = {}
+        self._dimension: int = 0
+        self._cand_seq = 0
+
+
+        # From generator parameters (injected by LLM generator)
+        self._mode = "llm_as_a_generator"
+        self._discipline: Dict[str, Any] = {
+            "enforce_bounds": True, "rounding": 3, "no_duplicates": True, "no_repeat_tol": 1e-6
+        }
+        self._history_window = {"k_best": 10, "last_n": 20}
+        self._schemas = {
+            "candidate": {"name": "stgem.candidate", "version": "1.0.0"},
+            "policy": {"name": "stgem.policy", "version": "1.0.0"},
+            "policy_update": {"name": "stgem.policy_update", "version": "1.0.0"},
+        }
+
+        self._policy_revision = 0
+
+        self.policy_revisioning = self.parameters.get("policy_revisioning", {
+            "snapshot_enabled": False,
+            "snapshot_dir": "runs/{run_id}/policy/{policy_id}",
+            "max_history_records": 1000
+        })
+        self._snapshot_enabled = bool(self.policy_revisioning.get("snapshot_enabled", False))
+        self._snapshot_dir_tmpl = self.policy_revisioning.get("snapshot_dir", "runs/{run_id}/policy/{policy_id}")
+        self._run_id = time.strftime("%Y%m%d-%H%M%S")
+        self._policy_id = str(uuid.uuid4())
+
+        # policy state container
+        self._policy_state: Dict[str, Any] = {}
+
+    # --- lifecycle -----------------------------------------------------------
+
     def setup(self, search_space: SearchSpace):
-        """Setup the LLM model with the given search space."""
         super().setup(search_space)
-        
-        # Initialize the LLM client
-        self._initialize_llm_client()
-        
-        # Setup system prompt
-        self._setup_system_prompt()
-        
-    def _initialize_llm_client(self):
-        """Initialize the appropriate LLM client based on configuration."""
-        try:
-            from stgem.testgenerator.llm.client import get_llm_client
-            self.client = get_llm_client(
-                provider=self.parameters.get("provider", "openai"),
-                model_name=self.parameters.get("model_name", "gpt-4"),
-                api_key=self.parameters.get("api_key"),
-                **self.parameters.get("client_kwargs", {})
-            )
-            self.model_name = self.parameters.get("model_name", "gpt-4")
-            logging.info(f"Initialized LLM client: {self.parameters.get('provider', 'openai')}/{self.model_name}")
-        except Exception as e:
-            raise RuntimeError(f"Failed to initialize LLM client: {e}") from e
-            
-    def _setup_system_prompt(self):
-        """Setup the base system prompt for test generation."""
-        self.system_prompt = self._create_system_prompt()
-        
-    def _create_system_prompt(self) -> str:
-        """Create a comprehensive system prompt for test generation."""
-        prompt_parts = [
-            "You are an expert test case generator for cyber-physical systems.",
-            "Your task is to generate test inputs that thoroughly explore the system's behavior.",
-            "",
-            "Guidelines:",
-            "1. Generate test inputs as numerical arrays that match the required input dimension",
-            "2. Consider the search space bounds and constraints carefully",
-            "3. Use previous test results to guide your generation strategy",
-            "4. Focus on generating diverse and potentially critical test cases",
-            "5. Return ONLY valid JSON in the specified format",
-            "",
-        ]
-        
-        # Add search space information
-        if self.search_space:
-            prompt_parts.append(f"Search Space Information:")
-            prompt_parts.append(f"- Input dimension: {self.search_space.input_dimension}")
+        iv = self.search_space.input_vector
+        self._names = list(iv.names)
+        self._cand_seq = 0  # reset per run
+        self._ranges = {k: (float(v[0]), float(v[1])) for k, v in iv.ranges.items()}
+        self._dimension = int(iv.dimension)
+        self._client = build_llm_client(
+            provider=self.provider, model_name=self.model_name, api_key=self.api_key, **self.client_kwargs
+        )
+        self._client = build_llm_client(provider=self.provider, model_name=self.model_name, api_key=self.api_key, **self.client_kwargs)
 
-            print(self.search_space.input_vector)
-            print(self.search_space.input_vector.ranges)
-            print(self.search_space.input_vector.names)
-            print(self.search_space.input_vector.dimension)
+        # initialize a minimal policy snapshot
+        self._policy_state = {
+            "$schema": self._schemas["policy"]["name"],
+            "version": self._schemas["policy"]["version"],
+            "policy_id": self._policy_id,
+            "revision": 0,
+            "parent_revision": None,
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "compat": {"input_names": self._names, "dimension": self._dimension},
+            "discipline": self._discipline,
+            "operators": [],
+            "notes": "initial policy",
+        }
 
-            # Add bounds information if available
-            if hasattr(self.search_space, 'input_vector') and self.search_space.input_vector:
-                bounds_info = []
-                for i, feature in enumerate(self.search_space.input_vector.flatten_to_list()):
-                    if hasattr(feature, 'bounds') and feature.bounds:
-                        bounds_info.append(f"  - Input {i}: range [{feature.bounds[0]}, {feature.bounds[1]}]")
-                    elif hasattr(feature, 'get_bounds'):
-                        try:
-                            bounds = feature.get_bounds()
-                            if bounds:
-                                bounds_info.append(f"  - Input {i}: range [{bounds[0]}, {bounds[1]}]")
-                        except:
-                            pass
-                            
-                if bounds_info:
-                    prompt_parts.append("Input constraints:")
-                    prompt_parts.extend(bounds_info)
-            prompt_parts.append("")
-        
-        # Add response format specification
-        prompt_parts.extend([
-            "Response Format:",
-            "Always respond with valid JSON in this exact format:",
-            "{",
-            '  "test_input": [numerical_array_matching_input_dimension],',
-            '  "reasoning": "brief explanation of why this test case was chosen",',
-            '  "estimated_objective": numerical_value_or_null',
-            "}",
-            "",
-            "Example response:",
-            "{",
-            '  "test_input": [0.5, -0.2, 1.0],',
-            '  "reasoning": "Testing boundary condition with mixed positive/negative values",',
-            '  "estimated_objective": 0.3',
-            "}"
-        ])
-        
-        return "\n".join(prompt_parts)
-
-    def generate_test(self, 
-                     search_space: SearchSpace,
-                     test_history: List[Dict] = None,
-                     remaining: float = 1.0) -> Tuple[np.ndarray, float, Dict]:
-        """Generate a test case using the LLM.
-        
-        Args:
-            search_space: The search space for test generation
-            test_history: Historical test data for context
-            remaining: Fraction of budget remaining
-            
-        Returns:
-            tuple: (generated_test_vector, estimated_objective, performance_metrics)
-        """
-        performance = {"generation_start_time": time.time()}
-        
-        try:
-            # Create the user prompt with context
-            user_prompt = self._create_user_prompt(test_history, remaining)
-            
-            # Generate response from LLM
-            response = self._call_llm(user_prompt)
-            performance["llm_call_time"] = time.time() - performance["generation_start_time"]
-            
-            # Parse the response
-            test_vector, estimated_objective = self._parse_response(response, search_space)
-            
-            performance["success"] = True
-            performance["response_length"] = len(response)
-            performance["total_time"] = time.time() - performance["generation_start_time"]
-            
-            return test_vector, estimated_objective, performance
-            
-        except Exception as e:
-            performance["success"] = False
-            performance["error"] = str(e)
-            performance["total_time"] = time.time() - performance["generation_start_time"]
-            
-            # Fallback to random generation
-            logging.warning(f"LLM generation failed, falling back to random: {e}")
-            test_vector = self._generate_random_fallback(search_space)
-            return test_vector, 0.0, performance
-
-    def _create_user_prompt(self, test_history: List[Dict] = None, remaining: float = 1.0) -> str:
-        """Create a user prompt with context for test generation."""
-        prompt_parts = []
-        
-        # Add context about remaining budget
-        if remaining < 1.0:
-            prompt_parts.append(f"Remaining test budget: {remaining:.1%}")
-            if remaining < 0.1:
-                prompt_parts.append("Focus on high-impact test cases as budget is very low.")
-            elif remaining < 0.5:
-                prompt_parts.append("Focus on promising areas based on previous results.")
-        
-        # Add test history context
-        if test_history:
-            prompt_parts.append(f"\nRecent test history ({len(test_history)} tests):")
-            
-            # Include recent tests with their objectives
-            recent_count = min(10, len(test_history))  # Last 10 tests
-            for i, test in enumerate(test_history[-recent_count:]):
-                obj_str = f"{test['objective']:.4f}" if isinstance(test['objective'], (int, float)) else str(test['objective'])
-                prompt_parts.append(f"  Test {i+1}: {test['input']} → objective: {obj_str}")
-                
-            # Add statistics about the test history
-            objectives = [t['objective'] for t in test_history if isinstance(t['objective'], (int, float))]
-            if objectives:
-                best_obj = min(objectives)
-                avg_obj = np.mean(objectives)
-                prompt_parts.append(f"\nHistory statistics:")
-                prompt_parts.append(f"  Best objective so far: {best_obj:.4f}")
-                prompt_parts.append(f"  Average objective: {avg_obj:.4f}")
+        # prepare snapshot dir
+        if self._snapshot_enabled:
+            snap_dir = self._snapshot_dir_tmpl.format(run_id=self._run_id, policy_id=self._policy_id)
+            os.makedirs(snap_dir, exist_ok=True)
+            self._snap_dir = snap_dir
+            self._write_policy_snapshot()  # rev_0000.json
         else:
-            prompt_parts.append("\nThis is the first test case - explore the space systematically.")
-        
-        prompt_parts.append("\nGenerate a new test case that explores the system effectively.")
-        prompt_parts.append("Consider the search space constraints and previous results to guide your choice.")
-        
-        return "\n".join(prompt_parts)
+            self._snap_dir = None
 
-    def _call_llm(self, user_prompt: str) -> str:
-        """Make an API call to the LLM service."""
-        if not self.client:
-            raise RuntimeError("LLM client not initialized")
-            
-        try:
-            response = self.client.generate(
-                system_prompt=self.system_prompt,
-                user_prompt=user_prompt,
-                max_tokens=self.max_tokens,
-                temperature=self.temperature
-            )
-            return response
-        except Exception as e:
-            raise RuntimeError(f"LLM API call failed: {e}") from e
 
-    def _parse_response(self, response: str, search_space: SearchSpace) -> Tuple[np.ndarray, float]:
-        """Parse the LLM response to extract test vector and estimated objective."""
-        try:
-            # Try to extract JSON from the response
-            response = response.strip()
-            
-            # Handle cases where response might be wrapped in markdown code blocks
-            if response.startswith("```json"):
-                response = response[7:]
-            if response.endswith("```"):
-                response = response[:-3]
-            response = response.strip()
-            
-            # Parse JSON
-            parsed = json.loads(response)
-            
-            # Extract test input
-            if "test_input" not in parsed:
-                raise ValueError("Response missing 'test_input' field")
-                
-            test_input = np.array(parsed["test_input"], dtype=np.float64)
-            
-            # Validate dimensions
-            if test_input.shape[0] != search_space.input_dimension:
-                raise ValueError(f"Test input dimension {test_input.shape[0]} doesn't match expected {search_space.input_dimension}")
-            
-            # Extract estimated objective
-            estimated_objective = parsed.get("estimated_objective", 0.0)
-            if estimated_objective is None:
-                estimated_objective = 0.0
+    def set_generator_parameters(self, gparams: Dict[str, Any]):
+        self._mode = gparams.get("generator_mode", "llm_as_a_generator")
+        if "discipline_defaults" in gparams and isinstance(gparams["discipline_defaults"], dict):
+            self._discipline.update(gparams["discipline_defaults"])
+        if "history_window" in gparams and isinstance(gparams["history_window"], dict):
+            self._history_window.update(gparams["history_window"])
+        if "json_contract" in gparams and isinstance(gparams["json_contract"], dict):
+            jc = gparams["json_contract"]
+            self._schemas["candidate"] = jc.get("candidate_schema", self._schemas["candidate"])
+            self._schemas["policy"] = jc.get("policy_schema", self._schemas["policy"])
+            self._schemas["policy_update"] = jc.get("policy_update_schema", self._schemas["policy_update"])
+
+    # --- training (policy rethink using ALL history) -------------------------
+
+    def train(self, I: np.ndarray, O: np.ndarray, remaining: float = 1.0, **kwargs) -> Dict[str, Any]:
+        payload = self._make_update_payload(I, O)
+        res = self._call_json(payload, schema_hint=self._schemas["policy_update"])
+
+        old_policy = dict(self._policy_state)
+        disc_updates = {}
+
+        if res and res.ok and isinstance(res.parsed, dict):
+            # discipline tweaks
+            disc_updates = res.parsed.get("discipline_updates", {}) or {}
+            if isinstance(disc_updates, dict) and disc_updates:
+                self._discipline.update(disc_updates)
+
+            # updated policy (if provided)
+            upd = res.parsed.get("updated_policy", {}) or {}
+            compat_ok = isinstance(upd, dict) and upd.get("compat", {}).get("dimension") == self._dimension \
+                        and upd.get("compat", {}).get("input_names") == self._names
+            if compat_ok:
+                self._policy_revision = int(self._policy_revision) + 1
+                upd.setdefault("policy_id", self._policy_id)
+                upd["revision"] = self._policy_revision
+                upd["parent_revision"] = old_policy.get("revision", 0)
+                upd["discipline"] = self._discipline  # keep in sync
+                self._policy_state = upd
             else:
-                estimated_objective = float(estimated_objective)
-            
-            # Normalize test input to [-1, 1] range if needed
-            test_input = self._normalize_test_input(test_input, search_space)
-            
-            return test_input, estimated_objective
-            
-        except (json.JSONDecodeError, ValueError, KeyError) as e:
-            raise ValueError(f"Failed to parse LLM response: {e}\nResponse: {response[:500]}...") from e
-
-    def _normalize_test_input(self, test_input: np.ndarray, search_space: SearchSpace) -> np.ndarray:
-        """Normalize test input to the expected range [-1, 1]."""
-        # For now, assume the input is already in the correct range
-        # In practice, you might need to apply search space specific normalization
-        return np.clip(test_input, -1.0, 1.0)
-
-    def _generate_random_fallback(self, search_space: SearchSpace) -> np.ndarray:
-        """Generate a random test case as fallback when LLM fails."""
-        return np.random.uniform(-1.0, 1.0, size=search_space.input_dimension)
-
-    def update_context(self, I: np.array, O: np.array, test_history: List[Dict]):
-        """Update the model context with new training data.
-        
-        Args:
-            I: New input test vectors
-            O: Corresponding objective values
-            test_history: Updated test history
-        """
-        # For LLM models, context update might involve:
-        # 1. Updating system prompt with new statistics
-        # 2. Adjusting generation parameters based on performance
-        # 3. Caching successful prompt patterns
-        
-        logging.debug(f"Updated LLM context with {len(I)} new tests. Total history: {len(test_history)}")
-        
-        # Optionally adjust temperature based on search progress
-        if len(test_history) > 10:
-            # Reduce temperature as we get more data to make generation more focused
-            recent_objectives = [t['objective'] for t in test_history[-10:] 
-                               if isinstance(t['objective'], (int, float))]
-            if recent_objectives:
-                obj_std = np.std(recent_objectives)
-                # Higher variance suggests exploration is still needed
-                if obj_std > 0.1:
-                    self.temperature = max(0.3, self.temperature * 0.95)
-                else:
-                    self.temperature = min(1.0, self.temperature * 1.05)
-
-    def predict_objective(self, test: np.ndarray) -> np.ndarray:
-        """Predict objective function value for given tests.
-        
-        For LLM models, this could involve asking the LLM to estimate
-        the objective value, but for now we return a neutral value.
-        
-        Args:
-            test: Array of shape (N, input_dimension)
-            
-        Returns:
-            Array of shape (N, 1) with predicted objectives
-        """
-        if test.ndim == 1:
-            return np.array([[0.0]])
+                # no valid updated_policy => bump revision of current state
+                self._policy_revision = int(self._policy_revision) + 1
+                self._policy_state["revision"] = self._policy_revision
+                self._policy_state["parent_revision"] = old_policy.get("revision", 0)
+                self._policy_state["discipline"] = self._discipline
         else:
-            return np.zeros((test.shape[0], 1))
+            # failed call => still bump to mark cadence passed
+            self._policy_revision = int(self._policy_revision) + 1
+            self._policy_state["revision"] = self._policy_revision
+            self._policy_state["parent_revision"] = old_policy.get("revision", 0)
 
-    def generate_test_batch(self, N: int = 1) -> np.ndarray:
-        """Generate N random test cases.
-        
-        Args:
-            N: Number of tests to generate
-            
-        Returns:
-            Array of shape (N, input_dimension)
-        """
-        if not self.search_space:
-            raise RuntimeError("Search space not initialized")
-            
-        return np.random.uniform(-1.0, 1.0, size=(N, self.search_space.input_dimension))
+        # snapshot & log
+        if self._snap_dir:
+            self._write_policy_snapshot()
+            self._append_jsonl("policy_updates.jsonl", {
+                "ts": time.time(),
+                "policy_revision": self._policy_revision,
+                "discipline_updates": disc_updates,
+                "prompt_contract": payload.get("contract", {}),
+                "summary": (res.parsed.get("summary") if res and res.ok and isinstance(res.parsed, dict) else None)
+            })
+
+        return {"policy_revision": self._policy_revision}
+
+
+    # --- candidate generation ------------------------------------------------
+
+    def generate_next(self, remaining: float = 1.0) -> Tuple[np.ndarray, Optional[float], Dict[str, Any]]:
+        if self._mode == "llm_as_a_generator":
+
+            payload = self._make_candidate_payload()
+            res = self._call_json(payload, schema_hint=self._schemas["candidate"])
+
+            # Fallback: uniform midpoints if no/invalid JSON
+            cand: Dict[str, float] = {n: (lo + hi) / 2.0 for n, (lo, hi) in self._ranges.items()}
+            est: Optional[float] = None
+
+            if res and res.ok and isinstance(res.parsed, dict):
+                ci = res.parsed.get("candidate_inputs", {})
+                if isinstance(ci, dict):
+                    # coerce & fill
+                    for n in self._names:
+                        lo, hi = self._ranges[n]
+                        if n in ci:
+                            try: cand[n] = float(ci[n])
+                            except Exception: cand[n] = (lo + hi) / 2.0
+                er = res.parsed.get("estimated_robustness", None)
+                if isinstance(er, (int, float)):
+                    est = float(er)
+
+            cand = self._project_and_round(cand)
+            nv = self._real_to_normalized(cand)
+            if self._snap_dir:
+                self._append_jsonl("candidates.jsonl", {
+                    "ts": time.time(),
+                    "seq": self._cand_seq,             # optional
+                    "policy_revision": self._policy_revision,
+                    "candidate": cand,                 # real-domain dict
+                    "normalized": nv.tolist(),         # the [0,1]^d vector actually returned
+                    "estimated_robustness": est
+                })
+            self._cand_seq += 1
+            return nv, est, {"mode": self._mode, "policy_revision": self._policy_revision}
+
+        # Mode 2 (baseline before sampler): uniform normalized
+        nv = np.random.rand(self._dimension).astype(float)
+        return nv, None, {"mode": self._mode, "policy_revision": self._policy_revision}
+
+    # --- prompt builders -----------------------------------------------------
+
+    def _make_candidate_payload(self) -> Dict[str, Any]:
+        p: Dict[str, Any] = {"task": "propose_next_candidate"}
+        if self.include_contract_header:
+            p["contract"] = {
+                "schema": self._schemas["candidate"]["name"],
+                "version": self._schemas["candidate"]["version"],
+            }
+        if self.include_sut_summary:
+            p["sut"] = {
+                "inputs": [{"name": n, "type": "real",
+                            "domain": {"min": self._ranges[n][0], "max": self._ranges[n][1]}} for n in self._names],
+                "objective": "minimize robustness",
+            }
+        if self.include_discipline:
+            p["discipline"] = self._discipline
+
+        # keep candidate prompt simple; history is fed mainly via train()
+        p["expected_response_format"] = {
+            "candidate_inputs": {n: "float" for n in self._names},
+            "estimated_robustness": "0..1",
+            "rationale": "string",
+        }
+        return p
+
+    def _make_update_payload(self, I: np.ndarray, O: np.ndarray) -> Dict[str, Any]:
+        p: Dict[str, Any] = {"task": "analyze_history_and_update_strategy"}
+        p["contract"] = {
+            "schema": self._schemas["policy_update"]["name"],
+            "version": self._schemas["policy_update"]["version"],
+        }
+        p["current_policy"] = {
+            "$schema": self._schemas["policy"]["name"],
+            "version": self._schemas["policy"]["version"],
+            "revision": self._policy_revision,
+            "compat": {"input_names": self._names, "dimension": self._dimension},
+            "discipline": self._discipline,
+        }
+        k = int(self._history_window.get("k_best", 10))
+        n = int(self._history_window.get("last_n", 20))
+        p["history"] = self._compact_from_arrays(I, O, best_k=k, last_n=n)
+        p["ask"] = ["summarize patterns", "propose new policy", "suggest discipline tweaks"]
+        return p
+
+    # --- history compaction (arrays -> real-domain dicts) --------------------
+
+    def _compact_from_arrays(self, I: np.ndarray, O: np.ndarray, best_k: int, last_n: int) -> List[Dict[str, Any]]:
+        if I is None or O is None or len(I) == 0:
+            return []
+        rows: List[Dict[str, Any]] = []
+        for row, rob in zip(I, O):
+            rows.append({"inputs": self._norm_row_to_real(row), "robustness": float(rob)})
+
+        best = sorted(rows, key=lambda r: r["robustness"])[: max(0, best_k)]
+        recent = rows[-max(0, last_n):]
+
+        merged: List[Dict[str, Any]] = []
+        seen = set()
+        for r in best + recent:
+            key = json.dumps(r, sort_keys=True)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append({"inputs": self._project_and_round(r["inputs"]), "robustness": r["robustness"]})
+        return merged
+
+    # --- client call ---------------------------------------------------------
+
+    def _call_json(self, payload: Dict[str, Any], schema_hint: Dict[str, str]) -> Optional[LLMClientResult]:
+        if self._client is None:
+            logging.error("LLM client not initialized.")
+            return None
+        system = self.prompt_cfg.get("system_prefix", "You are an expert test-input planner. Reply with JSON only.")
+        return self._client.generate_json(
+            system_prompt=system,
+            user_payload=payload,
+            max_tokens=self.max_tokens,
+            temperature=self.temperature,
+            schema_hint=schema_hint,
+        )
+
+    # --- mapping & projection ------------------------------------------------
+
+    def _norm_row_to_real(self, row: np.ndarray) -> Dict[str, float]:
+        out: Dict[str, float] = {}
+        for i, n in enumerate(self._names):
+            lo, hi = self._ranges[n]
+            x = float(row[i])
+            out[n] = lo + x * (hi - lo)
+        return out
+
+    def _real_to_normalized(self, real: Dict[str, float]) -> np.ndarray:
+        nv = np.zeros((self._dimension,), dtype=float)
+        for i, n in enumerate(self._names):
+            lo, hi = self._ranges[n]
+            v = float(real.get(n, (lo + hi) / 2.0))
+            nv[i] = 0.0 if hi <= lo else (v - lo) / (hi - lo)
+        return np.clip(nv, 0.0, 1.0)
+
+    def _project_and_round(self, d: Dict[str, float]) -> Dict[str, float]:
+        r = {}
+        rounding = self._discipline.get("rounding", None)
+        for n in self._names:
+            lo, hi = self._ranges[n]
+            v = float(d.get(n, (lo + hi) / 2.0))
+            if v < lo: v = lo
+            if v > hi: v = hi
+            if isinstance(rounding, int):
+                v = float(round(v, rounding))
+            r[n] = v
+        return r
+
+
+    def _write_policy_snapshot(self):
+        if not self._snap_dir:
+            return
+        path = os.path.join(self._snap_dir, f"rev_{int(self._policy_state.get('revision', 0)):04d}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(self._policy_state, f, ensure_ascii=False, indent=2, sort_keys=True)
+
+    def _append_jsonl(self, filename: str, obj: Dict[str, Any]):
+        if not self._snap_dir:
+            return
+        path = os.path.join(self._snap_dir, filename)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(obj, ensure_ascii=False) + "\n")

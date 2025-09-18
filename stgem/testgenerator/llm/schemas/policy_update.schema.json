@@ -1,0 +1,15 @@
+{
+  "$id": "stgem.policy_update-1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "STGEM Policy Update v1.0.0",
+  "type": "object",
+  "required": ["updated_policy"],
+  "properties": {
+    "$schema": { "type": "string", "const": "stgem.policy_update" },
+    "version": { "type": "string", "const": "1.0.0" },
+    "summary": { "type": "string" },
+    "updated_policy": { "$ref": "stgem.policy-1.0.0" },
+    "discipline_updates": { "type": "object" }
+  },
+  "additionalProperties": true
+}

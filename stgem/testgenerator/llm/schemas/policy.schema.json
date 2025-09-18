@@ -1,0 +1,47 @@
+{
+  "$id": "stgem.policy-1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "STGEM Policy v1.0.0",
+  "type": "object",
+  "required": ["policy_id", "revision", "compat", "discipline"],
+  "properties": {
+    "$schema": { "type": "string", "const": "stgem.policy" },
+    "version": { "type": "string", "const": "1.0.0" },
+    "policy_id": { "type": "string", "minLength": 1 },
+    "revision": { "type": "integer", "minimum": 0 },
+    "parent_revision": { "type": ["integer", "null"] },
+    "created_at": { "type": "string" },
+    "compat": {
+      "type": "object",
+      "required": ["input_names", "dimension"],
+      "properties": {
+        "input_names": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "dimension": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "discipline": {
+      "type": "object",
+      "properties": {
+        "enforce_bounds": { "type": "boolean" },
+        "rounding": { "type": ["integer", "null"], "minimum": 0 },
+        "no_duplicates": { "type": "boolean" },
+        "no_repeat_tol": { "type": "number", "minimum": 0 },
+        "rate_limit": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "delta_max": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": true
+        },
+        "monotone": { "type": ["string", "null"] },
+        "snap_grid": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "operators": { "type": "array", "items": { "type": "object" } },
+    "notes": { "type": "string" }
+  },
+  "additionalProperties": true
+}

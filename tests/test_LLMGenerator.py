@@ -32,7 +32,7 @@ def f2(x: PiecewiseConstantSignal(piece_durations=[6] * 5, min_value=0, max_valu
 
 
 # Experiment setup
-execution_budget = 120
+execution_budget = 1000
 f1_formula = "result>0"
 f2_formula = "always[0,4] y<20"
 
