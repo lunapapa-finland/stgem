@@ -157,10 +157,13 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         # Phase 2 — LLM generator
         self._selected_llm_this_step = True
 
+        # BUGFIX: Force initial training on first LLM selection
+        first_llm_selection = (self._llm_steps_since_update == 0 and not self._trained_this_step)
+        
         # If a multiple of frequency was reached on the previous iteration
-        # schedule training now, before generating the next candidate.
-        self.perform_llm_generator_policy_update = self._training_due
-        self.perform_generator_training = self._training_due
+        # OR this is the first time we're using the LLM, schedule training
+        self.perform_llm_generator_policy_update = self._training_due or first_llm_selection
+        self.perform_generator_training = self._training_due or first_llm_selection
 
         return self.llm_generator
 
@@ -168,21 +171,20 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         """
         For LLM, training == request the generator/model to update its policy using history.
         """
-        if not self.perform_llm_generator_policy_update or generator is None:
+        if not self.perform_llm_generator_policy_update or isinstance(generator, RandomGenerator):
             self.not_trained_count += 1
             self._trained_this_step = False
             return {}
 
         # Optional reset compatibility (usually NOP for LLM)
-        if self.reset_each_training:
-            try:
-                for model in generator.get_models():
-                    model.reset()
-            except AttributeError:
-                pass
+        # if self.reset_each_training:
+        #     try:
+        #         for model in generator.get_models():
+        #             model.reset()
+        #     except AttributeError:
+        #         pass
 
         perf = generator.train_on_search_space(remaining=self.limit.remaining())
-
         # Log both the completed LLM batch size and the global step index
         logging.info(
             f"LLM policy updated at global step {self._total_steps_executed} after {self._llm_steps_since_update} executed using LLM generator."

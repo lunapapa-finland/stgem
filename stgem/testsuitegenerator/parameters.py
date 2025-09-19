@@ -614,7 +614,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
     match main_id:
         case "openai":
             execution_budget = 300 if execution_budget is None else execution_budget
-            random_search_proportion = 0.0
+            random_search_proportion = 0.1
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 
             generator_parameters = {
@@ -643,7 +643,14 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 },
 
                 "history_window": {
-                    "k_best": 10,                # compact history to show the LLM
+                    # For policy training (comprehensive analysis)
+                    "train_k_best": 15,          # Show more best results for strategy development
+                    "train_last_n": 25,          # Show more recent context for trend analysis
+                    # For candidate generation (focused guidance)  
+                    "candidate_k_best": 5,       # Show top performers for inspiration
+                    "candidate_last_n": 10,      # Show recent attempts to avoid repetition
+                    # Legacy support
+                    "k_best": 10,
                     "last_n": 20
                 },
 
@@ -661,10 +668,13 @@ def get_LLM_parameters(identifier, execution_budget=None):
                     "cov_scale": 0.1,            # if gaussian-based
                     "restart_probability": 0.0,  # occasional global restart
                     "operator_defaults": [
-                    # defaults used if the incoming policy lacks a particular operator
-                    {"id":"seg_shift", "weight":0.3, "params":{"scope":"all","mag":[-0.2,0.2]}},
-                    {"id":"amp_scale","weight":0.3, "params":{"scope":"all","scale":[0.8,1.2]}},
-                    {"id":"freq_inject","weight":0.4, "params":{"scope":"subset","k":2}}
+                    # Enhanced defaults with temporal-aware operators for CPS/STL
+                    {"id":"seg_shift", "weight":0.1, "params":{"scope":"all","mag":[-0.2,0.2]}},
+                    {"id":"temporal_focus","weight":0.25, "params":{"target_segments":[0,1],"intensity":1.8,"focus_type":"increase"}},
+                    {"id":"boundary_probe","weight":0.2, "params":{"boundary_type":"upper","margin":0.02,"pattern":"early_segments"}},
+                    {"id":"temporal_pattern","weight":0.15, "params":{"pattern":"spike_early","intensity":0.9}},
+                    {"id":"stl_violation_focus","weight":0.25, "params":{"formula_type":"always_less_than","critical_value":20,"strategy":"boundary_cross","violation_segments":2}},
+                    {"id":"segment_correlation","weight":0.05, "params":{"correlation":"smooth","strength":0.6}}
                     ]
                 }
             }
@@ -736,13 +746,13 @@ def get_LLM_parameters(identifier, execution_budget=None):
             "train_delay":              1,                     # kept for compatibility; TSG won’t use it to trigger LLM policy
             "generator_parameters":     generator_parameters,
             "model_parameters":         model_parameters,
-            "policy_update_frequency":  max(100, int(execution_budget/5))
+            "policy_update_frequency":  max(100, int((1-random_search_proportion)*execution_budget/5))
             }
 
         case "mock":
             # Configuration for testing/development with mock LLM
             execution_budget = 50 if execution_budget is None else execution_budget
-            random_search_proportion = 0.0
+            random_search_proportion = 0.1
             lhs_samples = int(random_search_proportion*execution_budget) + 1
 
             generator_parameters = {
@@ -771,7 +781,14 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 },
 
                 "history_window": {
-                    "k_best": 10,                # compact history to show the LLM
+                    # For policy training (comprehensive analysis)
+                    "train_k_best": 15,          # Show more best results for strategy development
+                    "train_last_n": 25,          # Show more recent context for trend analysis
+                    # For candidate generation (focused guidance)  
+                    "candidate_k_best": 5,       # Show top performers for inspiration
+                    "candidate_last_n": 10,      # Show recent attempts to avoid repetition
+                    # Legacy support
+                    "k_best": 10,
                     "last_n": 20
                 },
 
@@ -789,10 +806,13 @@ def get_LLM_parameters(identifier, execution_budget=None):
                     "cov_scale": 0.1,            # if gaussian-based
                     "restart_probability": 0.0,  # occasional global restart
                     "operator_defaults": [
-                    # defaults used if the incoming policy lacks a particular operator
-                    {"id":"seg_shift", "weight":0.3, "params":{"scope":"all","mag":[-0.2,0.2]}},
-                    {"id":"amp_scale","weight":0.3, "params":{"scope":"all","scale":[0.8,1.2]}},
-                    {"id":"freq_inject","weight":0.4, "params":{"scope":"subset","k":2}}
+                    # Enhanced defaults with temporal-aware operators for CPS/STL
+                    {"id":"seg_shift", "weight":0.1, "params":{"scope":"all","mag":[-0.2,0.2]}},
+                    {"id":"temporal_focus","weight":0.25, "params":{"target_segments":[0,1],"intensity":1.8,"focus_type":"increase"}},
+                    {"id":"boundary_probe","weight":0.2, "params":{"boundary_type":"upper","margin":0.02,"pattern":"early_segments"}},
+                    {"id":"temporal_pattern","weight":0.15, "params":{"pattern":"spike_early","intensity":0.9}},
+                    {"id":"stl_violation_focus","weight":0.25, "params":{"formula_type":"always_less_than","critical_value":20,"strategy":"boundary_cross","violation_segments":2}},
+                    {"id":"segment_correlation","weight":0.05, "params":{"correlation":"smooth","strength":0.6}}
                     ]
                 }
             }
@@ -855,7 +875,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
             "train_delay":              1,                     # kept for compatibility; TSG won’t use it to trigger LLM policy
             "generator_parameters":     generator_parameters,
             "model_parameters":         model_parameters,
-            "policy_update_frequency":  max(100, int(execution_budget/5))
+            "policy_update_frequency":  max(100, int((1-random_search_proportion)*execution_budget/5))
             }
 
   

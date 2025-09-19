@@ -1,5 +1,6 @@
 from typing import List, Optional, Tuple, Dict, Any
 import numpy as np
+import time
 
 from stgem import logging, SearchSpace
 from stgem.testgenerator import TestGenerator  # :contentReference[oaicite:0]{index=0}
@@ -56,7 +57,7 @@ class LLM(TestGenerator):
         # Pass the generator parameters down once here (discipline, history window, schemas, mode, etc.)
         self._model.set_generator_parameters(self.parameters)
 
-        logging.debug(
+        logging.info(
             f"LLM generator ready: mode={self.parameters.get('generator_mode', 'llm_as_a_generator')}, dim={int(self.search_space.input_vector.dimension)}, names={list(self.search_space.input_vector.names)}"
         )
 
@@ -67,8 +68,13 @@ class LLM(TestGenerator):
         For LLM, 'training' = policy rethink/update using *entire* history (I, O).
         Keep simple: just forward to the model.
         """
+        performance = {}
         model = self.get_models()[0]
-        return model.train(I, O, remaining=remaining, **kwargs)
+        time_start = time.perf_counter()
+        performance.update(model.train(I, O, remaining=remaining, **kwargs))
+        performance["training_time"] = time.perf_counter() - time_start
+
+        return performance
 
     # --- candidate generation ------------------------------------------------
 
