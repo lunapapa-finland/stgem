@@ -695,7 +695,9 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # Client behavior
                 "client_kwargs": {
                     "timeout": 30,
-                    "max_retries": 3
+                    "max_retries": 3,
+                    "trace_enabled": True,
+                    "trace_dir": "tests/runs/{run_id}/trace/{policy_id}"  # Model will format run_id and policy_id
                 },
 
                 # History Compression (Model-owned)
@@ -731,7 +733,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # Policy revisioning (Model-owned)
                 "policy_revisioning": {
                     "snapshot_enabled": True,
-                    "snapshot_dir": "runs/{run_id}/policy/{policy_id}",  # Model will format
+                    "snapshot_dir": "tests/runs/{run_id}/policy/{policy_id}",  # Model will format
                     "max_history_records": 1000
                 }
             }
@@ -832,7 +834,9 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # Client behavior
                 "client_kwargs": {
                     "timeout": 30,
-                    "max_retries": 3
+                    "max_retries": 3,
+                    "trace_enabled": True,
+                    "trace_dir": "tests/runs/{run_id}/trace/{policy_id}"  # Model will format run_id and policy_id
                 },
 
                 # JSON-only contract strictness (the Model enforces)
@@ -861,7 +865,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # Policy revisioning (Model-owned)
                 "policy_revisioning": {
                     "snapshot_enabled": True,
-                    "snapshot_dir": "runs/{run_id}/policy/{policy_id}",  # Model will format
+                    "snapshot_dir": "tests/runs/{run_id}/policy/{policy_id}",  # Model will format
                     "max_history_records": 1000
                 }
             }

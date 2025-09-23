@@ -60,11 +60,11 @@ class LLM_Model(BaseModel):
 
         self.policy_revisioning = self.parameters.get("policy_revisioning", {
             "snapshot_enabled": False,
-            "snapshot_dir": "runs/{run_id}/policy/{policy_id}",
+            "snapshot_dir": "tests/runs/{run_id}/policy/{policy_id}",
             "max_history_records": 1000
         })
         self._snapshot_enabled = bool(self.policy_revisioning.get("snapshot_enabled", False))
-        self._snapshot_dir_tmpl = self.policy_revisioning.get("snapshot_dir", "runs/{run_id}/policy/{policy_id}")
+        self._snapshot_dir_tmpl = self.policy_revisioning.get("snapshot_dir", "tests/runs/{run_id}/policy/{policy_id}")
         self._run_id = time.strftime("%Y%m%d-%H%M%S")
         self._policy_id = str(uuid.uuid4())
 
@@ -88,7 +88,12 @@ class LLM_Model(BaseModel):
         # build client with tracing enabled (independent of provider)
         client_kwargs = dict(self.client_kwargs)
         client_kwargs.setdefault("trace_enabled", True)
-        client_kwargs.setdefault("trace_dir", os.path.join("runs", self._run_id, "trace", self._policy_id))
+
+        # Use configurable trace_dir with proper formatting
+        trace_dir_template = client_kwargs.get("trace_dir", "tests/runs/{run_id}/trace/{policy_id}")
+        formatted_trace_dir = trace_dir_template.format(run_id=self._run_id, policy_id=self._policy_id)
+        client_kwargs["trace_dir"] = formatted_trace_dir
+        
         self._client = build_llm_client(
             provider=self.provider, model_name=self.model_name, api_key=self.api_key, **client_kwargs
         )
@@ -104,14 +109,6 @@ class LLM_Model(BaseModel):
             self._write_policy_snapshot()  # rev_0000.json
         else:
             self._snap_dir = None
-
-        # build client with tracing enabled (independent of provider)
-        client_kwargs = dict(self.client_kwargs)
-        client_kwargs.setdefault("trace_enabled", True)
-        client_kwargs.setdefault("trace_dir", os.path.join("runs", self._run_id, "trace", self._policy_id))
-        self._client = build_llm_client(
-            provider=self.provider, model_name=self.model_name, api_key=self.api_key, **client_kwargs
-)
 
 
     def set_generator_parameters(self, gparams: Dict[str, Any]):

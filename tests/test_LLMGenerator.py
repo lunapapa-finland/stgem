@@ -109,7 +109,7 @@ elif test_benchmark == 'f5':
 
 # Extract parameters and create TSG
 llm_params = get_LLM_parameters(identifier="mock_lhs", execution_budget=execution_budget)
-llm_params["generator_parameters"]["generator_mode"] = "llm_as_a_hyperheuristic_policy_updater"
+# llm_params["generator_parameters"]["generator_mode"] = "llm_as_a_hyperheuristic_policy_updater"
 
 tsg_class = LLM_TestSuiteGenerator
 tsg = tsg_class(parameters=llm_params)  

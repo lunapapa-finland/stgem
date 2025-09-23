@@ -32,3 +32,6 @@ docs/build
 
 # Demo output
 demo/powertrain*
+
+# Workspace
+*.code-workspace
