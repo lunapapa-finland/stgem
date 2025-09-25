@@ -567,37 +567,12 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
 
 
 def get_LLM_parameters(identifier, execution_budget=None):
-    """Returns preset LLM test suite generator parameters according to the given
-    identifier. Different initial random searches can be specified
-    with a suffix like '_lhs'. The default initial random search is uniform
-    random.
-    
-    Available identifiers:
-    - 'default': OpenAI GPT-4 configuration (requires OPENAI_API_KEY)
-    - 'anthropic': Anthropic Claude configuration (requires ANTHROPIC_API_KEY)  
-    - 'local': Local LLM configuration (e.g., Ollama at localhost:11434)
-    - 'mock': Mock LLM for testing (no API calls)
-    
-    Environment variables:
-    - OPENAI_API_KEY: API key for OpenAI models
-    - ANTHROPIC_API_KEY: API key for Anthropic models  
-    - LLM_TEMPERATURE: Override temperature (0.0-2.0)
-    - LLM_MAX_TOKENS: Override max tokens
-    - LLM_MODEL_NAME: Override model name
-    
-    Examples:
-        # Basic usage
-        params = get_LLM_parameters("default", execution_budget=200)
-        
-        # Use Anthropic Claude
-        params = get_LLM_parameters("anthropic")
-        
-        # Mock for testing  
-        params = get_LLM_parameters("mock", execution_budget=50)
-    """
+
     import os  # Import here to avoid global import
 
-    if execution_budget is not None and execution_budget < 1:
+    if execution_budget is None:
+        execution_budget = 50
+    elif execution_budget is not None and execution_budget < 1:
         raise ValueError("The execution budget must be positive.")
 
     if "_" in identifier:
@@ -611,276 +586,68 @@ def get_LLM_parameters(identifier, execution_budget=None):
     if random_search is not None and random_search not in ["uniform", "lhs"]:
         raise ValueError(f"Unsupported initial random search '{random_search}'.")
 
+    random_search_proportion = 0.1 # 10% of the budget for initial random search
+    lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
+
+    # --- Generator parameters: Pure Constraints & Fallbacks ---
+    generator_parameters = {
+        "k": 20, # number of best candidates to consider per iteration
+        "generator_parameter2": "fake_value",
+    }
+
+    # --- Client parameters: API Communication ---
+    client_parameters = {
+        "model_type": "default",
+        "api_key": "Mockkey",  # Default mock key
+        "model": "MockModel",  # Default mock model
+        "temperature": 0.7,
+        "max_tokens": 1500,
+        "top_p": 1.0,
+        "frequency_penalty": 0.0,
+        "presence_penalty": 0.0,
+        "n": 1,
+        "stop": None,
+        "timeout": 60,
+        "retries": 3,
+        "retry_delay": 5
+    }
+
+    # --- Prompt parameters: Prompt info ---
+    prompt_parameters = {
+        "yaml_path": "./stgem/testgenerator/llm/config/prompt_builder.yaml",
+        "prompt_parameter2": "fake_value",
+    }
+
+    # --- Identifier-specific overrides ---
     match main_id:
         case "openai":
-            execution_budget = 300 if execution_budget is None else execution_budget
-            random_search_proportion = 0.1
-            lhs_samples = int(random_search_proportion*execution_budget) + 1
+            client_parameters.update({
+                "model_type": "openai",
+                "api_key": os.getenv("OPENAI_API_KEY"),
+                "model": "gpt-4",
+            })
+                
+        case "default":
+            # Already set as defaults
+            pass
+            
+        case _:
+            raise ValueError(f"Unknown identifier '{main_id}'")
 
-            generator_parameters = {
-                # REQUIRED: which variant to run
-                "generator_mode": "llm_as_a_generator",  # or "llm_as_a_hyperheuristic_policy_updater"
+    # --- TSG-level parameters: Orchestration & Training Schedule ---
+    tsg_parameters = {
+        # TSG Orchestration
+        "execution_budget": execution_budget,
+        "random_search_proportion": random_search_proportion,
+        "random_search": random_search,
+        "lhs_samples": lhs_samples,
+        "policy_update_frequency": max(100, int((1 - random_search_proportion) * execution_budget / 5)),
+        "generator_type": "LLM_as_Policy_Updater", # can also be "LLM_as_Generator"
+        
+        # Layer-specific parameters
+        "generator_parameters": generator_parameters,
+        "client_parameters": client_parameters,
+        "prompt_parameters": prompt_parameters
+    }
 
-                # Common across both variants
-                "json_contract": {
-                    "candidate_schema":      {"name": "stgem.candidate",      "version": "1.0.0"},
-                    "policy_schema":         {"name": "stgem.policy",         "version": "1.0.0"},
-                    "policy_update_schema":  {"name": "stgem.policy_update",  "version": "1.0.0"},
-                    "allow_minor": True  # accept minor/patch response versions; model will validate
-                },
-
-                "discipline_defaults": {
-                    "enforce_bounds": True,
-                    "rounding": 3,               # decimals; None to disable
-                    "no_duplicates": True,
-                    "no_repeat_tol": 1e-6,       # normalized-space epsilon for duplicate detection
-                    "snap_grid": None,           # e.g., 0.01 to snap continuous dims to a grid
-                    "rate_limit": {              # for piecewise signals (applied after flattening)
-                    "enabled": False,          # True to enforce |x[i] - x[i-1]| <= delta_max
-                    "delta_max": 0.1
-                    },
-                    "monotone": None             # "nondecreasing" | "nonincreasing" | None
-                },
-
-                "history_window": {
-                    # For policy training (comprehensive analysis)
-                    "train_k_best": 15,          # Show more best results for strategy development
-                    "train_last_n": 25,          # Show more recent context for trend analysis
-                    # For candidate generation (focused guidance)  
-                    "candidate_k_best": 5,       # Show top performers for inspiration
-                    "candidate_last_n": 10,      # Show recent attempts to avoid repetition
-                    # Legacy support
-                    "k_best": 10,
-                    "last_n": 20
-                },
-
-                "fallback": {
-                    "max_parse_retries": 2,      # retries on non-JSON responses
-                    "on_fail": "uniform",        # "uniform" | "midpoint"
-                },
-
-                # Variant-specific section (only used if mode == "llm_as_a_hyperheuristic_policy_updater")
-                "sampler": {
-                    "enabled": True,             # ignored in generator mode 1; required in mode 2
-                    "sampler_type": "operator_mixture",  # "operator_mixture" | "gaussian_mixture" | "lhs"
-                    "batch_size": 1,             # candidates per step (TSG still executes 1; batch useful for local selection)
-                    "temperature": 1.0,          # optional softmax temp over operators
-                    "cov_scale": 0.1,            # if gaussian-based
-                    "restart_probability": 0.0,  # occasional global restart
-                    "operator_defaults": [
-                    # Enhanced defaults with temporal-aware operators for CPS/STL
-                    {"id":"seg_shift", "weight":0.1, "params":{"scope":"all","mag":[-0.2,0.2]}},
-                    {"id":"temporal_focus","weight":0.25, "params":{"target_segments":[0,1],"intensity":1.8,"focus_type":"increase"}},
-                    {"id":"boundary_probe","weight":0.2, "params":{"boundary_type":"upper","margin":0.02,"pattern":"early_segments"}},
-                    {"id":"temporal_pattern","weight":0.15, "params":{"pattern":"spike_early","intensity":0.9}},
-                    {"id":"stl_violation_focus","weight":0.25, "params":{"formula_type":"always_less_than","critical_value":20,"strategy":"boundary_cross","violation_segments":2}},
-                    {"id":"segment_correlation","weight":0.05, "params":{"correlation":"smooth","strength":0.6}}
-                    ]
-                }
-            }
-
-
-            model_parameters = {
-                # Provider / model selection
-                "provider": "openai",                      # e.g., "openai" | "groq" | "ollama" | "azure_openai"
-                "model_name": os.getenv("LLM_MODEL_NAME", "gpt-4"),
-                "api_key":   os.getenv("OPENAI_API_KEY"),
-
-                # Inference knobs
-                "context_window": 4000,
-                "max_tokens": int(os.getenv("LLM_MAX_TOKENS", "500")),
-                "temperature": float(os.getenv("LLM_TEMPERATURE", "0.7")),
-                "top_p": 1.0,
-
-                # Client behavior
-                "client_kwargs": {
-                    "timeout": 30,
-                    "max_retries": 3,
-                    "trace_enabled": True,
-                    "trace_dir": "tests/runs/{run_id}/trace/{policy_id}"  # Model will format run_id and policy_id
-                },
-
-                # History Compression (Model-owned)
-                "history_compression": {
-                    "enabled": True,
-                    "k_best": 10,
-                    "last_n": 20
-                },
-
-                # JSON-only contract strictness (the Model enforces)
-                "strict_json": True,
-                "retry_on_schema_mismatch": 1,     # extra retry with “JSON only, schema=<x>, version=<y>”
-                "allow_minor_versions": True,      # accept 1.x when we ask for 1.0.0
-
-                # Prompt assembly knobs (the Model uses these to build consistent headers)
-                "prompt": {
-                    "system_prefix": "You are an expert test-input planner...",
-                    "include_contract_header": True, # include {"contract":{"schema":"...","version":"..."}} in every user prompt
-                    "include_sut_summary": True,     # SUT name, input bounds, objective
-                    "include_budget_slice": True,    # total, slice idx/budget if you add slices later
-                    "include_discipline": True,
-                    "include_history": True,
-                    "history_compaction": {"k_best": 10, "last_n": 20}
-                },
-
-                # Versioned schemas the Model expects (duplicated here for clarity)
-                "schemas": {
-                    "candidate":     {"name": "stgem.candidate",     "version": "1.0.0"},
-                    "policy":        {"name": "stgem.policy",        "version": "1.0.0"},
-                    "policy_update": {"name": "stgem.policy_update", "version": "1.0.0"}
-                },
-
-                # Policy revisioning (Model-owned)
-                "policy_revisioning": {
-                    "snapshot_enabled": True,
-                    "snapshot_dir": "tests/runs/{run_id}/policy/{policy_id}",  # Model will format
-                    "max_history_records": 1000
-                }
-            }
-
-
-            tsg_parameters = {
-            "execution_budget":         execution_budget,
-            "random_search_proportion": random_search_proportion,
-            "random_search":            random_search,          # "uniform" | "lhs"
-            "lhs_samples":              lhs_samples,
-            "reset_each_training":      False,
-            "train_delay":              1,                     # kept for compatibility; TSG won’t use it to trigger LLM policy
-            "generator_parameters":     generator_parameters,
-            "model_parameters":         model_parameters,
-            "policy_update_frequency":  max(100, int((1-random_search_proportion)*execution_budget/5))
-            }
-
-        case "mock":
-            # Configuration for testing/development with mock LLM
-            execution_budget = 50 if execution_budget is None else execution_budget
-            random_search_proportion = 0.1
-            lhs_samples = int(random_search_proportion*execution_budget) + 1
-
-            generator_parameters = {
-                # REQUIRED: which variant to run
-                "generator_mode": "llm_as_a_generator",  # "llm_as_a_generator" or "llm_as_a_hyperheuristic_policy_updater"
-
-                # Common across both variants
-                "json_contract": {
-                    "candidate_schema":      {"name": "stgem.candidate",      "version": "1.0.0"},
-                    "policy_schema":         {"name": "stgem.policy",         "version": "1.0.0"},
-                    "policy_update_schema":  {"name": "stgem.policy_update",  "version": "1.0.0"},
-                    "allow_minor": True  # accept minor/patch response versions; model will validate
-                },
-
-                "discipline_defaults": {
-                    "enforce_bounds": True,
-                    "rounding": 3,               # decimals; None to disable
-                    "no_duplicates": True,
-                    "no_repeat_tol": 1e-6,       # normalized-space epsilon for duplicate detection
-                    "snap_grid": None,           # e.g., 0.01 to snap continuous dims to a grid
-                    "rate_limit": {              # for piecewise signals (applied after flattening)
-                    "enabled": False,          # True to enforce |x[i] - x[i-1]| <= delta_max
-                    "delta_max": 0.1
-                    },
-                    "monotone": None             # "nondecreasing" | "nonincreasing" | None
-                },
-
-                "history_window": {
-                    # For policy training (comprehensive analysis)
-                    "train_k_best": 15,          # Show more best results for strategy development
-                    "train_last_n": 25,          # Show more recent context for trend analysis
-                    # For candidate generation (focused guidance)  
-                    "candidate_k_best": 5,       # Show top performers for inspiration
-                    "candidate_last_n": 10,      # Show recent attempts to avoid repetition
-                    # Legacy support
-                    "k_best": 10,
-                    "last_n": 20
-                },
-
-                "fallback": {
-                    "max_parse_retries": 2,      # retries on non-JSON responses
-                    "on_fail": "uniform",        # "uniform" | "midpoint"
-                },
-
-                # Variant-specific section (only used if mode == "llm_as_a_hyperheuristic_policy_updater")
-                "sampler": {
-                    "enabled": True,             # ignored in generator mode 1; required in mode 2
-                    "sampler_type": "operator_mixture",  # "operator_mixture" | "gaussian_mixture" | "lhs"
-                    "batch_size": 1,             # candidates per step (TSG still executes 1; batch useful for local selection)
-                    "temperature": 1.0,          # optional softmax temp over operators
-                    "cov_scale": 0.1,            # if gaussian-based
-                    "restart_probability": 0.0,  # occasional global restart
-                    "operator_defaults": [
-                    # Enhanced defaults with temporal-aware operators for CPS/STL
-                    {"id":"seg_shift", "weight":0.1, "params":{"scope":"all","mag":[-0.2,0.2]}},
-                    {"id":"temporal_focus","weight":0.25, "params":{"target_segments":[0,1],"intensity":1.8,"focus_type":"increase"}},
-                    {"id":"boundary_probe","weight":0.2, "params":{"boundary_type":"upper","margin":0.02,"pattern":"early_segments"}},
-                    {"id":"temporal_pattern","weight":0.15, "params":{"pattern":"spike_early","intensity":0.9}},
-                    {"id":"stl_violation_focus","weight":0.25, "params":{"formula_type":"always_less_than","critical_value":20,"strategy":"boundary_cross","violation_segments":2}},
-                    {"id":"segment_correlation","weight":0.05, "params":{"correlation":"smooth","strength":0.6}}
-                    ]
-                }
-            }
-
-            model_parameters = {
-                # Provider / model selection
-                "provider": "mock",                     
-                "model_name": os.getenv("LLM_MODEL_NAME", "gpt-4"),
-                "api_key":   os.getenv("OPENAI_API_KEY"),
-
-                # Inference knobs
-                "context_window": 4000,
-                "max_tokens": int(os.getenv("LLM_MAX_TOKENS", "500")),
-                "temperature": float(os.getenv("LLM_TEMPERATURE", "0.7")),
-                "top_p": 1.0,
-
-                # Client behavior
-                "client_kwargs": {
-                    "timeout": 30,
-                    "max_retries": 3,
-                    "trace_enabled": True,
-                    "trace_dir": "tests/runs/{run_id}/trace/{policy_id}"  # Model will format run_id and policy_id
-                },
-
-                # JSON-only contract strictness (the Model enforces)
-                "strict_json": True,
-                "retry_on_schema_mismatch": 1,     # extra retry with “JSON only, schema=<x>, version=<y>”
-                "allow_minor_versions": True,      # accept 1.x when we ask for 1.0.0
-
-                # Prompt assembly knobs (the Model uses these to build consistent headers)
-                "prompt": {
-                    "system_prefix": "You are an expert test-input planner...",
-                    "include_contract_header": True, # include {"contract":{"schema":"...","version":"..."}} in every user prompt
-                    "include_sut_summary": True,     # SUT name, input bounds, objective
-                    "include_budget_slice": True,    # total, slice idx/budget if you add slices later
-                    "include_discipline": True,
-                    "include_history": True,
-                    "history_compaction": {"k_best": 10, "last_n": 20}
-                },
-
-                # Versioned schemas the Model expects (duplicated here for clarity)
-                "schemas": {
-                    "candidate":     {"name": "stgem.candidate",     "version": "1.0.0"},
-                    "policy":        {"name": "stgem.policy",        "version": "1.0.0"},
-                    "policy_update": {"name": "stgem.policy_update", "version": "1.0.0"}
-                },
-
-                # Policy revisioning (Model-owned)
-                "policy_revisioning": {
-                    "snapshot_enabled": True,
-                    "snapshot_dir": "tests/runs/{run_id}/policy/{policy_id}",  # Model will format
-                    "max_history_records": 1000
-                }
-            }
-
-            tsg_parameters = {
-            "execution_budget":         execution_budget,
-            "random_search_proportion": random_search_proportion,
-            "random_search":            random_search,          # "uniform" | "lhs"
-            "lhs_samples":              lhs_samples,
-            "reset_each_training":      False,
-            "train_delay":              1,                     # kept for compatibility; TSG won’t use it to trigger LLM policy
-            "generator_parameters":     generator_parameters,
-            "model_parameters":         model_parameters,
-            "policy_update_frequency":  max(100, int((1-random_search_proportion)*execution_budget/5))
-            }
-
-  
-    return tsg_parameters
+    return tsg_parameters    

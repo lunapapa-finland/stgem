@@ -1,8 +1,8 @@
 import stgem
-from stgem.task import falsify
+from stgem.task import falsify, generate_critical_tests
 from stgem.limit import *
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
-from stgem.testgenerator.llm import LLM, LLM_Model
+from stgem.testgenerator.llm import LLM_as_Generator, LLM_as_Policy_Updater, LLM_Client
 from stgem.features import Real, FeatureVector
 import math
 from stgem.features import PiecewiseConstantSignal, Signal
@@ -84,7 +84,7 @@ f3_formula = "always[0,7] y<20"
 f4_formula = "always[0,6] speed<20"  
 f5_formula = "always[0,4] y<20 or z < 300" 
 
-test_benchmark = 'f4'  # 'f1', 'f2', 'f3', 'f4', or 'f5'
+test_benchmark = 'f5'  # 'f1', 'f2', 'f3', 'f4', or 'f5'
 if test_benchmark == 'f1':
     sut = sut_converter(f1)
     formula = f1_formula
@@ -108,11 +108,11 @@ elif test_benchmark == 'f5':
 
 
 # Extract parameters and create TSG
-llm_params = get_LLM_parameters(identifier="mock_lhs", execution_budget=execution_budget)
-# llm_params["generator_parameters"]["generator_mode"] = "llm_as_a_hyperheuristic_policy_updater"
+llm_params = get_LLM_parameters(identifier="default", execution_budget=execution_budget)
+llm_params["generator_type"] = "LLM_as_Generator"
 
 tsg_class = LLM_TestSuiteGenerator
-tsg = tsg_class(parameters=llm_params)  
+tsg = tsg_class(parameters=llm_params, robustness_threshold=0.00005)  
 seed = 999
 
 
@@ -124,7 +124,7 @@ critical_results, results, tsg = falsify(
     formula=formula,
     limit=limit,
     test_suite_generator=tsg,
-    seed=seed
+    seed=seed,
 )
 print(results)
 

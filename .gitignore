@@ -35,3 +35,6 @@ demo/powertrain*
 
 # Workspace
 *.code-workspace
+
+
+/stgem/testgenerator/llm_archived/*

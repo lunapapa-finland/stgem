@@ -1,4 +1,6 @@
-from .generator import LLM
-from .model import LLM_Model
+from .llmgenerator import LLM_as_Generator
+from .llmpolicyupdater import LLM_as_Policy_Updater
+from .client import LLM_Client
 
-LLMGenerator = LLM
+LLM_Generator = LLM_as_Generator
+LLM_Policy_Updater = LLM_as_Policy_Updater

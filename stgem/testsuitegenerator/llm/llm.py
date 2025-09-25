@@ -2,7 +2,8 @@ from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
 from stgem.sut import SystemUnderTest
-from stgem.testgenerator.llm.generator import LLM
+from stgem.testgenerator.llm.llmpolicyupdater import LLM_as_Policy_Updater
+from stgem.testgenerator.llm.llmgenerator import LLM_as_Generator
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
@@ -31,6 +32,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         goal: Monitor | None = None,
         limit: Limit | None = None,
         parameters: dict | None = None,
+        robustness_threshold: float = 0.0,
     ):
         if parameters is None:
             parameters = get_parameters("default")
@@ -38,19 +40,15 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         TestSuiteGenerator.__init__(  
             self, sut=sut, goal=goal, limit=limit, parameters=parameters
         )
+        # legacy parameters
+        self.random_search_limit: float = 0.0
+        self.robustness_threshold: float = robustness_threshold
 
         # Generators
         self.random_generator: RandomGenerator | None = None
-        self.llm_generator: LLM | None = None
-
-        # Random search config (defaults finalized in initialize())
-        self.random_search_proportion: float = getattr(self, "random_search_proportion", 0.0)
-        self.random_search: str = getattr(self, "random_search", "uniform")
-        self.lhs_samples: int = getattr(self, "lhs_samples", 1)
-        self.random_search_limit: float = 0.0  # set in initialize()
+        self.llm_generator: LLM_as_Policy_Updater | LLM_as_Generator | None = None
 
         # Policy update cadence
-        self.policy_update_frequency: int = 0  # set in initialize()
         self._llm_steps_since_update: int = 0  # increments in finalize_step()
         self._training_due: bool = False       # set in finalize_step(), consumed in select_generator()
 
@@ -66,9 +64,6 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self.perform_generator_training: bool = False
         self.not_trained_count: int = 0
 
-        # Other defaults some code may read
-        self.reset_each_training: bool = getattr(self, "reset_each_training", False)
-        self.robustness_threshold: float = 0.0
 
     def __str__(self):
         return f"{self.__class__.__name__}"
@@ -92,17 +87,6 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             raise RuntimeError("Search space not set up when initializing the LLM_TestSuiteGenerator.")
 
         # -------- Initial random search portion --------
-        # Pull from self.parameters if these weren't set on self already
-        self.random_search_proportion = float(
-            getattr(self, "random_search_proportion", self.parameters.get("random_search_proportion", 0.0))
-        )
-        self.random_search = str(
-            getattr(self, "random_search", self.parameters.get("random_search", "uniform"))
-        ).lower()
-        self.lhs_samples = int(
-            getattr(self, "lhs_samples", self.parameters.get("lhs_samples", 1))
-        )
-
         self.random_search_limit = (1.0 - self.random_search_proportion) * self.limit.remaining()
 
         if self.random_search == "uniform":
@@ -115,18 +99,30 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
 
+
         # -------- LLM generator wiring --------
-        if "policy_update_frequency" not in self.parameters or self.parameters["policy_update_frequency"] is None:
+        if self.policy_update_frequency is None:
             raise ValueError("The parameter 'policy_update_frequency' must be specified for LLM test suite generator.")
-        self.policy_update_frequency = int(self.parameters["policy_update_frequency"])
+        if not isinstance(self.policy_update_frequency, int):
+            raise ValueError("The parameter 'policy_update_frequency' must be an integer.")
         if self.policy_update_frequency < 1:
             raise ValueError("'policy_update_frequency' must be >= 1.")
+        if self.generator_type not in ["LLM_as_Generator", "LLM_as_Policy_Updater"]:
+            raise ValueError(f"Unknown generator_type '{self.generator_type}'. Must be 'LLM_as_Generator' or 'LLM_as_Policy_Updater'.")
+        if self.generator_type == "LLM_as_Generator":
+            self.llm_generator = LLM_as_Generator(
+                generator_parameters=self.generator_parameters,
+                client_parameters=self.client_parameters,
+                prompt_parameters=self.prompt_parameters,
+            )
+        else:
+            self.llm_generator = LLM_as_Policy_Updater(
+                generator_parameters=self.generator_parameters,
+                client_parameters=self.client_parameters,
+                prompt_parameters=self.prompt_parameters,
+            )
 
-        generator_parameters = self.parameters.get("generator_parameters")
-        model_parameters = self.parameters.get("model_parameters")
-
-        self.llm_generator = LLM(parameters=generator_parameters, model_parameters=model_parameters)
-        self.llm_generator.setup(search_space=self.search_space)
+        self.llm_generator.setup(sut=self.sut, search_space=self.search_space, limit = self.limit, goal = self.goal, robustness_threshold=self.robustness_threshold)
 
         # Cadence/reset
         self._llm_steps_since_update = 0
@@ -176,14 +172,6 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             self._trained_this_step = False
             return {}
 
-        # Optional reset compatibility (usually NOP for LLM)
-        # if self.reset_each_training:
-        #     try:
-        #         for model in generator.get_models():
-        #             model.reset()
-        #     except AttributeError:
-        #         pass
-
         perf = generator.train_on_search_space(remaining=self.limit.remaining())
         # Log both the completed LLM batch size and the global step index
         logging.info(
@@ -218,7 +206,6 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             if self.policy_update_frequency > 0 and (self._llm_steps_since_update % self.policy_update_frequency) == 0:
                 self._training_due = True
 
-        # keep parent hook (currently a no-op, but future-proof)
         return super().finalize_step(data, step_result)
 
 LLMAlgorithm = LLM_TestSuiteGenerator

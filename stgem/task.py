@@ -15,7 +15,7 @@ from stgem.testsuitegenerator.ogan import OGAN, OGAN_Model
 from stgem.testsuitegenerator.ogan import get_parameters as get_OGAN_parameters
 from stgem.testsuitegenerator.wogan import WOGAN, WOGAN_Model
 from stgem.testsuitegenerator.wogan import get_parameters as get_WOGAN_parameters
-from stgem.testgenerator.llm import LLM, LLM_Model
+# from stgem.testgenerator.llm import LLM_Generator, LLM_Client
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> TestGenerator:
@@ -70,12 +70,12 @@ def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> T
             generator_parameters = parameters["generator_parameters"]
             model_parameters = parameters["model_parameters"]
             generator = WOGAN(parameters=generator_parameters, models=WOGAN_Model(model_parameters))
-        # Might not be correct, especially whether need a LLM model as well
-        case "LLM":
-            parameters = get_LLM_parameters("default", 300)
-            generator_parameters = parameters["generator_parameters"]
-            model_parameters = parameters["model_parameters"]
-            generator = LLM(parameters=generator_parameters, models=LLM_Model(model_parameters))
+        # case "LLM":
+        #     parameters = get_LLM_parameters("default", 300)
+        #     generator_parameters = parameters["generator_parameters"]
+        #     model_parameters = parameters["model_parameters"]
+        #     client_parameters = parameters["client_parameters"]
+        #     generator = LLM_Generator(parameters=generator_parameters, models=LLM_Model(model_parameters), client=LLM_Client(client_parameters))
         case _:
             raise ValueError(f"Unknown generator '{generator}'.")
 
