@@ -1,0 +1,130 @@
+import json
+import os
+import time
+from typing import Dict, Any
+import uuid
+
+from stgem.util import merge_dictionary
+from stgem.testgenerator.llm.promptbuilder import PromptBuilder
+from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
+
+
+class LLMClientBase:
+    """Base interface for LLM clients.
+
+    Provides common setup, logging, and parsing helpers. Subclasses must
+    implement send_request().
+    """
+
+    default_parameters: Dict[str, Any] = {}
+
+    def __init__(self, parameters: dict | None = None):
+        if parameters is None:
+            parameters = get_parameters("default")["client_parameters"]
+        self.parameters = merge_dictionary(parameters, self.default_parameters)
+        self.prompt_builder: PromptBuilder | None = None
+        self._interaction_id = 0
+
+    def __str__(self):
+        return f"{self.__class__.__name__}(type={self.parameters.get('model_type')}_{self.parameters.get('model')})"
+
+    def setup(self, prompt_builder: PromptBuilder | None = None):
+        self.prompt_builder = prompt_builder
+        self._interaction_id = 0
+        # Resolve per-run logging path using UUID and optional user-provided base
+        run_id = self.parameters.get("run_id") or str(uuid.uuid4())
+        self.parameters["run_id"] = run_id
+        base_path = self.parameters.get("log_base_dir") or "./"
+        # Use new naming: interaction_log_filename
+        filename = self.parameters.get("interaction_log_filename") or self.parameters.get("log_filename") or "llm_interactions.jsonl"
+        # Compose path: base/run_id/filename when use_uuid_subdir is True; else substitute {run_id}
+        use_subdir = bool(self.parameters.get("use_uuid_subdir", True))
+        if use_subdir:
+            log_dir = os.path.join(base_path, run_id)
+            log_path = os.path.join(log_dir, filename)
+        else:
+            # Allow templating in filename like llm_interactions_{run_id}.jsonl
+            log_dir = base_path
+            log_path = os.path.join(base_path, filename.format(run_id=run_id))
+        self.parameters["log_jsonl_path"] = log_path
+        # Resolve companion versioning log paths using same directory
+        strat_fn = self.parameters.get("strategy_version_log_filename", self.parameters.get("strategy_version_filename", "llm_strategy_versions.jsonl"))
+        pol_fn = self.parameters.get("policy_version_log_filename", self.parameters.get("policy_version_filename", "llm_policy_versions.jsonl"))
+        # Standardize to full-path keys for downstream consumers
+        self.parameters["strategy_version_log_full_path"] = os.path.join(log_dir, strat_fn)
+        self.parameters["policy_version_log_full_path"] = os.path.join(log_dir, pol_fn)
+        # Ensure the directory exists so writers in generators won't fail
+        try:
+            if log_dir and not os.path.exists(log_dir):
+                os.makedirs(log_dir, exist_ok=True)
+        except Exception:
+            pass
+
+    # Subclasses must implement
+    def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> str:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+    # Common helpers
+    def parse_search_strategy_response(self, response: str) -> dict:
+        return {"strategy": response.strip()}
+
+    def parse_generation_next_response(self, response: str) -> dict:
+        import random
+        import re
+        # Try JSON first
+        try:
+            if response.strip().startswith("{"):
+                obj = json.loads(response)
+                if isinstance(obj, dict) and "input" in obj:
+                    vec = obj.get("input")
+                    est = obj.get("est_r", 0.5)
+                    reason = obj.get("reason", "")
+                    return {"input": vec, "est_r": float(est), "reason": reason}
+        except Exception:
+            pass
+        # Otherwise parse floats
+        nums = re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", response)
+        d = getattr(self.prompt_builder, "input_dimension", 1) if self.prompt_builder is not None else 1
+        if len(nums) >= d + 1:
+            try:
+                floats = [float(n) for n in nums]
+                vec = floats[:d]
+                est = float(floats[d])
+                return {"input": vec, "est_r": est}
+            except ValueError:
+                pass
+        vec = [random.uniform(-1.0, 1.0) for _ in range(d)]
+        return {"input": vec, "est_r": 0.5}
+
+    def _log_interaction(self, prompt_type: str, prompt: str, response: str, context: Dict[str, Any] | None = None):
+        path = self.parameters.get("log_jsonl_path", "llm_interactions.jsonl")
+        try:
+            # Ensure directory exists
+            dname = os.path.dirname(path)
+            if dname and not os.path.exists(dname):
+                os.makedirs(dname, exist_ok=True)
+            self._interaction_id += 1
+            record = {
+                "ts": time.time(),
+                "run_id": self.parameters.get("run_id"),
+                "id": self._interaction_id,
+                "model_type": self.parameters.get("model_type"),
+                "model": self.parameters.get("model"),
+                "prompt_type": prompt_type,
+                "prompt": prompt,
+                "response": response,
+            }
+            if context:
+                record["context"] = context
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
+    def __getattr__(self, name):
+        if name in self.__dict__:
+            return self.__dict__.get(name)
+        elif "parameters" in self.__dict__ and name in self.parameters:
+            return self.parameters.get(name)
+        else:
+            raise AttributeError(name)

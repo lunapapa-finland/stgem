@@ -124,6 +124,25 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
         self.llm_generator.setup(sut=self.sut, search_space=self.search_space, limit = self.limit, goal = self.goal, robustness_threshold=self.robustness_threshold)
 
+        # Informative log: show per-run UUID and resolved log paths (interactions/strategy/policy)
+        try:
+            client = getattr(self.llm_generator, "client", None)
+            cparams = getattr(client, "parameters", {}) if client is not None else {}
+            run_id = cparams.get("run_id")
+            interactions_path = cparams.get("log_jsonl_path")
+            strategy_path = cparams.get("strategy_version_log_full_path")
+            policy_path = cparams.get("policy_version_log_full_path")
+            logging.info(
+                f"LLM run initialized: run_id={run_id} | logs: interactions={interactions_path}, strategy={strategy_path}, policy={policy_path}"
+            )
+            # Extra debug for limits state at init
+            try:
+                logging.debug(f"LLM TSG init: limit.used={self.limit.used()} limits={self.limit.limits}")
+            except Exception:
+                pass
+        except Exception:
+            pass
+
         # Cadence/reset
         self._llm_steps_since_update = 0
         self._training_due = False
@@ -145,9 +164,18 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self._trained_this_step = False
 
         # Phase 1 — random search
-        if self.limit.remaining() > self.random_search_limit:
+        rem = self.limit.remaining() if hasattr(self, "limit") and self.limit is not None else 0.0
+        try:
+            logging.debug(f"LLM TSG select_generator: remaining={rem:.4f}, random_threshold={getattr(self, 'random_search_limit', None)}")
+        except Exception:
+            pass
+        if rem > self.random_search_limit:
             self.perform_llm_generator_policy_update = False
             self.perform_generator_training = False
+            try:
+                logging.debug("LLM TSG select_generator: using RANDOM generator phase")
+            except Exception:
+                pass
             return self.random_generator
 
         # Phase 2 — LLM generator
@@ -161,6 +189,12 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self.perform_llm_generator_policy_update = self._training_due or first_llm_selection
         self.perform_generator_training = self._training_due or first_llm_selection
 
+        try:
+            logging.debug(
+                f"LLM TSG select_generator: using LLM generator | due={self._training_due} first={(self._llm_steps_since_update == 0 and not self._trained_this_step)}"
+            )
+        except Exception:
+            pass
         return self.llm_generator
 
     def train_generator(self, generator):
@@ -170,9 +204,19 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         if not self.perform_llm_generator_policy_update or isinstance(generator, RandomGenerator):
             self.not_trained_count += 1
             self._trained_this_step = False
+            try:
+                logging.debug("LLM TSG train_generator: skipped training (either not due or random phase)")
+            except Exception:
+                pass
             return {}
 
-        perf = generator.train_on_search_space(remaining=self.limit.remaining())
+        # Provide explicit context so downstream can classify/log properly
+        context = {
+            "is_training": True,
+            "origin": self.__class__.__name__,
+            "role": getattr(generator, "__class__", type(generator)).__name__,
+        }
+        perf = generator.train_on_search_space(remaining=self.limit.remaining(), **context)
         # Log both the completed LLM batch size and the global step index
         logging.info(
             f"LLM policy updated at global step {self._total_steps_executed} after {self._llm_steps_since_update} executed using LLM generator."

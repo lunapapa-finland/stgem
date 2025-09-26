@@ -37,4 +37,4 @@ demo/powertrain*
 *.code-workspace
 
 
-/stgem/testgenerator/llm_archived/*
+runs/
