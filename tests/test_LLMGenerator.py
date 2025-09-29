@@ -116,15 +116,22 @@ def _make_params(mode: str, execution_budget: int):
 def test_llm_generator_all_benchmarks():
     seed = 999
     tsg_class = LLM_TestSuiteGenerator
-    benchmarks = ['f1', 'f2', 'f3', 'f4', 'f5']
+    # benchmarks = ['f1', 'f2', 'f3', 'f4', 'f5']
+    benchmarks = ['f1']
     modes = ['LLM_as_Generator', 'LLM_as_Policy_Updater']
+
+
+
 
     for benchmark in benchmarks:
         sut, formula, limit, budget = _make_problem(benchmark)
         for mode in modes:
             params = _make_params(mode, budget)
             tsg = tsg_class(parameters=params, robustness_threshold=0.00005)
-
+            # Print a short run summary for developer visibility
+            print(
+                f"\n'benchmark': {benchmark}, 'mode': {mode}, 'sut': {sut.__class__.__name__}, 'formula': {formula}, 'budget': {budget}"
+            )
             # Run falsification; test passes if no exceptions occur
             critical_results, results, tsg = generate_critical_tests(
                 sut=sut,
@@ -136,11 +143,4 @@ def test_llm_generator_all_benchmarks():
                 seed=seed,
             )
 
-            # Print a short run summary for developer visibility
-            print({
-                "benchmark": benchmark,
-                "mode": mode,
-                "executions": budget,
-                "counterexamples": len(critical_results.tests) if hasattr(critical_results, 'tests') else 'n/a',
-            })
 

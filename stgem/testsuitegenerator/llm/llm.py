@@ -133,7 +133,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             strategy_path = cparams.get("strategy_version_log_full_path")
             policy_path = cparams.get("policy_version_log_full_path")
             logging.info(
-                f"LLM run initialized: run_id={run_id} | logs: interactions={interactions_path}, strategy={strategy_path}, policy={policy_path}"
+                f"LLM run initialized: run_id={run_id}\n"
             )
             # Extra debug for limits state at init
             try:

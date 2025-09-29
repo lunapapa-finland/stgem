@@ -46,7 +46,6 @@ class LLM_as_Policy_Updater(TestGenerator):
         self.sut: Optional[SystemUnderTest] = None
         self.goal: Optional[Goal] = None
         self.goal_str: Optional[str] = None
-        self.limit_str: Optional[str] = None
         self.robustness_threshold = 0.0
         # Initialized in setup() using feature names and parameters
         self.policy_rules = None
@@ -64,7 +63,6 @@ class LLM_as_Policy_Updater(TestGenerator):
         self.limit = limit
         self.goal = goal
         self.goal_str = str(goal)
-        self.limit_str = self._process_limit_string(str(limit))
         self.robustness_threshold = robustness_threshold
 
         # Build rules from parameters and feature names
@@ -80,7 +78,8 @@ class LLM_as_Policy_Updater(TestGenerator):
         else:
             augmented_goal = self.goal_str
 
-        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, limit=self.limit_str, robustness_threshold=self.robustness_threshold)
+
+        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, limit=self.limit, robustness_threshold=self.robustness_threshold)
         self.client.setup(prompt_builder=self.prompt_builder)
   
 

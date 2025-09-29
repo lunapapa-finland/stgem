@@ -59,7 +59,6 @@ class LLM_as_Generator(TestGenerator):
         self.limit = limit
         self.goal = goal
         self.goal_str = str(goal)
-        self.limit_str = self._process_limit_string(str(limit))
         self.search_space = search_space
         self.robustness_threshold = robustness_threshold
         for feature in self.search_space.new_ifv():
@@ -78,7 +77,7 @@ class LLM_as_Generator(TestGenerator):
             augmented_goal = f"{self.goal_str} | CouplingRules: {self.policy_rules.describe()}"
 
         # set up prompt builder and client
-        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, limit=self.limit_str, robustness_threshold=self.robustness_threshold)
+        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, limit=self.limit, robustness_threshold=self.robustness_threshold)
         self.client.setup(prompt_builder=self.prompt_builder)
 
 
@@ -223,56 +222,3 @@ class LLM_as_Generator(TestGenerator):
         return best_k_candidates
 
 
-    def _process_limit_string(self, limit_str: str) -> str:
-        """
-        Process the limit string and return a formatted description.
-
-        Args:
-            limit_str: String representation of the limit (e.g., 'E:0/400 C:0/1').
-
-        Returns:
-            Formatted string describing execution and critical test counts, or a default message if no counts are found.
-
-        Raises:
-            ValueError: If the limit string contains 'WT' or has invalid count formats.
-        """
-        if 'WT' in limit_str:
-            raise ValueError('limit cannot contain WallTime')
-
-        # Initialize default values
-        current_exec, total_exec = 0, 0
-        current_crit, total_crit = 0, 0
-        has_exec, has_crit = False, False
-
-        # Try to extract E:current/total and C:current/total using regex
-        exec_match = re.search(r'E:(\d+)/(\d+)', limit_str)
-        crit_match = re.search(r'C:(\d+)/(\d+)', limit_str)
-
-        # Parse execution counts if present
-        if exec_match:
-            try:
-                current_exec, total_exec = map(int, exec_match.groups())
-                has_exec = True
-            except ValueError:
-                raise ValueError(f"Invalid execution counts in limit string: {limit_str}")
-
-        # Parse critical test counts if present
-        if crit_match:
-            try:
-                current_crit, total_crit = map(int, crit_match.groups())
-                has_crit = True
-            except ValueError:
-                raise ValueError(f"Invalid critical test counts in limit string: {limit_str}")
-
-        # If neither E nor C is found, return a default message
-        if not (has_exec or has_crit):
-            raise ValueError(f"No valid execution or critical test counts found in limit string: {limit_str}")
-
-        # Build the formatted string based on available counts
-        parts = []
-        if has_exec:
-            parts.append(f"Total execution budget is {total_exec}, currently, {current_exec} tests have been executed")
-        if has_crit:
-            parts.append(f"Total critical test count is {total_crit}, currently, {current_crit} tests have been found")
-
-        return "; ".join(parts) + "."

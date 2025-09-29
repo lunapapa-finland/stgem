@@ -4,6 +4,11 @@ import yaml
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem.util import merge_dictionary
 import numpy as np
+from stgem.limit import Limit
+from stgem.search import SearchSpace
+from stgem.monitor.stl import STLRobustness as Goal
+from stgem.sut import SystemUnderTest
+import re
 
 class PromptBuilder:
     default_parameters = {}
@@ -13,7 +18,7 @@ class PromptBuilder:
         self.parameters = merge_dictionary(parameters, self.default_parameters)
         self.inputs = {}
         self.goal = ""
-        self.limit = ""
+        self.limit = None
         self.header = ""
         self.robustness_threshold = 0.0
         self.number_of_candidates = 1
@@ -27,7 +32,7 @@ class PromptBuilder:
         except Exception:
             self.reason_words_limit = 20
 
-    def setup(self, inputs: Dict[str, Dict[str, Any]], goal: str, limit: str, robustness_threshold: float):
+    def setup(self, inputs: Dict[str, Dict[str, Any]], goal: str, limit: Limit, robustness_threshold: float):
         self.inputs = inputs
         self.input_dimension = len(inputs)
         if self.input_dimension == 0:
@@ -53,7 +58,7 @@ class PromptBuilder:
             try:
                 header = tmpl.format(goal=self.goal,
                                      robustness_threshold=self.robustness_threshold,
-                                     limit=self.limit,
+                                     limit=self._process_limit_string(str(self.limit)),
                                      inputs=inputs_desc)
                 if not header.endswith("\n"):
                     header += "\n"
@@ -65,7 +70,7 @@ class PromptBuilder:
         header = "Role: You are an expert test case generator.\n"
         header += f"Formula: {self.goal}\n"
         header += f"Objective: Minimize robustness r in [0,1] (smaller is better). A 'critical' test is r equals to or less than {self.robustness_threshold} \n"
-        header += f"Budget: {self.limit}\n"
+        header += f"Budget: {self._process_limit_string(str(self.limit))}\n"
         header += f"Inputs format:\n"
         for name, details in self.inputs.items():
             header += f" {name} in {details['range']}, type is {details['type']}\n"
@@ -174,3 +179,58 @@ class PromptBuilder:
             return self.parameters.get(name)
         else:
             raise AttributeError(name)
+        
+
+    def _process_limit_string(self, limit_str: str) -> str:
+        """
+        Process the limit string and return a formatted description.
+
+        Args:
+            limit_str: String representation of the limit (e.g., 'E:0/400 C:0/1').
+
+        Returns:
+            Formatted string describing execution and critical test counts, or a default message if no counts are found.
+
+        Raises:
+            ValueError: If the limit string contains 'WT' or has invalid count formats.
+        """
+        if 'WT' in limit_str:
+            raise ValueError('limit cannot contain WallTime')
+
+        # Initialize default values
+        current_exec, total_exec = 0, 0
+        current_crit, total_crit = 0, 0
+        has_exec, has_crit = False, False
+
+        # Try to extract E:current/total and C:current/total using regex
+        exec_match = re.search(r'E:(\d+)/(\d+)', limit_str)
+        crit_match = re.search(r'C:(\d+)/(\d+)', limit_str)
+
+        # Parse execution counts if present
+        if exec_match:
+            try:
+                current_exec, total_exec = map(int, exec_match.groups())
+                has_exec = True
+            except ValueError:
+                raise ValueError(f"Invalid execution counts in limit string: {limit_str}")
+
+        # Parse critical test counts if present
+        if crit_match:
+            try:
+                current_crit, total_crit = map(int, crit_match.groups())
+                has_crit = True
+            except ValueError:
+                pass # Ignore invalid critical counts since calling critical tests will not include this by default
+
+        # If neither E nor C is found, return the original string as a safe default
+        if not (has_exec or has_crit):
+            return limit_str.strip().rstrip('.') + '.'
+
+        # Build the formatted string based on available counts
+        parts = []
+        if has_exec:
+            parts.append(f"Total execution budget is {total_exec}, currently, {current_exec} tests have been executed")
+        if has_crit:
+            parts.append(f"Total critical test count is {total_crit}, currently, {current_crit} tests have been found")
+
+        return "; ".join(parts) + "."
