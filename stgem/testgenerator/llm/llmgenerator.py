@@ -33,6 +33,7 @@ class LLM_as_Generator(TestGenerator):
 
         self.client_parameters = client_parameters
         self.prompt_parameters = prompt_parameters
+        self.mode = "llm_as_generator"
 
         self.prompt_builder = PromptBuilder(parameters=self.prompt_parameters)
         # Instantiate client via factory (supports mock/openai/etc.) or use injected client
@@ -53,7 +54,10 @@ class LLM_as_Generator(TestGenerator):
 
         
 
-    def setup(self, sut: SystemUnderTest, search_space: SearchSpace, limit: Limit, goal: Goal, robustness_threshold: float = 0.0,):
+    def setup(self, sut: SystemUnderTest, search_space: SearchSpace, limit: Limit, goal: Goal, robustness_threshold: float = 0.0, random_search_limit: int = None, policy_update_frequency: int = None):
+        if random_search_limit is None or policy_update_frequency is None: 
+            raise ValueError("Both random_search_limit and policy_update_frequency must be provided for LLM_as_Policy_Updater.")
+        
         # set up basic information
         self.sut = sut
         self.limit = limit
@@ -63,7 +67,7 @@ class LLM_as_Generator(TestGenerator):
         self.robustness_threshold = robustness_threshold
         for feature in self.search_space.new_ifv():
             for dim in range(1, feature.dimension + 1):
-                self.input_features[f"{feature.name}{dim}"] = {
+                self.input_features[f"{feature.name}_{dim}"] = {
                     "range": "[-1 , 1]",  # here cannot use feature.range directly, since the requested candidates are normalized
                     "type": "real number",  # currently only real features are supported
                 }
@@ -73,13 +77,15 @@ class LLM_as_Generator(TestGenerator):
         rules_cfg = (self.prompt_parameters or {}).get("policy_rules") or (self.parameters or {}).get("policy_rules")
         self.policy_rules = PolicyRules.from_context(rules_cfg, feature_names=feature_names, goal_str=self.goal_str)
         augmented_goal = self.goal_str
-        if self.policy_rules:
-            augmented_goal = f"{self.goal_str} | CouplingRules: {self.policy_rules.describe()}"
+        # if self.policy_rules:
+        #     augmented_goal = f"{self.goal_str} | CouplingRules: {self.policy_rules.describe()}"
 
         # set up prompt builder and client
-        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, limit=self.limit, robustness_threshold=self.robustness_threshold)
+        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, 
+                                  limit=self.limit, robustness_threshold=self.robustness_threshold, 
+                                  default_rules=self.default_strategy_for_llm_as_generator, mode = self.mode,
+                                  random_search_limit=random_search_limit, policy_update_frequency=policy_update_frequency)
         self.client.setup(prompt_builder=self.prompt_builder)
-
 
 
 
@@ -94,19 +100,10 @@ class LLM_as_Generator(TestGenerator):
         prior_strategies = []
         try:
             log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
-            if log_path and os.path.exists(log_path):
-                with open(log_path, "r", encoding="utf-8") as f:
-                    for line in f:
-                        try:
-                            obj = json.loads(line)
-                            s = obj.get("strategy")
-                            if s:
-                                prior_strategies.append(str(s))
-                        except Exception:
-                            continue
         except Exception:
-            prior_strategies = []
-        training_prompt = self.prompt_builder.build_training_prompt(I=I, O=O, prior_strategies=prior_strategies)
+            pass
+
+        training_prompt = self.prompt_builder.build_llm_as_generator_training_prompt(I=I, O=O, log_path=log_path)
 
         # Send request to LLM client and process the response
         ctx = kwargs.copy() if isinstance(kwargs, dict) else {}
@@ -116,11 +113,15 @@ class LLM_as_Generator(TestGenerator):
         response = self.client.send_request(training_prompt, context=ctx)
         # Parse the Response
         search_strategy = self.client.parse_search_strategy_response(response)
-        # Update the searching strategy in the prompt builder
+        # Update the searching strategy in the prompt builder; store as JSON string for header/gen prompts
         try:
-            self.prompt_builder.searching_strategy = search_strategy.get("strategy", str(search_strategy))
+            strat_obj = search_strategy.get("strategy")
+            if isinstance(strat_obj, dict):
+                self.prompt_builder.searching_strategy = json.dumps(strat_obj, ensure_ascii=False)
+            else:
+                self.prompt_builder.searching_strategy = str(strat_obj)
         except Exception as e:
-            logging.warning(f"Failed to set searching strategy: {e}")
+            logging.debug(f"Failed to set searching strategy: {e}")
 
         # Version log the strategy change
         try:
@@ -139,11 +140,11 @@ class LLM_as_Generator(TestGenerator):
                     "ts": time.time(),
                     "run_id": getattr(self.client, "parameters", {}).get("run_id"),
                     "event": "strategy_update",
-                    "strategy": self.prompt_builder.searching_strategy,
+                    # Store as dict when available to make JSONL parsing robust
+                    "strategy": strat_obj if isinstance(strat_obj, dict) else self.prompt_builder.searching_strategy,
                     "history_size": len(I),
                 }
                 with open(log_path, "a", encoding="utf-8") as f:
-                    import json
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         except Exception:
             pass
@@ -153,12 +154,19 @@ class LLM_as_Generator(TestGenerator):
         return performance
     
     def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float]:
+
+        try:
+            log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
+        except Exception:
+            pass
+
         performance = {}
         time_start = time.perf_counter()
         logging.debug("Asking LLM for next normalized output...")
         best_k_candidates = self._best_k_candidates(I=self.search_space.known_inputs(), O=self.search_space.known_outputs(), k=self.k)
 
-        generate_next_prompt = self.prompt_builder.build_generation_prompt_body(best_k_candidates=best_k_candidates, k=self.k)
+        # generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt_body(best_k_candidates=best_k_candidates, k=self.k)
+        generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt_body(I=self.search_space.known_inputs(), O=self.search_space.known_outputs(), log_path=log_path)
 
         # Send request to LLM client and process the response
         ctx = {"is_training": False, "role": self.__class__.__name__}
@@ -179,6 +187,8 @@ class LLM_as_Generator(TestGenerator):
 
     def _candidate_validation(self, candidate: Dict[str, Any]) -> Tuple[np.array, float]:
         # Validate vector in normalized space [-1,1] per dimension and clip; optionally enforce schema
+
+        # TODO: need to check if the candidate has been proposed before, if yes, ask the LLM again.
         d = len(self.input_features)
         vec = candidate.get("input") if isinstance(candidate, dict) else None
         est = candidate.get("est_r", 0.5) if isinstance(candidate, dict) else 0.5
@@ -206,6 +216,7 @@ class LLM_as_Generator(TestGenerator):
 
     def _best_k_candidates(self, I: List[np.array], O: List[np.array], k: int) -> List[Tuple[np.array, float]]:
         """Select the best k candidates based on their objective values."""
+
 
         # Combine inputs and outputs into a list of tuples
         candidates = list(zip(I, O))

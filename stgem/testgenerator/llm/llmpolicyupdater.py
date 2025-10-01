@@ -40,7 +40,9 @@ class LLM_as_Policy_Updater(TestGenerator):
             self.client = client
         else:
             self.client = make_client(client_parameters)
+        
 
+        self.mode = "llm_as_policy_updater"
         self.input_features: Dict[str, Dict[str, Any]] = {}
         self.limit: Optional[Limit] = None
         self.sut: Optional[SystemUnderTest] = None
@@ -50,7 +52,10 @@ class LLM_as_Policy_Updater(TestGenerator):
         # Initialized in setup() using feature names and parameters
         self.policy_rules = None
 
-    def setup(self, sut: SystemUnderTest, search_space: SearchSpace, limit: Limit, goal: Goal, robustness_threshold: float = 0.0):
+    def setup(self, sut: SystemUnderTest, search_space: SearchSpace, limit: Limit, goal: Goal, robustness_threshold: float = 0.0, random_search_limit: int = None, policy_update_frequency: int = None):
+        if random_search_limit is None or policy_update_frequency is None: 
+            raise ValueError("Both random_search_limit and policy_update_frequency must be provided for LLM_as_Policy_Updater.")
+
         # Normalize input representation into flattened named features like generator does
         for feature in search_space.new_ifv():
             for dim in range(1, feature.dimension + 1):
@@ -79,7 +84,10 @@ class LLM_as_Policy_Updater(TestGenerator):
             augmented_goal = self.goal_str
 
 
-        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, limit=self.limit, robustness_threshold=self.robustness_threshold)
+        self.prompt_builder.setup(inputs=self.input_features, goal=augmented_goal, 
+                                  limit=self.limit, robustness_threshold=self.robustness_threshold, 
+                                  default_rules=self.default_policy_for_llm_as_policy_updater, mode = self.mode,
+                                  random_search_limit=random_search_limit, policy_update_frequency=policy_update_frequency)
         self.client.setup(prompt_builder=self.prompt_builder)
   
 
@@ -111,7 +119,7 @@ class LLM_as_Policy_Updater(TestGenerator):
         except Exception:
             prior_policies = []
 
-        prompt = self.prompt_builder.build_policy_update_prompt(
+        prompt = self.prompt_builder.build_llm_as_policy_updater_prompt(
             I=I, O=O,
             current_policy=self._policy_params(),
             best_k_candidates=best_k, k=k,

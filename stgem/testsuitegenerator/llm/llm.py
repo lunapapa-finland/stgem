@@ -8,6 +8,7 @@ from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem import logging
+from stgem.limit import CombinedLimit
 
 
 class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
@@ -122,16 +123,24 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 prompt_parameters=self.prompt_parameters,
             )
 
-        self.llm_generator.setup(sut=self.sut, search_space=self.search_space, limit = self.limit, goal = self.goal, robustness_threshold=self.robustness_threshold)
+        if isinstance(self.limit, CombinedLimit): 
+            resource_limits, goal_limits = self.limit.get_limits()
+            search_limit_count = round((1 - self.random_search_limit) * resource_limits.get_limit("executed_tests"))
+        else:
+            search_limit_count = round((1 - self.random_search_limit) * self.limit.get_limit("executed_tests"))
+        
+        self.llm_generator.setup(sut=self.sut, search_space=self.search_space, 
+                                 limit = self.limit, goal = self.goal, 
+                                 robustness_threshold=self.robustness_threshold, 
+                                 random_search_limit=search_limit_count,
+                                 policy_update_frequency = self.policy_update_frequency
+                                 )
 
         # Informative log: show per-run UUID and resolved log paths (interactions/strategy/policy)
         try:
             client = getattr(self.llm_generator, "client", None)
             cparams = getattr(client, "parameters", {}) if client is not None else {}
             run_id = cparams.get("run_id")
-            interactions_path = cparams.get("log_jsonl_path")
-            strategy_path = cparams.get("strategy_version_log_full_path")
-            policy_path = cparams.get("policy_version_log_full_path")
             logging.info(
                 f"LLM run initialized: run_id={run_id}\n"
             )

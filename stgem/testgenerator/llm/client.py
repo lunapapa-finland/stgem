@@ -75,11 +75,20 @@ class LLM_Client(LLMClientBase):
         # Strategy refinement request
         if prompt_type == "strategy_update":
             strategies = [
-                "1) Explore boundaries. 2) Perturb best-so-far. 3) Increase focus near low robustness.",
-                "1) Sample uniformly. 2) Zoom into promising regions. 3) Balance exploration/exploitation.",
-                "1) Latin hypercube warmup. 2) Boundary sweep. 3) Local Gaussian perturbations.",
+                {
+                    "strategy1": "1) Explore boundaries. 2) Perturb best-so-far. 3) Increase focus near low robustness.",
+                    "strategy2": "1) Uniform sampling. 2) Zoom into promising regions. 3) Balance exploration/exploitation.",
+                },
+                {
+                    "strategy1": "1) Latin hypercube warmup. 2) Boundary sweep.",
+                    "strategy2": "1) Local Gaussian perturbations near best r.",
+                },
+                {
+                    "strategy1": "1) Edge probing. 2) Focus around low-r clusters.",
+                    "strategy2": "1) Add noise to top-k inputs.",
+                },
             ]
-            response = random.choice(strategies)
+            response = json.dumps(random.choice(strategies), ensure_ascii=False)
             self._log_interaction(prompt_type, prompt, response, context)
             return response
 

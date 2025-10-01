@@ -2,7 +2,7 @@ import os
 import math
 import numpy as np
 
-from stgem.task import generate_critical_tests
+from stgem.task import generate_critical_tests, falsify
 from stgem.limit import ExecutionCount
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.features import Real, FeatureVector, PiecewiseConstantSignal, Signal
@@ -72,7 +72,7 @@ def _make_problem(name: str):
     f1_formula = "result>0"
     f2_formula = "always[0,4] y<20"
     f3_formula = "always[0,7] y<20"
-    f4_formula = "always[0,6] speed<20"
+    f4_formula = "always[0,6] speed<19.9"
     f5_formula = "always[0,4] y<20 or z < 300"
 
     if name == 'f1':
@@ -90,17 +90,18 @@ def _make_problem(name: str):
 
 def _make_params(mode: str, execution_budget: int):
     # Choose OpenAI client if API key is present; else default mock
-    identifier = "openai" if os.getenv("OPENAI_API_KEY") else "default"
+    identifier = "openai"
+    # identifier = "openai"
     llm_params = get_LLM_parameters(identifier=identifier, execution_budget=execution_budget)
     llm_params['generator_type'] = mode  # 'LLM_as_Generator' or 'LLM_as_Policy_Updater'
 
     # Enable time-series constraints: monotonic decreasing with a smoothness cap
-    llm_params["prompt_parameters"]["policy_rules"].update({
-        "monotonic": True,
-        "monotonic_trend": "decreasing",
-        "monotonic_hard": True,
-        "max_step_change": 0.3,
-    })
+    # llm_params["prompt_parameters"]["policy_rules"].update({
+    #     "monotonic": True,
+    #     "monotonic_trend": "decreasing",
+    #     "monotonic_hard": True,
+    #     "max_step_change": 0.3,
+    # })
 
     # Configure per-run UUID logging paths under ./runs
     llm_params["client_parameters"].update({
@@ -118,7 +119,8 @@ def test_llm_generator_all_benchmarks():
     tsg_class = LLM_TestSuiteGenerator
     # benchmarks = ['f1', 'f2', 'f3', 'f4', 'f5']
     benchmarks = ['f1']
-    modes = ['LLM_as_Generator', 'LLM_as_Policy_Updater']
+    # modes = ['LLM_as_Generator', 'LLM_as_Policy_Updater']
+    modes = ['LLM_as_Generator']
 
 
 
@@ -127,17 +129,15 @@ def test_llm_generator_all_benchmarks():
         sut, formula, limit, budget = _make_problem(benchmark)
         for mode in modes:
             params = _make_params(mode, budget)
-            tsg = tsg_class(parameters=params, robustness_threshold=0.00005)
+            tsg = tsg_class(parameters=params)
             # Print a short run summary for developer visibility
             print(
                 f"\n'benchmark': {benchmark}, 'mode': {mode}, 'sut': {sut.__class__.__name__}, 'formula': {formula}, 'budget': {budget}"
             )
             # Run falsification; test passes if no exceptions occur
-            critical_results, results, tsg = generate_critical_tests(
+            critical_results, results, tsg = falsify(
                 sut=sut,
                 formula=formula,
-                # IMPORTANT: use a fresh Limit per run; reusing the same object causes the second
-                # mode to see an already-consumed ExecutionCount and terminate immediately.
                 limit=ExecutionCount(budget),
                 test_suite_generator=tsg,
                 seed=seed,

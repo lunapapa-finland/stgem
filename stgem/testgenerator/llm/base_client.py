@@ -60,13 +60,40 @@ class LLMClientBase:
         except Exception:
             pass
 
+        # Propagate logging context to prompt builder for runtime history assembly
+        try:
+            if self.prompt_builder is not None:
+                if hasattr(self.prompt_builder, "set_logging_context"):
+                    self.prompt_builder.set_logging_context(
+                        run_id=run_id,
+                        log_jsonl_path=log_path,
+                        strategy_log_path=self.parameters.get("strategy_version_log_full_path"),
+                        policy_log_path=self.parameters.get("policy_version_log_full_path"),
+                    )
+                else:
+                    # As a fallback, inject into prompt builder parameters
+                    self.prompt_builder.parameters["run_id"] = run_id
+                    self.prompt_builder.parameters["log_jsonl_path"] = log_path
+                    self.prompt_builder.parameters["strategy_version_log_full_path"] = self.parameters.get("strategy_version_log_full_path")
+                    self.prompt_builder.parameters["policy_version_log_full_path"] = self.parameters.get("policy_version_log_full_path")
+        except Exception:
+            pass
+
     # Subclasses must implement
     def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> str:  # pragma: no cover - abstract
         raise NotImplementedError
 
     # Common helpers
     def parse_search_strategy_response(self, response: str) -> dict:
-        return {"strategy": response.strip()}
+        # Prefer a JSON object with keys like strategy1, strategy2
+        try:
+            obj = json.loads(response)
+            if isinstance(obj, dict):
+                return {"strategy": obj}
+        except Exception:
+            pass
+        # Fallback: return raw string as strategy1
+        return {"strategy": {"strategy1": response.strip()}}
 
     def parse_generation_next_response(self, response: str) -> dict:
         import random

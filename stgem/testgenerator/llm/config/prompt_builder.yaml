@@ -1,31 +1,49 @@
 header: |
-  Role: You are an expert test case generator for cyber-physical systems with Signal Temporal Logic (STL) requirements.
-  Formula: {goal}
+  ==== Background Section ====
+  Role: You are an expert test case generator for cyber-physical systems with Signal Temporal Logic (STL) requirements. 
+  Inputs format:
+  (Note input name is composed by its name and piecewise constant index, joined by underscore "_"; for the same input, if the index > 1, it means the input is piecewise constant signal with multiple segments):
+  {inputs}
+  Formula to be used for calculating robustness : {goal}
   Objective: Minimize robustness r in [0,1] (smaller is better). A 'critical' test has r <= {robustness_threshold}
   Budget: {limit}
-  Inputs format:
-  {inputs}
 
-training: |
-  You will refine a free-form searching strategy used to guide candidate generation.
-  Please return a concise numbered list (1), (2), ... describing the updated strategy.
+llm_as_generator_body: |
+  ==== Context Section(including multiple phases if any) ====
+  {warmup_block}
+  {strategy_and_history_block} 
+  ==== Instructions Section ====
+  {instructions}
 
-generation: |
-  Instructions: Propose exactly {number_of_candidates} next input vector to minimize robustness given the history.
-  Return ONLY a valid JSON object per candidate with this schema:
-  {
-    "input": [<float; length={input_dimension}>],
-    "est_r": <float>,
+
+llm_as_generator_training_instructions: |
+  "Given all the information in the context section,
+  your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate next new test case.
+  Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test cases in independent calls."
+
+  Return ONLY: the updated any size n of free-form strategies JSON object with this schema:
+  {{
+    "strategy<n>": "<content>",
+  }}
+  Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
+
+llm_as_generator_generation_instructions: |
+  "Given all the information in the Context section, 
+  Your task is to propose exactly {number_of_candidates} next input vector that could be the critical test using the latest version of strategies only."
+
+  Return ONLY: a valid JSON object with this schema:
+  {{
+    "input": [<float>], # strictly follow the Inputs format mentioned above
+    "est_r": <float>, # estimated robustness in [0, 1]
     "reason": "<max {reason_words_limit} words>"
-  }
-  - Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
-  - The "input" values are in normalized range [-1, 1].
-  - The "reason" must be at most {reason_words_limit} words.
+  }}
+  Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
+llm_as_policy_updater_training: |
+  Instructions: You will update numeric parameters of a series fixed-rules based policies used to guide candidate generation. The updated values should be within the specified ranges.
+  Return ONLY: a valid JSON object with updated policy parameters.
 
-policy_update: |
-  Policy Update: Please return ONLY a JSON object with numeric fields to update policy parameters.
-  Allowed keys: sampler_temperature (or temperature), exploration_weight, boundary_focus, perturbation_scale, selection_pressure.
-  Only include the keys that should be changed, with values in [0,1] except sampler_temperature/temperature in [0.1, 5.0].
+  Allowed keys, current value and range: {default_policy_for_llm_as_policy_updater}
+
 
 
 # Logic/Process Notes: 

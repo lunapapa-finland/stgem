@@ -9,6 +9,7 @@ from stgem.search import SearchSpace
 from stgem.monitor.stl import STLRobustness as Goal
 from stgem.sut import SystemUnderTest
 import re
+import json
 
 class PromptBuilder:
     default_parameters = {}
@@ -19,6 +20,8 @@ class PromptBuilder:
         self.inputs = {}
         self.goal = ""
         self.limit = None
+        self.mode = ""
+        self.default_rules = {}
         self.header = ""
         self.robustness_threshold = 0.0
         self.number_of_candidates = 1
@@ -32,7 +35,23 @@ class PromptBuilder:
         except Exception:
             self.reason_words_limit = 20
 
-    def setup(self, inputs: Dict[str, Dict[str, Any]], goal: str, limit: Limit, robustness_threshold: float):
+    def setup(self, inputs: Dict[str, Dict[str, Any]], goal: str, limit: Limit, 
+              robustness_threshold: float, default_rules: Dict[str, Any] = None, 
+              mode: str = None, random_search_limit: int = None, policy_update_frequency: int = None):
+        if mode is None:
+            raise ValueError("Mode cannot be None.")
+        else:
+            self.mode = mode
+        if default_rules is None:
+            raise ValueError("default_rules cannot be None.")
+        else:
+            self.default_rules = default_rules
+        if random_search_limit is None or policy_update_frequency is None:
+            raise ValueError("Both random_search_limit and policy_update_frequency must be provided.")
+
+        self.random_search_limit = random_search_limit
+        self.policy_update_frequency = policy_update_frequency
+
         self.inputs = inputs
         self.input_dimension = len(inputs)
         if self.input_dimension == 0:
@@ -41,7 +60,7 @@ class PromptBuilder:
         self.limit = limit
         self.robustness_threshold = robustness_threshold
         self._load_templates()
-        self.header = self._build_prompt_header()
+        # self.header = self._build_prompt_header()
 
     def build_prompt(self, user_input: str) -> str:
         return self.header + f"User Input: {user_input}\n"
@@ -64,17 +83,7 @@ class PromptBuilder:
                     header += "\n"
                 return header
             except Exception:
-                pass
-
-        # Fallback default header
-        header = "Role: You are an expert test case generator.\n"
-        header += f"Formula: {self.goal}\n"
-        header += f"Objective: Minimize robustness r in [0,1] (smaller is better). A 'critical' test is r equals to or less than {self.robustness_threshold} \n"
-        header += f"Budget: {self._process_limit_string(str(self.limit))}\n"
-        header += f"Inputs format:\n"
-        for name, details in self.inputs.items():
-            header += f" {name} in {details['range']}, type is {details['type']}\n"
-        return header
+                raise ValueError("Error formatting header template with provided parameters.")
 
     def _load_templates(self):
         path = self.parameters.get("yaml_path")
@@ -94,64 +103,157 @@ class PromptBuilder:
             self.templates = data
         except Exception:
             self.templates = {}
-    
-
-    def build_training_prompt(self, I: np.array, O: np.array, prior_strategies: List[str] | None = None) -> str:
-        prompt = self._build_prompt_header()
-        body = None
-        if isinstance(self.templates, dict):
-            tmpl = self.templates.get("training")
-            if tmpl:
-                try:
-                    body = tmpl.format(strategy=self.searching_strategy)
-                except Exception:
-                    body = None
-        if not body:
-            body = (
-                "Output format: Free Form of Searching Strategies, separated using numbers \n"
-                "Instructions: Based on the entire history, refine the searching strategies. \n"
-            )
-        prompt += body
-        # attach prior strategies history if provided
-        if prior_strategies:
-            prompt += "Prior Strategy Versions (most recent last):\n"
-            for i, s in enumerate(prior_strategies[-10:], 1):
-                prompt += f"(v{-len(prior_strategies)+i}) {s}\n"
-        prompt += "History(Time Sequenced):\n"
-        # I and O are all the executed test cases and their robustness values
-        for idx, (i, o) in enumerate(zip(I, O)):
-            prompt += f"#{idx + 1} Input={np.array2string(i, separator=',', formatter={'all': lambda x: str(x)})[1:-1]} r={o[0]}\n"
-        return prompt
 
 
 
-    def build_generation_prompt_body(self, best_k_candidates: List[Tuple[np.array, float]], k: int) -> str:
-        prompt = self._build_prompt_header()
-        prompt += f"Searching Strategy: {self.searching_strategy}\n"
-        if isinstance(self.templates, dict) and self.templates.get("generation"):
+    def _build_prompt_body(self, I: np.array, O: np.array, log_path: str | None = None) -> str:
+        # Helper to format an input/robustness pair consistently
+        def fmt_pair(idx: int, i_vec: np.ndarray, o_val: Any) -> str:
             try:
-                prompt += self.templates["generation"].format(
-                    input_dimension=self.input_dimension,
-                    number_of_candidates=self.number_of_candidates,
-                    reason_words_limit=self.reason_words_limit,
-                )
+                r_val = o_val[0] if isinstance(o_val, (list, tuple, np.ndarray)) else o_val
             except Exception:
-                prompt += (
-                    "Return ONLY a valid JSON object per candidate with keys 'input' (array of length {d}), 'est_r' (number), 'reason' (string). No extra text.\n".format(d=self.input_dimension)
-                )
+                r_val = o_val
+            i_txt = np.array2string(i_vec, separator=',', formatter={'all': lambda x: str(x)})[1:-1]
+            return f"#{idx} Input=[{i_txt}] r={r_val}"
+
+        # Derive counts directly
+        total_n = len(I)
+        warmup_n = self.random_search_limit
+        iter_block = self.policy_update_frequency
+
+        # STEP 1: Warm-up block
+        warmup_lines: List[str] = []
+        if warmup_n and warmup_n > 0:
+            warmup_lines.append(f"Phase1: Warm-up random search results (N={warmup_n}):")
+            for idx in range(min(warmup_n, total_n)):
+                warmup_lines.append(fmt_pair(idx + 1, I[idx], O[idx]))
+        warmup_block = "\n".join(warmup_lines)
+
+        # STEP 2 and 3: Read strategies log (JSONL) and attach time-sequenced history
+        if log_path is None:
+            raise ValueError("log_path must be provided for strategy/history reconstruction.")
+
+        strategies: List[Dict[str, Any]] = []
+        if os.path.exists(log_path):
+            with open(log_path, 'r', encoding='utf-8') as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        rec = {"raw": line}
+
+                    # Extract the strategy content if present
+                    strat = None
+                    if isinstance(rec, dict):
+                        s = rec.get("strategy")
+                        if isinstance(s, dict):
+                            strat = s
+                        elif isinstance(s, str) and s.strip().startswith("{"):
+                            try:
+                                strat = json.loads(s)
+                            except Exception:
+                                strat = {"strategy1": s.strip()}
+                        elif isinstance(s, str) and s.strip():
+                            strat = {"strategy1": s.strip()}
+                        elif "raw" in rec and isinstance(rec["raw"], str):
+                            raw = rec["raw"].strip()
+                            if raw.startswith("{"):
+                                try:
+                                    strat = json.loads(raw)
+                                except Exception:
+                                    strat = {"strategy1": raw}
+                            elif raw:
+                                strat = {"strategy1": raw}
+                    if isinstance(strat, dict):
+                        if not any(k.startswith("strategy") for k in strat.keys()):
+                            strat = {"strategy1": json.dumps(strat, ensure_ascii=False)}
+                        strategies.append(strat)
+
+        strategy_and_history_block = ""
+        if strategies:
+            # Build strategy-and-history block by partitioning I/O after warm-up
+            strategy_lines: List[str] = []
+            ptr_start = warmup_n or 0
+            for v_idx, strat in enumerate(strategies, start=1):
+                strategy_lines.append(f"Phase{v_idx+1}: Based on the previous Phases, LLM offered such Searching Strategies v{v_idx}:")
+                strategy_lines.append(json.dumps(strat, ensure_ascii=False))
+
+                # Attach subsequent execution history
+                attach_n = min(iter_block, total_n - ptr_start) if v_idx < len(strategies) else (total_n - ptr_start)
+                if attach_n > 0 and ptr_start < total_n:
+                    end = min(ptr_start + attach_n, total_n)  # Ensure we don't overshoot
+                    strategy_lines.append(f"Correspondingly, the LLM used the Searching Strategies v{v_idx} to generate {attach_n} total test candidates, which are evaluated one by one with their real robustness r:")
+                    for idx in range(ptr_start, end):
+                        strategy_lines.append(fmt_pair(idx + 1, I[idx], O[idx]))
+                    ptr_start = end
+                else:
+                    strategy_lines.append(f"Executed after proposed strategy version {v_idx} (N=0): no proposed test case yet")
+            strategy_and_history_block = "\n".join(strategy_lines)
         else:
-            prompt += (
-                "Return ONLY a valid JSON object per candidate with keys 'input' (array of length {d}), 'est_r' (number), 'reason' (string). No extra text.\n".format(d=self.input_dimension)
+            strategy_and_history_block = "No prior searching strategies were logged; only warm-up random search results are available."
+
+        return warmup_block, strategy_and_history_block
+
+
+    def build_llm_as_generator_training_prompt(self, I: np.array, O: np.array, log_path: str | None = None, ) -> str:
+
+        # Assemble final prompt using YAML template
+        header = self._build_prompt_header()
+        warmup_block, strategy_and_history_block = self._build_prompt_body(I, O, log_path)
+        instructions = self.templates.get("llm_as_generator_training_instructions") if (self.templates and isinstance(self.templates, dict)) else None
+        instructions = instructions.format(number_of_candidates=self.policy_update_frequency)
+
+        if not instructions:
+            raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_training_instructions').")
+
+        tmpl = self.templates.get("llm_as_generator_body") if (self.templates and isinstance(self.templates, dict)) else None
+        if not tmpl:
+            raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_body').")
+
+        try:
+            body = tmpl.format(
+                warmup_block=warmup_block,
+                number_of_candidates=self.policy_update_frequency,
+                strategy_and_history_block=strategy_and_history_block,
+                instructions=instructions,
             )
+        except Exception as e:
+            raise ValueError(f"Error formatting training template with provided parameters: {e}")
 
-        prompt += f"Instructions: Propose exactly {self.number_of_candidates} next input vector to minimize robustness given the history. \n"
-        prompt += f"History(Best {k} with lowest robustness):\n"
-        # I and O are all the executed test cases and their robustness values
-        for (i, o) in best_k_candidates:
-            prompt += f"Input={np.array2string(i, separator=',', formatter={'all': lambda x: str(x)})[1:-1]} r={o[0]}\n"
-        return prompt
+        return header + body
 
-    def build_policy_update_prompt(self, I: np.array, O: np.array, current_policy: Dict[str, Any], best_k_candidates: List[Tuple[np.array, float]], k: int, prior_policies: List[Dict[str, Any]] | None = None) -> str:
+
+
+    def build_llm_as_generator_generation_prompt_body(self, I: np.array, O: np.array, log_path: str | None = None, ) -> str:
+       # Assemble final prompt using YAML template
+        header = self._build_prompt_header()
+        warmup_block, strategy_and_history_block = self._build_prompt_body(I, O, log_path)
+        instructions = self.templates.get("llm_as_generator_generation_instructions") if (self.templates and isinstance(self.templates, dict)) else None
+
+        instructions = instructions.format(number_of_candidates=1, reason_words_limit=self.reason_words_limit)
+
+        if not instructions:
+            raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_generation_instructions').")
+
+        tmpl = self.templates.get("llm_as_generator_body") if (self.templates and isinstance(self.templates, dict)) else None
+        if not tmpl:
+            raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_body').")
+
+        try:
+            body = tmpl.format(
+                warmup_block=warmup_block,
+                number_of_candidates=1,
+                strategy_and_history_block=strategy_and_history_block,
+                instructions=instructions,
+            )
+        except Exception as e:
+            raise ValueError(f"Error formatting training template with provided parameters: {e}")
+        return header + body
+
+    def build_llm_as_policy_updater_prompt(self, I: np.array, O: np.array, current_policy: Dict[str, Any], best_k_candidates: List[Tuple[np.array, float]], k: int, prior_policies: List[Dict[str, Any]] | None = None) -> str:
         prompt = self._build_prompt_header()
         prompt += "Policy Update: Please return ONLY a JSON object with numeric fields to update policy parameters.\n"
         # Accept both legacy 'temperature' and new 'sampler_temperature' for clarity and compatibility
@@ -182,18 +284,6 @@ class PromptBuilder:
         
 
     def _process_limit_string(self, limit_str: str) -> str:
-        """
-        Process the limit string and return a formatted description.
-
-        Args:
-            limit_str: String representation of the limit (e.g., 'E:0/400 C:0/1').
-
-        Returns:
-            Formatted string describing execution and critical test counts, or a default message if no counts are found.
-
-        Raises:
-            ValueError: If the limit string contains 'WT' or has invalid count formats.
-        """
         if 'WT' in limit_str:
             raise ValueError('limit cannot contain WallTime')
 

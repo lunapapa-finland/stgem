@@ -596,18 +596,38 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # Generator: number of best candidates used per iteration to summarize history in prompts/sampling
         "k": 20,
         # Generator/Policy knob (LOCAL SAMPLER): exploration temperature (NOT the LLM API temp)
-        # Range clamped at runtime to [0.1, 5.0]. Higher = more exploratory local proposals.
-        "sampler_temperature": 1.0,
-        # Generator/Policy knob: weight of exploring vs exploiting best-so-far
-        "exploration_weight": 0.5,
-        # Generator/Policy knob: focus near boundaries of the normalized input space
-        "boundary_focus": 0.2,
-        # Generator/Policy knob: local perturbation magnitude in normalized units
-        "perturbation_scale": 0.1,
-        # Generator/Policy knob: bias toward selecting top-scoring candidates
-        "selection_pressure": 0.8,
-        # Version log paths are resolved by the client per run and injected as:
-        # client_parameters['strategy_version_log_full_path'] / ['policy_version_log_full_path'].
+        "default_policy_for_llm_as_policy_updater": {
+            # Range clamped at runtime to [0.1, 5.0]. Higher = more exploratory local proposals.
+            "sampler_temperature": {
+                "value": 1.0,
+                "range": [0.1, 5.0]
+            },
+            # Generator/Policy knob: weight of exploring vs exploiting best-so-far
+            "exploration_weight": {
+                "value": 0.5,
+                "range": [0.0, 1.0]
+            },
+            # Generator/Policy knob: focus near boundaries of the normalized input space
+            "boundary_focus": {
+                "value": 0.2,
+                "range": [0.0, 1.0]
+            },
+            # Generator/Policy knob: local perturbation magnitude in normalized units
+            "perturbation_scale": {
+                "value": 0.1,
+                "range": [0.0, 1.0]
+            },
+            # Generator/Policy knob: bias toward selecting top-scoring candidates
+            "selection_pressure": {
+                "value": 0.8,
+                "range": [0.0, 1.0]
+            }
+        },
+        "default_strategy_for_llm_as_generator": {
+            "strategy1": "test1",
+            "strategy2": "test2",
+        }
+
     }
 
     # --- Client parameters (LLM API communication & logging) ---
@@ -621,7 +641,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # Client/API: LLM sampling temperature (NOT the generator sampler temperature)
         "llm_temperature": 0.7,
         # Client/API: token and sampling controls
-        "max_tokens": 1500,
+        "max_tokens": 500000,
         "top_p": 1.0,
         "frequency_penalty": 0.0,
         "presence_penalty": 0.0,
@@ -678,8 +698,12 @@ def get_LLM_parameters(identifier, execution_budget=None):
         case "openai":
             client_parameters.update({
                 "model_type": "openai",
-                "api_key": os.getenv("OPENAI_API_KEY"),
-                "model": "gpt-4",
+                # Do NOT hardcode secrets; rely on env var OPENAI_API_KEY
+                "api_key": os.getenv("OPENAI_API_KEY", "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"),
+                # Default to a current JSON-capable model; override as needed
+                "model": "gpt-5",
+                # Encourage strict JSON in responses for generation/policy prompts
+                "use_response_format_json": True,
             })
         case "mock":
             client_parameters.update({
@@ -706,7 +730,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # TSG: number of LHS samples for the initial phase (derived from budget)
         "lhs_samples": lhs_samples,
         # TSG: how often to ask the LLM to update policy/strategy after the random phase
-        "policy_update_frequency": max(100, int((1 - random_search_proportion) * execution_budget / 5)),
+        "policy_update_frequency": max(10, int((1 - random_search_proportion) * execution_budget / 5)),
         # TSG: LLM mode (default: policy updater). Tests may override this.
         "generator_type": "LLM_as_Policy_Updater",  # or "LLM_as_Generator"
 

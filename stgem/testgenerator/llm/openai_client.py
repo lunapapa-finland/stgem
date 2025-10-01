@@ -18,9 +18,9 @@ class OpenAIClient(LLMClientBase):
       - model: "gpt-4o-mini"
       - api_key: optional if env OPENAI_API_KEY is set
       - base_url: optional custom endpoint
-      - temperature: default 0.2
-      - max_tokens: default 512
-      - use_response_format_json: default True (for JSON modes)
+    - llm_temperature or temperature: default 0.7
+    - max_output_tokens (preferred) or max_completion_tokens/max_tokens (mapped) : default 512
+    - use_response_format_json: default True (for JSON-only modes)
     """
 
     def _ensure_client(self):
@@ -61,40 +61,83 @@ class OpenAIClient(LLMClientBase):
         client = self._ensure_client()
         prompt_type = self._classify_prompt_type(context)
 
+        # ---- config ----
         model = self.parameters.get("model", "gpt-4o-mini")
-        temperature = float(self.parameters.get("temperature", 0.2))
-        max_tokens = int(self.parameters.get("max_tokens", 512))
+        # Responses API token cap (prefer max_output_tokens)
+        if self.parameters.get("max_output_tokens") is not None:
+            max_output_tokens = int(self.parameters.get("max_output_tokens"))
+        elif self.parameters.get("max_completion_tokens") is not None:
+            max_output_tokens = int(self.parameters.get("max_completion_tokens"))
+        elif self.parameters.get("max_tokens") is not None:
+            max_output_tokens = int(self.parameters.get("max_tokens"))
+        else:
+            max_output_tokens = 512
+
         use_resp_fmt = bool(self.parameters.get("use_response_format_json", True))
-
-        # Optional system message
         system_msg = self.parameters.get("system_message")
-        messages = []
-        if system_msg:
-            messages.append({"role": "system", "content": system_msg})
-        messages.append({"role": "user", "content": prompt})
 
-        kwargs = {
+        # ---- model capability detection ----
+        # Treat gpt-5 and other reasoning families as "no temperature/top_p/...".
+        # Adjust prefixes as OpenAI adds variants (e.g., gpt-5.1, gpt-5-reasoning, o3, o1, etc.)
+        REASONING_PREFIXES = ("gpt-5", "o1", "o3")
+        is_reasoning = any(model.startswith(p) for p in REASONING_PREFIXES)
+
+        # ---- build kwargs for Responses API ----
+        kwargs: Dict[str, Any] = {
             "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            "input": prompt,                 # you can also use `messages=[...]`
+            "max_output_tokens": max_output_tokens,
         }
+        if system_msg:
+            kwargs["instructions"] = system_msg
+        # if prompt_type in ("generation", "policy_update") and use_resp_fmt:
+        #     kwargs["response_format"] = {"type": "json_object"}
 
-        # Encourage strict JSON for JSON-demanding modes
-        if prompt_type in ("generation", "policy_update") and use_resp_fmt:
-            # response_format is supported by current chat models (e.g., gpt-4o family)
-            kwargs["response_format"] = {"type": "json_object"}
+        # Only include temperature if the model supports it
+        if not is_reasoning:
+            temp_val = self.parameters.get("temperature", self.parameters.get("llm_temperature", None))
+            if temp_val is not None:
+                kwargs["temperature"] = float(temp_val)
 
-        # Execute request
+        def _extract_text(resp) -> str:
+            # Prefer convenience property
+            content = getattr(resp, "output_text", None)
+            if content:
+                return content
+            # Fallback: dig the first textual piece out of structured output
+            output = getattr(resp, "output", None)
+            if isinstance(output, list) and output:
+                first = output[0]
+                cont = getattr(first, "content", None) or (first.get("content") if isinstance(first, dict) else None)
+                if isinstance(cont, list) and cont:
+                    text = getattr(cont[0], "text", None) or (cont[0].get("text") if isinstance(cont[0], dict) else None)
+                    if text:
+                        return text
+            return ""
+
+        # ---- call with graceful param stripping on 400s ----
         try:
-            resp = client.chat.completions.create(**kwargs)
-            content = resp.choices[0].message.content if resp and resp.choices else ""
+            resp = client.responses.create(**kwargs)
+            content = _extract_text(resp)
         except Exception as e:
-            # Convert hard API errors into a clear message while preserving flow
-            content = f"API_ERROR: {type(e).__name__}: {e}"
+            msg = str(e)
+            # If the server complains about specific params, strip and retry once.
+            retry = False
+            for p in ("temperature", "top_p", "presence_penalty", "frequency_penalty", "stop"):
+                if f"Unsupported parameter: '{p}'" in msg or f"'{p}' is not supported" in msg:
+                    kwargs.pop(p, None)
+                    retry = True
+            if retry:
+                try:
+                    resp = client.responses.create(**kwargs)
+                    content = _extract_text(resp)
+                except Exception as e2:
+                    content = f"API_ERROR: {type(e2).__name__}: {e2}"
+            else:
+                content = f"API_ERROR: {type(e).__name__}: {e}"
 
-        # Log and return
+        # ---- log & return ----
         self.parameters.setdefault("model_type", "openai")
         self.parameters.setdefault("model", model)
-        self._log_interaction(prompt_type, prompt, content, context or {})
-        return content
+        self._log_interaction(prompt_type, prompt, content or "", context or {})
+        return content or ""
