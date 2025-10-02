@@ -21,7 +21,6 @@ class PromptBuilder:
         self.goal = ""
         self.limit = None
         self.mode = ""
-        self.default_rules = {}
         self.header = ""
         self.robustness_threshold = 0.0
         self.number_of_candidates = 1
@@ -36,21 +35,18 @@ class PromptBuilder:
             self.reason_words_limit = 20
 
     def setup(self, inputs: Dict[str, Dict[str, Any]], goal: str, limit: Limit, 
-              robustness_threshold: float, default_rules: Dict[str, Any] = None, 
-              mode: str = None, random_search_limit: int = None, policy_update_frequency: int = None):
+              robustness_threshold: float,
+              mode: str = None, initial_random_search_count: int = None, generator_update_frequency: int = None):
         if mode is None:
             raise ValueError("Mode cannot be None.")
         else:
             self.mode = mode
-        if default_rules is None:
-            raise ValueError("default_rules cannot be None.")
-        else:
-            self.default_rules = default_rules
-        if random_search_limit is None or policy_update_frequency is None:
-            raise ValueError("Both random_search_limit and policy_update_frequency must be provided.")
 
-        self.random_search_limit = random_search_limit
-        self.policy_update_frequency = policy_update_frequency
+        if initial_random_search_count is None or generator_update_frequency is None:
+            raise ValueError("Both initial_random_search_count and generator_update_frequency must be provided.")
+
+        self.initial_random_search_count = initial_random_search_count
+        self.generator_update_frequency = generator_update_frequency
 
         self.inputs = inputs
         self.input_dimension = len(inputs)
@@ -118,8 +114,8 @@ class PromptBuilder:
 
         # Derive counts directly
         total_n = len(I)
-        warmup_n = self.random_search_limit
-        iter_block = self.policy_update_frequency
+        warmup_n = self.initial_random_search_count
+        iter_block = self.generator_update_frequency
 
         # STEP 1: Warm-up block
         warmup_lines: List[str] = []
@@ -204,7 +200,7 @@ class PromptBuilder:
         header = self._build_prompt_header()
         warmup_block, strategy_and_history_block = self._build_prompt_body(I, O, log_path)
         instructions = self.templates.get("llm_as_generator_training_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-        instructions = instructions.format(number_of_candidates=self.policy_update_frequency)
+        instructions = instructions.format(number_of_candidates=self.generator_update_frequency)
 
         if not instructions:
             raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_training_instructions').")
@@ -216,7 +212,7 @@ class PromptBuilder:
         try:
             body = tmpl.format(
                 warmup_block=warmup_block,
-                number_of_candidates=self.policy_update_frequency,
+                number_of_candidates=self.generator_update_frequency,
                 strategy_and_history_block=strategy_and_history_block,
                 instructions=instructions,
             )

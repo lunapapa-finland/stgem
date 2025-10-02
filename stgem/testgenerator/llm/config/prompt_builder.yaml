@@ -18,8 +18,9 @@ llm_as_generator_body: |
 
 llm_as_generator_training_instructions: |
   "Given all the information in the context section,
-  your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate next new test case.
-  Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test cases in independent calls."
+  your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate the next new test case.
+  Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test cases in independent calls. 
+  If no critical test case is found in these {number_of_candidates} test cases, you will be asked to update the strategies again based on all history of test cases and search strategiesso far."
 
   Return ONLY: the updated any size n of free-form strategies JSON object with this schema:
   {{
@@ -29,7 +30,7 @@ llm_as_generator_training_instructions: |
 
 llm_as_generator_generation_instructions: |
   "Given all the information in the Context section, 
-  Your task is to propose exactly {number_of_candidates} next input vector that could be the critical test using the latest version of strategies only."
+  Your task is to propose exactly {number_of_candidates} new test case vector that could be the critical test, using only the latest version of strategies. If the any input is float, please randomly consider extending or reducing digits to diversify the candidates."
 
   Return ONLY: a valid JSON object with this schema:
   {{
@@ -38,6 +39,7 @@ llm_as_generator_generation_instructions: |
     "reason": "<max {reason_words_limit} words>"
   }}
   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
+
 llm_as_policy_updater_training: |
   Instructions: You will update numeric parameters of a series fixed-rules based policies used to guide candidate generation. The updated values should be within the specified ranges.
   Return ONLY: a valid JSON object with updated policy parameters.
@@ -50,10 +52,10 @@ llm_as_policy_updater_training: |
 #    - For llmgenerator, the process should be:
 #       1. initial random search based on the total propotion
 #       2. Train first time, given the header, free-form policy prompt(initial empty strategies), and all history of inputs and real robustness so far; Ask for a series of search strategies, controlled by versions locallly in JSONL file.
-#       3. freeze the responsed strategies for next 'policy_update_frequency' iterations to ask LLM for next candidate per request(in totol, there will be 'policy_update_frequency' iterations). In each request, we provide the header, generation prompt, best k inputs and real robustness pairs so far(Recalculated before each request); Ask for {number_of_candidates} next input vector, estimated robustness and the reason(limited to 20 words, should be configuable in parameters.py) from LLM. Then it will be exectued and evaluated by the TSG in current code structure and recorded in search space automatically.
-#       4. After 'policy_update_frequency' iterations, we will do step 2 again, but this time, we provide the header, free-form policy prompt(with history of strategies given be LLM before, controlled by versions in JSONL file.), and all history of inputs and real robustness so far; Ask for free-form strategies updates. then repeat step 3 and 4 until budget is used up.
+#       3. freeze the responsed strategies for next 'generator_update_frequency' iterations to ask LLM for next candidate per request(in totol, there will be 'generator_update_frequency' iterations). In each request, we provide the header, generation prompt, best k inputs and real robustness pairs so far(Recalculated before each request); Ask for {number_of_candidates} next input vector, estimated robustness and the reason(limited to 20 words, should be configuable in parameters.py) from LLM. Then it will be exectued and evaluated by the TSG in current code structure and recorded in search space automatically.
+#       4. After 'generator_update_frequency' iterations, we will do step 2 again, but this time, we provide the header, free-form policy prompt(with history of strategies given be LLM before, controlled by versions in JSONL file.), and all history of inputs and real robustness so far; Ask for free-form strategies updates. then repeat step 3 and 4 until budget is used up.
 #    - For llmpolicyupdater, the process should be:
 #       1. initial random search based on the total propotion
 #       2. Train first time, given the header, fixed-rules based policy prompt(initial not empty, with rules and default values), and all history of inputs and real robustness so far; Ask for a value twisting of each rules only based on the given history of inputs and real robustness(I know the initial pairs are not generated by local sampler based on fixed rule based policies, but it does not matter, LLM can give suggestions to change rule value or not based on its evaluations), controlled by versions locallly in JSONL file.
-#       3. freeze the responsed rule values for next 'policy_update_frequency' iterations to ask local sampler for next candidate per iteration which in total, is 'policy_update_frequency' iterations. In each iteration, sampler will use the fixed rules to generate next candidate input; Then it will be exectued and evaluated by the TSG in current code structure and recorded in search space automatically.
-#       4. After 'policy_update_frequency' iterations, we will do step 2 again, but this time, we provide the header, fixed-rules based policy prompt(with history of rule values given be LLM before, controlled by versions in JSONL file.), and all history of inputs and real robustness so far; Ask for a value twisting of each rule's value only based on the given history of inputs and real robustness; then repeat step 3 and 4 until budget is used up.
+#       3. freeze the responsed rule values for next 'generator_update_frequency' iterations to ask local sampler for next candidate per iteration which in total, is 'generator_update_frequency' iterations. In each iteration, sampler will use the fixed rules to generate next candidate input; Then it will be exectued and evaluated by the TSG in current code structure and recorded in search space automatically.
+#       4. After 'generator_update_frequency' iterations, we will do step 2 again, but this time, we provide the header, fixed-rules based policy prompt(with history of rule values given be LLM before, controlled by versions in JSONL file.), and all history of inputs and real robustness so far; Ask for a value twisting of each rule's value only based on the given history of inputs and real robustness; then repeat step 3 and 4 until budget is used up.

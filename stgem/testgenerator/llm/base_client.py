@@ -24,11 +24,13 @@ class LLMClientBase:
         self.parameters = merge_dictionary(parameters, self.default_parameters)
         self.prompt_builder: PromptBuilder | None = None
         self._interaction_id = 0
+        self.inputs_dim = None
 
     def __str__(self):
         return f"{self.__class__.__name__}(type={self.parameters.get('model_type')}_{self.parameters.get('model')})"
 
-    def setup(self, prompt_builder: PromptBuilder | None = None):
+    def setup(self, prompt_builder: PromptBuilder | None = None, inputs_dim: int = 0):
+        self.inputs_dim = inputs_dim
         self.prompt_builder = prompt_builder
         self._interaction_id = 0
         # Resolve per-run logging path using UUID and optional user-provided base
@@ -89,42 +91,35 @@ class LLMClientBase:
         try:
             obj = json.loads(response)
             if isinstance(obj, dict):
-                return {"strategy": obj}
+                return obj
+        except json.JSONDecodeError:
+            raise ValueError("Failed to parse search strategy response: invalid JSON.")
         except Exception:
-            pass
-        # Fallback: return raw string as strategy1
-        return {"strategy": {"strategy1": response.strip()}}
+            raise ValueError("Failed to parse search strategy response.")
+     
 
     def parse_generation_next_response(self, response: str) -> dict:
-        import random
-        import re
-        # Try JSON first
+
         try:
-            if response.strip().startswith("{"):
-                obj = json.loads(response)
-                if isinstance(obj, dict) and "input" in obj:
-                    vec = obj.get("input")
-                    est = obj.get("est_r", 0.5)
-                    reason = obj.get("reason", "")
-                    return {"input": vec, "est_r": float(est), "reason": reason}
+            obj = json.loads(response)
+            if isinstance(obj, dict):
+                expected_keys = {"input", "est_r", "reason"}
+                if set(obj.keys()) != expected_keys:
+                    raise ValueError("Response JSON must contain exactly the keys: 'input', 'est_r', and 'reason'.")
+                else:
+                    obj["input"] = [float(x) for x in obj["input"]]
+                    obj["est_r"] = float(obj["est_r"])
+                    return obj
+            else:
+                raise ValueError("Response JSON must be a dictionary.")
+        except json.JSONDecodeError:
+            raise ValueError("Failed to parse generation next response: invalid JSON.")
         except Exception:
-            pass
-        # Otherwise parse floats
-        nums = re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", response)
-        d = getattr(self.prompt_builder, "input_dimension", 1) if self.prompt_builder is not None else 1
-        if len(nums) >= d + 1:
-            try:
-                floats = [float(n) for n in nums]
-                vec = floats[:d]
-                est = float(floats[d])
-                return {"input": vec, "est_r": est}
-            except ValueError:
-                pass
-        vec = [random.uniform(-1.0, 1.0) for _ in range(d)]
-        return {"input": vec, "est_r": 0.5}
+            raise ValueError("Failed to parse generation next response.")
+
 
     def _log_interaction(self, prompt_type: str, prompt: str, response: str, context: Dict[str, Any] | None = None):
-        path = self.parameters.get("log_jsonl_path", "llm_interactions.jsonl")
+        path = self.parameters.get("log_jsonl_path")
         try:
             # Ensure directory exists
             dname = os.path.dirname(path)

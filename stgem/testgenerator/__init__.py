@@ -70,18 +70,11 @@ class TestGenerator:
     def get_models(self):
         return self.models
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs):
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0):
         raise NotImplementedError
 
-    def train_on_search_space(self, remaining: float = 1.0, **kwargs):
-        """Call train() with full history and any extra context kwargs.
-
-        Extra kwargs allow callers (like TestSuiteGenerators) to pass
-        metadata such as {"is_training": True, "origin": "LLM_TestSuiteGenerator",
-        "role": "LLM_as_Generator"} that downstream components (e.g., LLM client)
-        can use for logging/classification.
-        """
-        return self.train(self.search_space.known_inputs(), self.search_space.known_outputs(), remaining, **kwargs)
+    def train_on_search_space(self, remaining: float = 1.0):
+        return self.train(self.search_space.known_inputs(), self.search_space.known_outputs(), remaining)
 
     def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float]:
         raise NotImplementedError

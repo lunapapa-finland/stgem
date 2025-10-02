@@ -17,7 +17,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
     - Phase 1: initial random search for a fraction of the budget.
     - Phase 2: use LLM generator for all subsequent steps.
-    - Policy updates: trigger after every `policy_update_frequency` executed LLM steps.
+    - Policy updates: trigger after every `generator_update_frequency` executed LLM steps.
       The first LLM usage does NOT train (initial policy is set up by generator/model on setup()).
 
     All policy content (initial/rethink prompts, parsing) lives in the generator/model.
@@ -61,7 +61,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self._total_steps_executed: int = 0
 
         # Flags used by ExploreExploitOneGoal.step()
-        self.perform_llm_generator_policy_update: bool = False
+        self.perform_llm_generator_update: bool = False
         self.perform_generator_training: bool = False
         self.not_trained_count: int = 0
 
@@ -102,12 +102,12 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
 
         # -------- LLM generator wiring --------
-        if self.policy_update_frequency is None:
-            raise ValueError("The parameter 'policy_update_frequency' must be specified for LLM test suite generator.")
-        if not isinstance(self.policy_update_frequency, int):
-            raise ValueError("The parameter 'policy_update_frequency' must be an integer.")
-        if self.policy_update_frequency < 1:
-            raise ValueError("'policy_update_frequency' must be >= 1.")
+        if self.generator_update_frequency is None:
+            raise ValueError("The parameter 'generator_update_frequency' must be specified for LLM test suite generator.")
+        if not isinstance(self.generator_update_frequency, int):
+            raise ValueError("The parameter 'generator_update_frequency' must be an integer.")
+        if self.generator_update_frequency < 1:
+            raise ValueError("'generator_update_frequency' must be >= 1.")
         if self.generator_type not in ["LLM_as_Generator", "LLM_as_Policy_Updater"]:
             raise ValueError(f"Unknown generator_type '{self.generator_type}'. Must be 'LLM_as_Generator' or 'LLM_as_Policy_Updater'.")
         if self.generator_type == "LLM_as_Generator":
@@ -123,34 +123,26 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 prompt_parameters=self.prompt_parameters,
             )
 
-        if isinstance(self.limit, CombinedLimit): 
-            resource_limits, goal_limits = self.limit.get_limits()
-            search_limit_count = round((1 - self.random_search_limit) * resource_limits.get_limit("executed_tests"))
-        else:
-            search_limit_count = round((1 - self.random_search_limit) * self.limit.get_limit("executed_tests"))
-        
-        self.llm_generator.setup(sut=self.sut, search_space=self.search_space, 
-                                 limit = self.limit, goal = self.goal, 
+        try:
+            if isinstance(self.limit, CombinedLimit): 
+                resource_limits, goal_limits = self.limit.get_limits()
+                initial_random_search_count = round((1 - self.random_search_limit) * resource_limits.get_limit("executed_tests"))
+            else:
+                initial_random_search_count = round((1 - self.random_search_limit) * self.limit.get_limit("executed_tests"))
+        except Exception as e:
+            raise RuntimeError(f"Currently only supports limit object which include 'executed_tests': {e}")
+
+
+        self.llm_generator.setup(sut=self.sut, search_space=self.search_space,
+                                 limit=self.limit, goal=self.goal,
                                  robustness_threshold=self.robustness_threshold, 
-                                 random_search_limit=search_limit_count,
-                                 policy_update_frequency = self.policy_update_frequency
+                                 initial_random_search_count=initial_random_search_count,
+                                 generator_update_frequency=self.generator_update_frequency
                                  )
 
         # Informative log: show per-run UUID and resolved log paths (interactions/strategy/policy)
-        try:
-            client = getattr(self.llm_generator, "client", None)
-            cparams = getattr(client, "parameters", {}) if client is not None else {}
-            run_id = cparams.get("run_id")
-            logging.info(
-                f"LLM run initialized: run_id={run_id}\n"
-            )
-            # Extra debug for limits state at init
-            try:
-                logging.debug(f"LLM TSG init: limit.used={self.limit.used()} limits={self.limit.limits}")
-            except Exception:
-                pass
-        except Exception:
-            pass
+        logging.info(f"LLM run initialized: run_id={self.llm_generator.client.parameters.get('run_id')}\n")
+
 
         # Cadence/reset
         self._llm_steps_since_update = 0
@@ -159,13 +151,10 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self._trained_this_step = False
         self._total_steps_executed = 0
 
-        self.perform_llm_generator_policy_update = False
+        self.perform_llm_generator_update = False
         self.perform_generator_training = False
         self.not_trained_count = 0
 
-    def set_generator(self, random_generator=None, generator=None):
-        # Managed internally
-        raise NotImplementedError()
 
     def select_generator(self):
         # Reset per-iteration markers (finalize_step will set them based on what happens this round)
@@ -179,7 +168,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         except Exception:
             pass
         if rem > self.random_search_limit:
-            self.perform_llm_generator_policy_update = False
+            self.perform_llm_generator_update = False
             self.perform_generator_training = False
             try:
                 logging.debug("LLM TSG select_generator: using RANDOM generator phase")
@@ -190,12 +179,12 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         # Phase 2 — LLM generator
         self._selected_llm_this_step = True
 
-        # BUGFIX: Force initial training on first LLM selection
+        # Force initial training on first LLM selection
         first_llm_selection = (self._llm_steps_since_update == 0 and not self._trained_this_step)
         
         # If a multiple of frequency was reached on the previous iteration
         # OR this is the first time we're using the LLM, schedule training
-        self.perform_llm_generator_policy_update = self._training_due or first_llm_selection
+        self.perform_llm_generator_update = self._training_due or first_llm_selection
         self.perform_generator_training = self._training_due or first_llm_selection
 
         try:
@@ -208,9 +197,9 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
     def train_generator(self, generator):
         """
-        For LLM, training == request the generator/model to update its policy using history.
+        For LLM, training == request the generator/model to update its strategies/policy using history.
         """
-        if not self.perform_llm_generator_policy_update or isinstance(generator, RandomGenerator):
+        if not self.perform_llm_generator_update or isinstance(generator, RandomGenerator):
             self.not_trained_count += 1
             self._trained_this_step = False
             try:
@@ -219,13 +208,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 pass
             return {}
 
-        # Provide explicit context so downstream can classify/log properly
-        context = {
-            "is_training": True,
-            "origin": self.__class__.__name__,
-            "role": getattr(generator, "__class__", type(generator)).__name__,
-        }
-        perf = generator.train_on_search_space(remaining=self.limit.remaining(), **context)
+        perf = generator.train_on_search_space(remaining=self.limit.remaining())
         # Log both the completed LLM batch size and the global step index
         logging.info(
             f"LLM policy updated at global step {self._total_steps_executed} after {self._llm_steps_since_update} executed using LLM generator."
@@ -237,7 +220,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self._llm_steps_since_update = 0
 
         # Clear flags expected by parent loop
-        self.perform_llm_generator_policy_update = False
+        self.perform_llm_generator_update = False
         self.perform_generator_training = False
         self.not_trained_count = 0
         return perf
@@ -249,14 +232,14 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         We:
           - increment a global step counter (random + LLM),
           - count one LLM step if the LLM generator was used,
-          - when the count hits an exact multiple of policy_update_frequency,
+          - when the count hits an exact multiple of generator_update_frequency,
             mark that next iteration should train.
         """
         self._total_steps_executed += 1
 
         if self._selected_llm_this_step:
             self._llm_steps_since_update += 1
-            if self.policy_update_frequency > 0 and (self._llm_steps_since_update % self.policy_update_frequency) == 0:
+            if self.generator_update_frequency > 0 and (self._llm_steps_since_update % self.generator_update_frequency) == 0:
                 self._training_due = True
 
         return super().finalize_step(data, step_result)

@@ -1,27 +1,10 @@
 import json
-import os
-import importlib
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
-
+import importlib
 
 class OpenAIClient(LLMClientBase):
-    """OpenAI-backed client using the official Python SDK (>= 1.0).
-
-    Requirements:
-      - pip install openai>=1.0.0
-      - Set env OPENAI_API_KEY (or pass 'api_key' in parameters)
-
-    Parameters read (with defaults):
-      - model_type: "openai"
-      - model: "gpt-4o-mini"
-      - api_key: optional if env OPENAI_API_KEY is set
-      - base_url: optional custom endpoint
-    - llm_temperature or temperature: default 0.7
-    - max_output_tokens (preferred) or max_completion_tokens/max_tokens (mapped) : default 512
-    - use_response_format_json: default True (for JSON-only modes)
-    """
 
     def _ensure_client(self):
         if getattr(self, "_client", None) is not None:
@@ -36,7 +19,7 @@ class OpenAIClient(LLMClientBase):
 
         api_key = self.parameters.get("api_key") or os.environ.get("OPENAI_API_KEY")
         if not api_key:
-            raise RuntimeError("OPENAI_API_KEY not set. Provide via env or client parameters.")
+            raise RuntimeError("OPENAI_API_KEY not set. Provide via env vars.")
 
         base_url = self.parameters.get("base_url")
         if base_url:
@@ -44,100 +27,110 @@ class OpenAIClient(LLMClientBase):
         else:
             self._client = OpenAI(api_key=api_key)
         return self._client
+    def _as_dict(self, resp: Any) -> Dict[str, Any]:
+        if isinstance(resp, dict):
+            return resp
+        if hasattr(resp, "to_dict"):
+            return resp.to_dict()
+        if hasattr(resp, "model_dump"):
+            return resp.model_dump()
+        if hasattr(resp, "model_dump_json"):
+            return json.loads(resp.model_dump_json())
+        raise TypeError(f"Unsupported response type: {type(resp).__name__}")
 
-    def _classify_prompt_type(self, context: Dict[str, Any] | None) -> str:
-        ctx = context or {}
-        if bool(self.parameters.get("context_only_classification", True)):
-            if ctx.get("prompt_type"):
-                return str(ctx.get("prompt_type")).lower()
-            if ctx.get("is_training") is True:
-                role = str(ctx.get("role") or "").lower()
-                return "policy_update" if "policy_updater" in role else "strategy_update"
-            return "generation"
-        # fallback legacy mode
-        return "generation"
+    def _extract_text(self, resp: Any) -> Optional[str]:
+        # Responses SDK convenience
+        if hasattr(resp, "output_text"):
+            txt = getattr(resp, "output_text")
+            if isinstance(txt, str) and txt.strip():
+                return txt
+
+        data = self._as_dict(resp)
+
+        # New Responses shape
+        try:
+            return data["output"][0]["content"][0]["text"]
+        except Exception:
+            pass
+
+        # Legacy chat.completions shape
+        try:
+            return data["choices"][0]["message"]["content"]
+        except Exception:
+            pass
+
+        return None
+
+    def _extract_response_data(self, resp) -> Dict[str, Any]:
+        text = self._extract_text(resp)  # <-- fixed
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Failed to extract text from OpenAI response.")
+
+        data = self._as_dict(resp)
+        metadata = {
+            "created_at": data.get("created_at", ""),
+            "model": data.get("model", ""),
+            "status": data.get("status", ""),
+            "usage": data.get("usage", {}),
+            "temperature": data.get("temperature"),
+            "top_p": data.get("top_p"),
+            "tool_choice": data.get("tool_choice"),
+        }
+        return {"text": text, "metadata": metadata}
 
     def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> str:
         client = self._ensure_client()
-        prompt_type = self._classify_prompt_type(context)
+        context = {} if context is None else context  # <-- guard
 
-        # ---- config ----
-        model = self.parameters.get("model", "gpt-4o-mini")
-        # Responses API token cap (prefer max_output_tokens)
-        if self.parameters.get("max_output_tokens") is not None:
-            max_output_tokens = int(self.parameters.get("max_output_tokens"))
-        elif self.parameters.get("max_completion_tokens") is not None:
-            max_output_tokens = int(self.parameters.get("max_completion_tokens"))
-        elif self.parameters.get("max_tokens") is not None:
-            max_output_tokens = int(self.parameters.get("max_tokens"))
-        else:
-            max_output_tokens = 512
+        prompt_type = "training" if context.get("is_training") is True else "generation"
 
-        use_resp_fmt = bool(self.parameters.get("use_response_format_json", True))
-        system_msg = self.parameters.get("system_message")
+        # Guard max_output_tokens
+        try:
+            max_output_tokens = int(self.max_output_tokens) if self.max_output_tokens is not None else 1024
+        except (TypeError, ValueError):
+            max_output_tokens = 1024
 
-        # ---- model capability detection ----
-        # Treat gpt-5 and other reasoning families as "no temperature/top_p/...".
-        # Adjust prefixes as OpenAI adds variants (e.g., gpt-5.1, gpt-5-reasoning, o3, o1, etc.)
+        model_name = getattr(self, "model", "") or ""
         REASONING_PREFIXES = ("gpt-5", "o1", "o3")
-        is_reasoning = any(model.startswith(p) for p in REASONING_PREFIXES)
+        is_reasoning = any(model_name.startswith(p) for p in REASONING_PREFIXES)
 
-        # ---- build kwargs for Responses API ----
         kwargs: Dict[str, Any] = {
-            "model": model,
-            "input": prompt,                 # you can also use `messages=[...]`
+            "model": model_name,
+            "input": prompt,
             "max_output_tokens": max_output_tokens,
+            "prompt_cache_key": self.run_id,
         }
-        if system_msg:
-            kwargs["instructions"] = system_msg
-        # if prompt_type in ("generation", "policy_update") and use_resp_fmt:
-        #     kwargs["response_format"] = {"type": "json_object"}
+        if not is_reasoning and getattr(self, "llm_temperature", None) is not None:
+            try:
+                kwargs["temperature"] = float(self.llm_temperature)
+            except (TypeError, ValueError):
+                pass
 
-        # Only include temperature if the model supports it
-        if not is_reasoning:
-            temp_val = self.parameters.get("temperature", self.parameters.get("llm_temperature", None))
-            if temp_val is not None:
-                kwargs["temperature"] = float(temp_val)
-
-        def _extract_text(resp) -> str:
-            # Prefer convenience property
-            content = getattr(resp, "output_text", None)
-            if content:
-                return content
-            # Fallback: dig the first textual piece out of structured output
-            output = getattr(resp, "output", None)
-            if isinstance(output, list) and output:
-                first = output[0]
-                cont = getattr(first, "content", None) or (first.get("content") if isinstance(first, dict) else None)
-                if isinstance(cont, list) and cont:
-                    text = getattr(cont[0], "text", None) or (cont[0].get("text") if isinstance(cont[0], dict) else None)
-                    if text:
-                        return text
-            return ""
-
-        # ---- call with graceful param stripping on 400s ----
         try:
             resp = client.responses.create(**kwargs)
-            content = _extract_text(resp)
+            response_data = self._extract_response_data(resp)
+            content = response_data["text"]
+            context.update(response_data["metadata"])
         except Exception as e:
             msg = str(e)
-            # If the server complains about specific params, strip and retry once.
             retry = False
             for p in ("temperature", "top_p", "presence_penalty", "frequency_penalty", "stop"):
                 if f"Unsupported parameter: '{p}'" in msg or f"'{p}' is not supported" in msg:
                     kwargs.pop(p, None)
                     retry = True
+
             if retry:
                 try:
                     resp = client.responses.create(**kwargs)
-                    content = _extract_text(resp)
+                    response_data = self._extract_response_data(resp)
+                    content = response_data["text"]
+                    context.update(response_data["metadata"])
                 except Exception as e2:
                     content = f"API_ERROR: {type(e2).__name__}: {e2}"
+                    context["error"] = content
             else:
                 content = f"API_ERROR: {type(e).__name__}: {e}"
+                context["error"] = content
 
-        # ---- log & return ----
-        self.parameters.setdefault("model_type", "openai")
-        self.parameters.setdefault("model", model)
-        self._log_interaction(prompt_type, prompt, content or "", context or {})
-        return content or ""
+        self._log_interaction(prompt_type, prompt, content, context)
+        return content

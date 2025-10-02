@@ -566,7 +566,11 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
     return tsg_parameters
 
 
-def get_LLM_parameters(identifier, execution_budget=None):
+def get_LLM_parameters(identifier, execution_budget=None, random_search_proportion=0.1, llm_training_frequency: float = 0.1):
+
+    assert 0.0 <= llm_training_frequency <= 1.0, "llm_training_frequency must be in [0.0, 1.0]"
+    assert 0.0 <= random_search_proportion < 1.0, "random_search_proportion must be in [0.0, 1.0)"
+
 
     import os  # Import here to avoid global import
 
@@ -586,48 +590,15 @@ def get_LLM_parameters(identifier, execution_budget=None):
     if random_search is not None and random_search not in ["uniform", "lhs"]:
         raise ValueError(f"Unsupported initial random search '{random_search}'.")
 
-    random_search_proportion = 0.1 # 10% of the budget for initial random search
+    random_search_proportion = random_search_proportion # 10% of the budget for initial random search
     lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
 
     # --- Generator parameters (local policy / sampler knobs) ---
     # These control how candidates are sampled locally and what history is summarized.
-    # NOTE: Do not confuse generator 'sampler_temperature' with the LLM API 'llm_temperature' in client parameters.
     generator_parameters = {
-        # Generator: number of best candidates used per iteration to summarize history in prompts/sampling
-        "k": 20,
-        # Generator/Policy knob (LOCAL SAMPLER): exploration temperature (NOT the LLM API temp)
+        #Policy knob (LOCAL SAMPLER): exploration temperature (NOT the LLM API temp)
         "default_policy_for_llm_as_policy_updater": {
-            # Range clamped at runtime to [0.1, 5.0]. Higher = more exploratory local proposals.
-            "sampler_temperature": {
-                "value": 1.0,
-                "range": [0.1, 5.0]
-            },
-            # Generator/Policy knob: weight of exploring vs exploiting best-so-far
-            "exploration_weight": {
-                "value": 0.5,
-                "range": [0.0, 1.0]
-            },
-            # Generator/Policy knob: focus near boundaries of the normalized input space
-            "boundary_focus": {
-                "value": 0.2,
-                "range": [0.0, 1.0]
-            },
-            # Generator/Policy knob: local perturbation magnitude in normalized units
-            "perturbation_scale": {
-                "value": 0.1,
-                "range": [0.0, 1.0]
-            },
-            # Generator/Policy knob: bias toward selecting top-scoring candidates
-            "selection_pressure": {
-                "value": 0.8,
-                "range": [0.0, 1.0]
-            }
-        },
-        "default_strategy_for_llm_as_generator": {
-            "strategy1": "test1",
-            "strategy2": "test2",
         }
-
     }
 
     # --- Client parameters (LLM API communication & logging) ---
@@ -641,7 +612,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # Client/API: LLM sampling temperature (NOT the generator sampler temperature)
         "llm_temperature": 0.7,
         # Client/API: token and sampling controls
-        "max_tokens": 500000,
+        "max_output_tokens": 500000,
         "top_p": 1.0,
         "frequency_penalty": 0.0,
         "presence_penalty": 0.0,
@@ -657,40 +628,19 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "interaction_log_filename": "llm_interactions.jsonl",
         # Logging: version filenames (resolved to full paths with run_id at setup time)
         "strategy_version_log_filename": "llm_strategy_versions.jsonl",
-        "policy_version_log_filename": "llm_policy_versions.jsonl",
+        # "policy_version_log_filename": "llm_policy_versions.jsonl",
         # Logging: organize logs under <log_base_dir>/<run_id>/ by default
         "use_uuid_subdir": True,
         # Logging: supply a fixed run_id (UUID string) or leave None to auto-generate
         "run_id": None,
-        # Client/API: toggle real API usage (False keeps the mock client)
-        "use_real_api": False,
     }
 
     # --- Prompt parameters (prompt building & constraint summaries) ---
     prompt_parameters = {
         # Prompt: path to YAML template with header/body for different prompt types
         "yaml_path": "./stgem/testgenerator/llm/config/prompt_builder.yaml",
-        # Prompt: enforce simple JSON schema checks (length, ranges) on LLM outputs
-        "enforce_json_schema": True,
         # Prompt: cap the number of words the model may use in the 'reason' field per candidate
         "reason_words_limit": 20,
-        # Prompt: policy rules to inform LLM and to post-repair candidates (time-series, correlations)
-        # Defaults keep behavior unchanged; override per benchmark as needed.
-        "policy_rules": {
-            # Rules: infer time groups via name prefix+index (e.g., y0, y1, ...)
-            "group_by_prefix": True,
-            # Rules: cap per-step change in normalized space; None disables
-            "max_step_change": None,
-            # Rules: enable monotonic trend enforcement within time groups
-            "monotonic": False,
-            # Rules: trend direction if monotonic (None | "increasing" | "decreasing")
-            "monotonic_trend": None,
-            # Rules: hard projection vs soft nudging for monotonicity violations
-            "monotonic_hard": True,
-            # Rules: soft correlation hints by prefix, e.g., [("throttle", "speed")]
-            "positive_correlation_prefixes": [],
-            "negative_correlation_prefixes": [],
-        },
     }
 
     # --- Identifier-specific overrides ---
@@ -699,19 +649,12 @@ def get_LLM_parameters(identifier, execution_budget=None):
             client_parameters.update({
                 "model_type": "openai",
                 # Do NOT hardcode secrets; rely on env var OPENAI_API_KEY
-                "api_key": os.getenv("OPENAI_API_KEY", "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"),
+                "api_key": os.getenv("OPENAI_API_KEY"),
                 # Default to a current JSON-capable model; override as needed
                 "model": "gpt-5",
                 # Encourage strict JSON in responses for generation/policy prompts
                 "use_response_format_json": True,
             })
-        case "mock":
-            client_parameters.update({
-                "model_type": "default",
-                "model": "MockModel",
-                "use_real_api": False,
-            })
-                
         case "default":
             # Already set as defaults
             pass
@@ -729,10 +672,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "random_search": random_search,
         # TSG: number of LHS samples for the initial phase (derived from budget)
         "lhs_samples": lhs_samples,
-        # TSG: how often to ask the LLM to update policy/strategy after the random phase
-        "policy_update_frequency": max(10, int((1 - random_search_proportion) * execution_budget / 5)),
+        # TSG: how often to 'update' LLM generator(update strategy or policy) after the random phase
+        "generator_update_frequency": min(100, int((1 - random_search_proportion) * execution_budget * llm_training_frequency)),
         # TSG: LLM mode (default: policy updater). Tests may override this.
-        "generator_type": "LLM_as_Policy_Updater",  # or "LLM_as_Generator"
+        "generator_type": "LLM_as_Generator",  # or "LLM_as_Policy_Updater"
 
         # Grouped sub-parameters
         "generator_parameters": generator_parameters,
