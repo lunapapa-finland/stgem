@@ -594,7 +594,6 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
     lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
 
     # --- Generator parameters (local policy / sampler knobs) ---
-    # These control how candidates are sampled locally and what history is summarized.
     generator_parameters = {
         #Policy knob (LOCAL SAMPLER): exploration temperature (NOT the LLM API temp)
         "default_policy_for_llm_as_policy_updater": {
@@ -612,23 +611,20 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
         # Client/API: LLM sampling temperature (NOT the generator sampler temperature)
         "llm_temperature": 0.7,
         # Client/API: token and sampling controls
-        "max_output_tokens": 4096,
+        "max_output_tokens": 500000,
         "top_p": 1.0,
         "frequency_penalty": 0.0,
         "presence_penalty": 0.0,
-        "n": 1,
-        "stop": None,
-        # Client/API: network robustness
-        "timeout": 60,
-        "retries": 3,
-        "retry_delay": 5,
+        "reasoning": {
+            "effort": "medium"
+        },
+        "base_url" : None,  # For custom endpoints (e.g., Azure)
         # Logging: base directory for per-run logs (a UUID subdir is created by default)
         "log_base_dir": "./runs",
         # Logging: interactions log filename (inside the run_id directory by default)
         "interaction_log_filename": "llm_interactions.jsonl",
         # Logging: version filenames (resolved to full paths with run_id at setup time)
         "strategy_version_log_filename": "llm_strategy_versions.jsonl",
-        # "policy_version_log_filename": "llm_policy_versions.jsonl",
         # Logging: organize logs under <log_base_dir>/<run_id>/ by default
         "use_uuid_subdir": True,
         # Logging: supply a fixed run_id (UUID string) or leave None to auto-generate

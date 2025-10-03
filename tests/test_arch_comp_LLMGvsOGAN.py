@@ -49,14 +49,14 @@ def dynamic_import_models():
 
 def test_arch_comp_LLMGvsOGAN():
     # initialize the generator type
-    generator_type = "OGAN_as_Generator"  # 'OGAN_as_Generator'  or 'LLM_as_Generator'
+    generator_type = "LLM_as_Generator"  # 'OGAN_as_Generator'  or 'LLM_as_Generator'
 
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
-    target_sut_names = ["CC"]
-    target_requirements = ["CCX"]
+    target_sut_names = ["NN"]
+    target_requirements = ["NNB"]
     execution_budget = 1500
-    seeds = range(1, 11) 
+    seeds = range(1, 2) 
 
 
 
@@ -74,7 +74,7 @@ def test_arch_comp_LLMGvsOGAN():
                              # same initial random search proportion as OGAN
                              # change to openai_lhs for real LLM
                              # use mock_lhs for testing with mock LLM
-                            tsg_parameters = get_llm_parameters(identifier="default_lhs", execution_budget=execution_budget, random_search_proportion = 0.05, llm_training_frequency = 0.05)
+                            tsg_parameters = get_llm_parameters(identifier="openai_lhs", execution_budget=execution_budget, random_search_proportion = 0.05, llm_training_frequency = 0.05)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
                             tsg_class = LLM_TestSuiteGenerator
@@ -107,7 +107,7 @@ def test_arch_comp_LLMGvsOGAN():
                             if os.path.isfile(parse_script_path):
                                 try:
                                     result = subprocess.run(
-                                        ["python3", parse_script_path, os.path.join(results_dir)],
+                                        ["python3", parse_script_path, results_dir],
                                         check=True,
                                         capture_output=True,
                                         text=True

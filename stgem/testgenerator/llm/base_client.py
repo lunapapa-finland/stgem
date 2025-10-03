@@ -7,7 +7,7 @@ import uuid
 from stgem.util import merge_dictionary
 from stgem.testgenerator.llm.promptbuilder import PromptBuilder
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
-
+import re
 
 class LLMClientBase:
     """Base interface for LLM clients.
@@ -80,6 +80,26 @@ class LLMClientBase:
                     self.prompt_builder.parameters["policy_version_log_full_path"] = self.parameters.get("policy_version_log_full_path")
         except Exception:
             pass
+    @staticmethod
+    def _sanitize_model_json(s: str) -> str:
+        s = s.strip()
+
+        # 1) Strip triple backtick fences if present
+        if s.startswith("```"):
+            # remove leading ```... and trailing ```
+            s = re.sub(r"^```(?:json)?\s*", "", s, flags=re.IGNORECASE)
+            s = re.sub(r"\s*```$", "", s)
+
+        # 2) Keep only the outermost {...} block if there’s chatter around it
+        start, end = s.find("{"), s.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            s = s[start:end+1]
+
+        # 3) Fix invalid backslash escapes: \X where X not in valid JSON escapes
+        # (valid set: " \ / b f n r t u)
+        s = re.sub(r'\\(?!["\\/bfnrtu])', r'\\\\', s)
+
+        return s
 
     # Subclasses must implement
     def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> str:  # pragma: no cover - abstract
@@ -89,7 +109,7 @@ class LLMClientBase:
     def parse_search_strategy_response(self, response: str) -> dict:
         # Prefer a JSON object with keys like strategy1, strategy2
         try:
-            obj = json.loads(response)
+            obj = json.loads(self._sanitize_model_json(response))
             if isinstance(obj, dict):
                 return obj
         except json.JSONDecodeError:
@@ -101,7 +121,7 @@ class LLMClientBase:
     def parse_generation_next_response(self, response: str) -> dict:
 
         try:
-            obj = json.loads(response)
+            obj = json.loads(self._sanitize_model_json(response))
             if isinstance(obj, dict):
                 expected_keys = {"input", "est_r", "reason"}
                 if set(obj.keys()) != expected_keys:

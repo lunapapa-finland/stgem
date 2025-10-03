@@ -22,7 +22,7 @@ class OpenAIClient(LLMClientBase):
         if not api_key:
             raise RuntimeError("OPENAI_API_KEY not set. Provide via env vars.")
 
-        base_url = self.parameters.get("base_url")
+        base_url = self.base_url
         if base_url:
             self._client = OpenAI(api_key=api_key, base_url=base_url)
         else:
@@ -47,21 +47,24 @@ class OpenAIClient(LLMClientBase):
                 return txt
 
         data = self._as_dict(resp)
-
-        # New Responses shape
         try:
-            return data["output"][0]["content"][0]["text"]
+            parts = []
+            for item in data.get("output", []) or []:
+                for c in item.get("content", []) or []:
+                    # Some SDKs use 'text', others 'value'
+                    t = c.get("text") or c.get("value")
+                    if isinstance(t, str):
+                        parts.append(t)
+            if parts:
+                return "".join(parts)
         except Exception:
             pass
 
-        # Legacy chat.completions shape
+        # Legacy chat.completions
         try:
             return data["choices"][0]["message"]["content"]
         except Exception:
-            pass
-
-        return None
-
+            return None
     def _extract_response_data(self, resp) -> Dict[str, Any]:
         text = self._extract_text(resp)  # <-- fixed
         if not isinstance(text, str) or not text.strip():
@@ -111,10 +114,12 @@ class OpenAIClient(LLMClientBase):
         prompt_type = "training" if context.get("is_training") is True else "generation"
 
 
-        max_output_tokens = (512 if not context.get("is_training") else self.max_output_tokens)
+        max_output_tokens =  self.max_output_tokens
 
-
-        model_name = getattr(self, "model", "") or ""
+        if getattr(self, "model", None) is not None:
+            model_name = self.model
+        else:
+            raise ValueError("Model name must be specified in parameters.")
         REASONING_PREFIXES = ("gpt-5", "o1", "o3")
         is_reasoning = any(model_name.startswith(p) for p in REASONING_PREFIXES)
 
@@ -127,7 +132,7 @@ class OpenAIClient(LLMClientBase):
         }
 
         if is_reasoning:
-            kwargs["reasoning"] = {"effort": "minimal"}  # dict, not string
+            kwargs["reasoning"] = self.reasoning
         elif getattr(self, "llm_temperature", None) is not None:
             try:
                 kwargs["temperature"] = float(self.llm_temperature)
