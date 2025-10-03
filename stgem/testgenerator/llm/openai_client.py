@@ -3,6 +3,7 @@ from typing import Dict, Any, Optional
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
 import importlib
+import os
 
 class OpenAIClient(LLMClientBase):
 
@@ -68,7 +69,11 @@ class OpenAIClient(LLMClientBase):
 
         data = self._as_dict(resp)
         metadata = {
-            "created_at": data.get("created_at", ""),
+            "id": data.get("id", ""),
+            "object": data.get("object", ""),
+            "created": data.get("created", ""),
+            "instruction": data.get("instruction", ""),
+            "previous_response_id": data.get("previous_response_id", ""),
             "model": data.get("model", ""),
             "status": data.get("status", ""),
             "usage": data.get("usage", {}),
@@ -78,33 +83,64 @@ class OpenAIClient(LLMClientBase):
         }
         return {"text": text, "metadata": metadata}
 
+    def _add_response_format(self, kwargs: Dict[str, Any], dimension: int):
+        schema = {
+            "name": "next_candidate",
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "input": {"type": "array", "items": {"type": "number"},
+                            "minItems": dimension, "maxItems": dimension},
+                    "est_r": {"type": "number"},
+                    "reason": {"type": "string"}
+                },
+                "required": ["input","est_r","reason"]
+            }
+        }
+        kwargs["response_format"] = {"type": "json_schema", "json_schema": schema}
+        return kwargs
+
+    
     def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> str:
         client = self._ensure_client()
-        context = {} if context is None else context  # <-- guard
+        if context is None:
+            raise ValueError("Context must be provided.")
 
         prompt_type = "training" if context.get("is_training") is True else "generation"
 
-        # Guard max_output_tokens
-        try:
-            max_output_tokens = int(self.max_output_tokens) if self.max_output_tokens is not None else 1024
-        except (TypeError, ValueError):
-            max_output_tokens = 1024
+
+        max_output_tokens = (512 if not context.get("is_training") else self.max_output_tokens)
+
 
         model_name = getattr(self, "model", "") or ""
         REASONING_PREFIXES = ("gpt-5", "o1", "o3")
         is_reasoning = any(model_name.startswith(p) for p in REASONING_PREFIXES)
 
+        # check OPENAI API https://platform.openai.com/docs/api-reference/responses
         kwargs: Dict[str, Any] = {
             "model": model_name,
             "input": prompt,
             "max_output_tokens": max_output_tokens,
             "prompt_cache_key": self.run_id,
         }
-        if not is_reasoning and getattr(self, "llm_temperature", None) is not None:
+
+        if is_reasoning:
+            kwargs["reasoning"] = {"effort": "minimal"}  # dict, not string
+        elif getattr(self, "llm_temperature", None) is not None:
             try:
                 kwargs["temperature"] = float(self.llm_temperature)
             except (TypeError, ValueError):
                 pass
+
+        # Only enforce schema for generate_next (strict, known fields)
+        # This is disabled for now, as it seems to cause issues with some models
+        # if not context.get("is_training"):
+        #     dimension = context.get("dimension")
+        #     if isinstance(dimension, int) and dimension > 0:
+        #         kwargs = self._add_response_format(kwargs, dimension)
+
 
         try:
             resp = client.responses.create(**kwargs)
@@ -112,25 +148,30 @@ class OpenAIClient(LLMClientBase):
             content = response_data["text"]
             context.update(response_data["metadata"])
         except Exception as e:
-            msg = str(e)
-            retry = False
-            for p in ("temperature", "top_p", "presence_penalty", "frequency_penalty", "stop"):
-                if f"Unsupported parameter: '{p}'" in msg or f"'{p}' is not supported" in msg:
-                    kwargs.pop(p, None)
-                    retry = True
+            context["error"] = f"{type(e).__name__}: {e}"
+            self._log_interaction(prompt_type, prompt, context["error"], context)
+            raise RuntimeError(f"OpenAI API request failed: {type(e).__name__}: {e}")
+        
+            # Fallback: current disabled
+            # msg = str(e)
+            # retry = False
+            # for p in ("temperature", "top_p", "presence_penalty", "frequency_penalty", "stop"):
+            #     if f"Unsupported parameter: '{p}'" in msg or f"'{p}' is not supported" in msg:
+            #         kwargs.pop(p, None)
+            #         retry = True
 
-            if retry:
-                try:
-                    resp = client.responses.create(**kwargs)
-                    response_data = self._extract_response_data(resp)
-                    content = response_data["text"]
-                    context.update(response_data["metadata"])
-                except Exception as e2:
-                    content = f"API_ERROR: {type(e2).__name__}: {e2}"
-                    context["error"] = content
-            else:
-                content = f"API_ERROR: {type(e).__name__}: {e}"
-                context["error"] = content
+            # if retry:
+            #     try:
+            #         resp = client.responses.create(**kwargs)
+            #         response_data = self._extract_response_data(resp)
+            #         content = response_data["text"]
+            #         context.update(response_data["metadata"])
+            #     except Exception as e2:
+            #         content = f"API_ERROR: {type(e2).__name__}: {e2}"
+            #         context["error"] = content
+            # else:
+            #     content = f"API_ERROR: {type(e).__name__}: {e}"
+            #     context["error"] = content
 
         self._log_interaction(prompt_type, prompt, content, context)
         return content

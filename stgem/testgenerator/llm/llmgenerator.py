@@ -149,7 +149,7 @@ class LLM_as_Generator(TestGenerator):
         generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt_body(I=self.search_space.known_inputs(), O=self.search_space.known_outputs(), log_path=log_path)
 
         # Send request to LLM client and process the response
-        ctx = {"is_training": False, "generator": self.__class__.__name__}
+        ctx = {"is_training": False, "generator": self.__class__.__name__, "dimension": len(self.input_features)}
         response = self.client.send_request(generate_next_prompt, context=ctx)
         # Parse the Response
         next_obj = self.client.parse_generation_next_response(response)

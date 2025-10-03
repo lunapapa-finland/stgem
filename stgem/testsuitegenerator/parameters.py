@@ -612,7 +612,7 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
         # Client/API: LLM sampling temperature (NOT the generator sampler temperature)
         "llm_temperature": 0.7,
         # Client/API: token and sampling controls
-        "max_output_tokens": 500000,
+        "max_output_tokens": 4096,
         "top_p": 1.0,
         "frequency_penalty": 0.0,
         "presence_penalty": 0.0,

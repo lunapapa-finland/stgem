@@ -315,8 +315,8 @@ class PromptBuilder:
         # Build the formatted string based on available counts
         parts = []
         if has_exec:
-            parts.append(f"Total execution budget is {total_exec}, currently, {current_exec} tests have been executed")
+            parts.append(f"Total execution budget is {total_exec}")
         if has_crit:
-            parts.append(f"Total critical test count is {total_crit}, currently, {current_crit} tests have been found")
+            parts.append(f"You need to find {total_crit} critical tests before running out of execution budget")
 
         return "; ".join(parts) + "."
