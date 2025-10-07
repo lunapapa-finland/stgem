@@ -1,34 +1,102 @@
+import importlib
 import json
-from typing import Dict, Any, Optional
+import os
+from functools import lru_cache
+from typing import Any, ClassVar, Dict, Iterable, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
-import importlib
-import os
+
+
+class Strategy(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
+
+    index: Optional[int] = Field(default=None, ge=0)
+    strategy: str = Field(..., min_length=1)
+    title: Optional[str] = None
+    rationale: Optional[str] = None
+
+
+class Strategies(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
+
+    strategies: list[Strategy] = Field(default_factory=list)
+
+
+class Candidate(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
+
+    expected_dimension: ClassVar[int | None] = None
+
+    input: list[float] = Field(...)
+    est_r: float
+    reason: str = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_dimension(cls, model: "Candidate") -> "Candidate":
+        expected = getattr(cls, "expected_dimension", None)
+        if expected is not None and len(model.input) != expected:
+            raise ValueError(
+                f"Candidate input length {len(model.input)} does not match expected dimension {expected}."
+            )
+        return model
+
+    @property
+    def normalized_input(self) -> list[float]:
+        return [float(x) for x in self.input]
+
 
 class OpenAIClient(LLMClientBase):
+    """OpenAI Responses API client with structured parsing and refusal handling."""
+
+    _REFUSAL_STATUSES = {"failed", "refused", "cancelled", "canceled"}
+
+    @staticmethod
+    @lru_cache(maxsize=32)
+    def _candidate_model_for_dimension(dimension: int) -> type[Candidate]:
+        if not isinstance(dimension, int) or dimension <= 0:
+            raise ValueError("'dimension' must be a positive integer.")
+
+        candidate_cls = create_model(  # type: ignore[misc]
+            f"CandidateDim{dimension}",
+            __base__=Candidate,
+            __module__=Candidate.__module__,
+            input=(list[float], Field(..., min_length=dimension, max_length=dimension)),
+        )
+        setattr(candidate_cls, "expected_dimension", dimension)
+        return candidate_cls
 
     def _ensure_client(self):
         if getattr(self, "_client", None) is not None:
             return self._client
+
         try:
             openai_mod = importlib.import_module("openai")
             OpenAI = getattr(openai_mod, "OpenAI", None)
             if OpenAI is None:
                 raise RuntimeError("Detected old openai SDK. Please install openai>=1.0.0")
-        except Exception as e:
-            raise RuntimeError("OpenAI SDK not available. Install with 'pip install openai>=1.0.0'.") from e
+        except Exception as exc:  # pragma: no cover - guard rails for missing dependency
+            raise RuntimeError(
+                "OpenAI SDK not available. Install with 'pip install openai>=1.0.0'."
+            ) from exc
 
         api_key = self.parameters.get("api_key") or os.environ.get("OPENAI_API_KEY")
         if not api_key:
-            raise RuntimeError("OPENAI_API_KEY not set. Provide via env vars.")
+            raise RuntimeError(
+                "OPENAI_API_KEY not set. Provide via environment variable or client parameters."
+            )
 
-        base_url = self.base_url
+        base_url = self.parameters.get("base_url") or getattr(self, "base_url", None)
+        OpenAI = getattr(openai_mod, "OpenAI")
         if base_url:
             self._client = OpenAI(api_key=api_key, base_url=base_url)
         else:
             self._client = OpenAI(api_key=api_key)
         return self._client
-    def _as_dict(self, resp: Any) -> Dict[str, Any]:
+
+    @staticmethod
+    def _as_dict(resp: Any) -> Dict[str, Any]:
         if isinstance(resp, dict):
             return resp
         if hasattr(resp, "to_dict"):
@@ -40,143 +108,308 @@ class OpenAIClient(LLMClientBase):
         raise TypeError(f"Unsupported response type: {type(resp).__name__}")
 
     def _extract_text(self, resp: Any) -> Optional[str]:
-        # Responses SDK convenience
         if hasattr(resp, "output_text"):
-            txt = getattr(resp, "output_text")
-            if isinstance(txt, str) and txt.strip():
-                return txt
+            text = getattr(resp, "output_text")
+            if isinstance(text, str) and text.strip():
+                return text
 
         data = self._as_dict(resp)
         try:
-            parts = []
+            fragments: list[str] = []
             for item in data.get("output", []) or []:
-                for c in item.get("content", []) or []:
-                    # Some SDKs use 'text', others 'value'
-                    t = c.get("text") or c.get("value")
-                    if isinstance(t, str):
-                        parts.append(t)
-            if parts:
-                return "".join(parts)
+                for content in item.get("content", []) or []:
+                    text_candidate = content.get("text") or content.get("value")
+                    if isinstance(text_candidate, str):
+                        fragments.append(text_candidate)
+            if fragments:
+                return "".join(fragments)
         except Exception:
             pass
 
-        # Legacy chat.completions
         try:
             return data["choices"][0]["message"]["content"]
         except Exception:
             return None
-    def _extract_response_data(self, resp) -> Dict[str, Any]:
-        text = self._extract_text(resp)  # <-- fixed
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError("Failed to extract text from OpenAI response.")
 
+    def _extract_response_data(self, resp: Any, text_override: Optional[str] = None) -> Dict[str, Any]:
+        text = text_override if text_override is not None else (self._extract_text(resp) or "")
         data = self._as_dict(resp)
         metadata = {
-            "id": data.get("id", ""),
-            "object": data.get("object", ""),
-            "created": data.get("created", ""),
-            "instruction": data.get("instruction", ""),
-            "previous_response_id": data.get("previous_response_id", ""),
-            "model": data.get("model", ""),
-            "status": data.get("status", ""),
-            "usage": data.get("usage", {}),
+            "id": data.get("id"),
+            "object": data.get("object"),
+            "created": data.get("created"),
+            "model": data.get("model"),
+            "status": data.get("status"),
+            "usage": data.get("usage"),
             "temperature": data.get("temperature"),
             "top_p": data.get("top_p"),
             "tool_choice": data.get("tool_choice"),
+            "input_tokens": data.get("usage", {}).get("input_tokens") if isinstance(data.get("usage"), dict) else None,
+            "output_tokens": data.get("usage", {}).get("output_tokens") if isinstance(data.get("usage"), dict) else None,
+            "prompt_cache_read": data.get("usage", {}).get("prompt_cache_read") if isinstance(data.get("usage"), dict) else None,
+            "prompt_cache_write": data.get("usage", {}).get("prompt_cache_write") if isinstance(data.get("usage"), dict) else None,
         }
-        return {"text": text, "metadata": metadata}
+        cleaned_metadata = {k: v for k, v in metadata.items() if v not in (None, "", [])}
+        return {"text": text, "metadata": cleaned_metadata}
 
-    def _add_response_format(self, kwargs: Dict[str, Any], dimension: int):
-        schema = {
-            "name": "next_candidate",
-            "strict": True,
-            "schema": {
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {
-                    "input": {"type": "array", "items": {"type": "number"},
-                            "minItems": dimension, "maxItems": dimension},
-                    "est_r": {"type": "number"},
-                    "reason": {"type": "string"}
-                },
-                "required": ["input","est_r","reason"]
+    @staticmethod
+    def _first_non_empty(items: Iterable[Any]) -> Optional[Any]:
+        for item in items or []:
+            if item not in (None, "", [], {}):
+                return item
+        return None
+
+    def _iter_parsed(self, container: Any) -> Iterable[Any]:
+        if container is None:
+            return []
+        if isinstance(container, dict):
+            seq = []
+            if "parsed" in container:
+                seq.append(container.get("parsed"))
+            if "content" in container:
+                seq.extend(container.get("content") or [])
+            if "output" in container:
+                seq.extend(container.get("output") or [])
+            return self._iter_parsed(seq)
+        if isinstance(container, (list, tuple, set)):
+            parsed_items = []
+            for item in container:
+                if hasattr(item, "parsed"):
+                    parsed_items.append(getattr(item, "parsed"))
+                elif isinstance(item, dict) and "parsed" in item:
+                    parsed_items.append(item.get("parsed"))
+                elif hasattr(item, "content"):
+                    parsed_items.extend(self._iter_parsed(getattr(item, "content")))
+                else:
+                    parsed_items.append(item)
+            return parsed_items
+        return [container]
+
+    def _extract_parsed_payload(self, resp: Any) -> Any:
+        for attr in ("output", "parsed"):
+            if hasattr(resp, attr):
+                parsed = self._first_non_empty(self._iter_parsed(getattr(resp, attr)))
+                if parsed is not None:
+                    return parsed
+
+        data = self._as_dict(resp)
+        parsed = self._first_non_empty(self._iter_parsed(data.get("output")))
+        if parsed is not None:
+            return parsed
+        parsed = self._first_non_empty(self._iter_parsed(data.get("parsed")))
+        if parsed is not None:
+            return parsed
+
+        raise RuntimeError("OpenAI response did not include parsed content.")
+
+    def _normalize_training_payload(self, payload: Any) -> Dict[str, str]:
+        strategies: list[Strategy] = []
+
+        def coerce_strategy(item: Any) -> Optional[Strategy]:
+            if item is None:
+                return None
+            if isinstance(item, Strategy):
+                return item
+            if hasattr(item, "model_dump"):
+                item = item.model_dump()
+            if isinstance(item, dict):
+                try:
+                    return Strategy.model_validate(item)
+                except ValidationError:
+                    if "strategy" in item and isinstance(item["strategy"], str):
+                        return Strategy(
+                            index=item.get("index"),
+                            strategy=item["strategy"],
+                            title=item.get("title"),
+                            rationale=item.get("rationale"),
+                        )
+            return None
+
+        if isinstance(payload, Strategies):
+            strategies = payload.strategies
+        elif isinstance(payload, Strategy):
+            strategies = [payload]
+        elif isinstance(payload, (list, tuple, set)):
+            strategies = [s for s in (coerce_strategy(item) for item in payload) if s]
+        elif hasattr(payload, "model_dump"):
+            return self._normalize_training_payload(payload.model_dump())
+        elif isinstance(payload, dict):
+            if "strategies" in payload:
+                return self._normalize_training_payload(payload.get("strategies"))
+            textual = {
+                k: v for k, v in payload.items() if isinstance(v, str) and k.startswith("strategy")
             }
-        }
-        kwargs["response_format"] = {"type": "json_schema", "json_schema": schema}
-        return kwargs
+            if textual:
+                return textual
+        else:
+            raise RuntimeError("Unsupported training payload returned by model.")
 
-    
+        strategies = [s for s in strategies if s and s.strategy and s.strategy.strip()]
+        if not strategies:
+            raise RuntimeError("LLM response did not include any training strategies.")
+
+        normalized: Dict[str, str] = {}
+        used_keys: set[str] = set()
+        for idx, strat in enumerate(strategies, start=1):
+            key_idx = strat.index if strat.index and strat.index > 0 else idx
+            key = f"strategy{key_idx}"
+            while key in used_keys:
+                key_idx += 1
+                key = f"strategy{key_idx}"
+            normalized[key] = strat.strategy.strip()
+            used_keys.add(key)
+        return normalized
+
+    def _coerce_candidate(self, payload: Any, expected_dimension: Optional[int] = None) -> Optional[Candidate]:
+        model_cls: type[Candidate] = (
+            self._candidate_model_for_dimension(expected_dimension)
+            if expected_dimension is not None
+            else Candidate
+        )
+
+        if payload is None:
+            return None
+        if isinstance(payload, Candidate):
+            if expected_dimension is not None and len(payload.input) != expected_dimension:
+                raise RuntimeError(
+                    f"LLM response candidate length {len(payload.input)} does not match expected dimension {expected_dimension}."
+                )
+            return payload
+        if hasattr(payload, "model_dump"):
+            payload = payload.model_dump()
+        if isinstance(payload, dict):
+            if "candidates" in payload:
+                return self._coerce_candidate(payload.get("candidates"), expected_dimension)
+            try:
+                return model_cls.model_validate(payload)
+            except ValidationError:
+                return None
+        if isinstance(payload, (list, tuple)):
+            for item in payload:
+                candidate = self._coerce_candidate(item, expected_dimension)
+                if candidate:
+                    return candidate
+        return None
+
+    def _normalize_generation_payload(self, payload: Any, expected_dimension: Optional[int] = None) -> Dict[str, Any]:
+        candidate = self._coerce_candidate(payload, expected_dimension)
+        if candidate is None:
+            raise RuntimeError("LLM response did not include a candidate test case.")
+        reason = candidate.reason.strip() if isinstance(candidate.reason, str) else ""
+        normalized_input = candidate.normalized_input
+        if expected_dimension is not None and len(normalized_input) != expected_dimension:
+            raise RuntimeError(
+                f"LLM response candidate length {len(normalized_input)} does not match expected dimension {expected_dimension}."
+            )
+        return {
+            "input": normalized_input,
+            "est_r": float(candidate.est_r),
+            "reason": reason or "Model did not provide a reason.",
+        }
+
+    def _detect_refusal(self, data: Dict[str, Any]) -> Optional[str]:
+        status = str(data.get("status", "")).lower()
+        if status in self._REFUSAL_STATUSES:
+            return str(data.get("error") or data.get("status_details") or status)
+
+        for output in data.get("output", []) or []:
+            if not isinstance(output, dict):
+                continue
+            output_status = str(output.get("status", "")).lower()
+            if output_status in self._REFUSAL_STATUSES:
+                return str(output.get("error") or output.get("status_details") or output_status)
+            for content in output.get("content", []) or []:
+                if not isinstance(content, dict):
+                    continue
+                if content.get("type") == "refusal":
+                    detail = content.get("refusal") or content.get("text") or content.get("value")
+                    if isinstance(detail, dict):
+                        detail = detail.get("message") or detail.get("explanation")
+                    return str(detail or "The model refused the request.")
+                metadata = content.get("metadata")
+                if isinstance(metadata, dict):
+                    refusal = metadata.get("refusal") or metadata.get("finish_reason")
+                    if refusal:
+                        return str(refusal)
+        return None
+
     def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> str:
         client = self._ensure_client()
         if context is None:
             raise ValueError("Context must be provided.")
 
-        prompt_type = "training" if context.get("is_training") is True else "generation"
+        prompt_type = "training" if context.get("is_training") else "generation"
+        prompt_instructions = context.get("prompt_instructions", "")
 
+        model_name = getattr(self, "model", None)
+        if not model_name:
+            raise ValueError("Model name must be specified in client parameters.")
 
-        max_output_tokens =  self.max_output_tokens
-
-        if getattr(self, "model", None) is not None:
-            model_name = self.model
-        else:
-            raise ValueError("Model name must be specified in parameters.")
-        REASONING_PREFIXES = ("gpt-5", "o1", "o3")
-        is_reasoning = any(model_name.startswith(p) for p in REASONING_PREFIXES)
-
-        # check OPENAI API https://platform.openai.com/docs/api-reference/responses
         kwargs: Dict[str, Any] = {
+            "instructions": prompt_instructions,
             "model": model_name,
             "input": prompt,
-            "max_output_tokens": max_output_tokens,
-            "prompt_cache_key": self.run_id,
+            "prompt_cache_key": getattr(self, "run_id", None),
         }
 
-        if is_reasoning:
-            kwargs["reasoning"] = self.reasoning
-        elif getattr(self, "llm_temperature", None) is not None:
+        max_output_tokens = getattr(self, "max_output_tokens", None)
+        if max_output_tokens is not None:
+            kwargs["max_output_tokens"] = max_output_tokens
+
+        temperature = getattr(self, "llm_temperature", None)
+        reasoning_models = ("gpt-5", "o1", "o3")
+        if any(model_name.startswith(prefix) for prefix in reasoning_models):
+            reasoning_config = None
+            if prompt_type == "training":
+                reasoning_config = getattr(self, "training_reasoning", None)
+            else:
+                reasoning_config = getattr(self, "generating_reasoning", None)
+            if reasoning_config is None:
+                reasoning_config = getattr(self, "reasoning", None)
+            if reasoning_config is not None:
+                kwargs["reasoning"] = reasoning_config
+        elif temperature is not None:
             try:
-                kwargs["temperature"] = float(self.llm_temperature)
+                kwargs["temperature"] = float(temperature)
             except (TypeError, ValueError):
                 pass
 
-        # Only enforce schema for generate_next (strict, known fields)
-        # This is disabled for now, as it seems to cause issues with some models
-        # if not context.get("is_training"):
-        #     dimension = context.get("dimension")
-        #     if isinstance(dimension, int) and dimension > 0:
-        #         kwargs = self._add_response_format(kwargs, dimension)
-
+        response_format: type[BaseModel]
+        expected_dimension: Optional[int] = None
+        if prompt_type == "training":
+            response_format = Strategies
+        else:
+            dimension = context.get("dimension")
+            if not isinstance(dimension, int) or dimension <= 0:
+                raise ValueError("Context must include a positive integer 'dimension' for generation prompts.")
+            response_format = self._candidate_model_for_dimension(dimension)
+            expected_dimension = dimension
 
         try:
-            resp = client.responses.create(**kwargs)
-            response_data = self._extract_response_data(resp)
-            content = response_data["text"]
-            context.update(response_data["metadata"])
-        except Exception as e:
-            context["error"] = f"{type(e).__name__}: {e}"
-            self._log_interaction(prompt_type, prompt, context["error"], context)
-            raise RuntimeError(f"OpenAI API request failed: {type(e).__name__}: {e}")
-        
-            # Fallback: current disabled
-            # msg = str(e)
-            # retry = False
-            # for p in ("temperature", "top_p", "presence_penalty", "frequency_penalty", "stop"):
-            #     if f"Unsupported parameter: '{p}'" in msg or f"'{p}' is not supported" in msg:
-            #         kwargs.pop(p, None)
-            #         retry = True
+            resp = client.responses.parse(text_format=response_format, **kwargs)
+            data = self._as_dict(resp)
+            refusal_reason = self._detect_refusal(data)
+            if refusal_reason:
+                raise RuntimeError(f"OpenAI model refused the request: {refusal_reason}")
 
-            # if retry:
-            #     try:
-            #         resp = client.responses.create(**kwargs)
-            #         response_data = self._extract_response_data(resp)
-            #         content = response_data["text"]
-            #         context.update(response_data["metadata"])
-            #     except Exception as e2:
-            #         content = f"API_ERROR: {type(e2).__name__}: {e2}"
-            #         context["error"] = content
-            # else:
-            #     content = f"API_ERROR: {type(e).__name__}: {e}"
-            #     context["error"] = content
+            parsed_payload = self._extract_parsed_payload(resp)
+            if prompt_type == "training":
+                normalized = self._normalize_training_payload(parsed_payload)
+            else:
+                normalized = self._normalize_generation_payload(parsed_payload, expected_dimension)
+
+            content = json.dumps(normalized, ensure_ascii=False)
+            response_data = self._extract_response_data(resp, text_override=content)
+            context.update(response_data["metadata"])
+        except RuntimeError as exc:
+            context["error"] = str(exc)
+            self._log_interaction(prompt_type, prompt, context["error"], context)
+            raise
+        except Exception as exc:
+            message = f"{type(exc).__name__}: {exc}"
+            context["error"] = message
+            self._log_interaction(prompt_type, prompt, context["error"], context)
+            raise RuntimeError(f"OpenAI API request failed: {message}")
 
         self._log_interaction(prompt_type, prompt, content, context)
         return content

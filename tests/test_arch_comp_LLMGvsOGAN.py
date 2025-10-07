@@ -53,8 +53,8 @@ def test_arch_comp_LLMGvsOGAN():
 
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
-    target_sut_names = ["NN"]
-    target_requirements = ["NNB"]
+    target_sut_names = ["AT"]
+    target_requirements = ["AT6B"]
     execution_budget = 1500
     seeds = range(1, 2) 
 

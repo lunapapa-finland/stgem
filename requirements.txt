@@ -25,3 +25,4 @@ myst-parser
 sphinx_rtd_theme
 plotly
 openai>=1.0.0
+Pydantic>=2.0.0

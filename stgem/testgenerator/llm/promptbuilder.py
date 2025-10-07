@@ -34,19 +34,32 @@ class PromptBuilder:
         except Exception:
             self.reason_words_limit = 20
 
-    def setup(self, inputs: Dict[str, Dict[str, Any]], goal: str, limit: Limit, 
-              robustness_threshold: float,
-              mode: str = None, initial_random_search_count: int = None, generator_update_frequency: int = None):
+    def setup(
+        self,
+        inputs: Dict[str, Dict[str, Any]],
+        goal: str,
+        limit: Limit,
+        robustness_threshold: float,
+        mode: str | None = None,
+        initial_random_search_count: int | None = None,
+        training_patience: int | None = None,
+        n_no_improve: int | None = None,
+    ):
         if mode is None:
             raise ValueError("Mode cannot be None.")
         else:
             self.mode = mode
 
-        if initial_random_search_count is None or generator_update_frequency is None:
-            raise ValueError("Both initial_random_search_count and generator_update_frequency must be provided.")
+        if initial_random_search_count is None:
+            raise ValueError("initial_random_search_count must be provided.")
+        if training_patience is None:
+            raise ValueError("training_patience must be provided.")
+        if n_no_improve is None:
+            raise ValueError("n_no_improve must be provided.")
 
         self.initial_random_search_count = initial_random_search_count
-        self.generator_update_frequency = generator_update_frequency
+        self.training_patience = training_patience
+        self.n_no_improve = n_no_improve
 
         self.inputs = inputs
         self.input_dimension = len(inputs)
@@ -115,7 +128,7 @@ class PromptBuilder:
         # Derive counts directly
         total_n = len(I)
         warmup_n = self.initial_random_search_count
-        iter_block = self.generator_update_frequency
+        iter_block = self.training_patience
 
         # STEP 1: Warm-up block
         warmup_lines: List[str] = []
@@ -200,7 +213,7 @@ class PromptBuilder:
         header = self._build_prompt_header()
         warmup_block, strategy_and_history_block = self._build_prompt_body(I, O, log_path)
         instructions = self.templates.get("llm_as_generator_training_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-        instructions = instructions.format(number_of_candidates=self.generator_update_frequency)
+        instructions = instructions.format(number_of_candidates=self.training_patience)
 
         if not instructions:
             raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_training_instructions').")
@@ -212,7 +225,7 @@ class PromptBuilder:
         try:
             body = tmpl.format(
                 warmup_block=warmup_block,
-                number_of_candidates=self.generator_update_frequency,
+                number_of_candidates=self.training_patience,
                 strategy_and_history_block=strategy_and_history_block,
                 instructions=instructions,
             )
@@ -223,13 +236,17 @@ class PromptBuilder:
 
 
 
-    def build_llm_as_generator_generation_prompt_body(self, I: np.array, O: np.array, log_path: str | None = None, ) -> str:
-       # Assemble final prompt using YAML template
+    def build_llm_as_generator_generation_prompt_body(
+        self,
+        I: np.array,
+        O: np.array,
+        log_path: str | None = None,
+    ) -> str:
+        # Assemble final prompt using YAML template
         header = self._build_prompt_header()
         warmup_block, strategy_and_history_block = self._build_prompt_body(I, O, log_path)
         instructions = self.templates.get("llm_as_generator_generation_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-
-        instructions = instructions.format(number_of_candidates=1, reason_words_limit=self.reason_words_limit)
+        instructions = instructions.format(number_of_candidates=1, reason_words_limit=self.reason_words_limit, n_no_improve=self.n_no_improve)
 
         if not instructions:
             raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_generation_instructions').")
@@ -267,7 +284,15 @@ class PromptBuilder:
         prompt += "Return JSON only.\n"
         return prompt
 
-
+    def load_prompt_instruction_from_llm_as_generator_training_stage(self) -> str:
+        instructions = self.templates.get("llm_as_generator_training_instructions_in_prompt_request") if (self.templates and isinstance(self.templates, dict)) else None
+        try:
+            instructions = instructions.format(n_no_improve=self.n_no_improve)
+        except Exception as e:
+            raise ValueError(f"Error formatting training template with provided parameters: {e}")
+        if not instructions:
+            raise ValueError("No prompt instruction template found in loaded templates (key: 'llm_as_generator_training_instructions_in_prompt_request').")
+        return instructions
     
 
     def __getattr__(self, name):

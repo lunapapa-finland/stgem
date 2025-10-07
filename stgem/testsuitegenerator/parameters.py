@@ -609,14 +609,17 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
         # Client/API: model name or identifier
         "model": "MockModel",  # Default mock model
         # Client/API: LLM sampling temperature (NOT the generator sampler temperature)
-        "llm_temperature": 0.7,
+        "llm_temperature": 0.1,
         # Client/API: token and sampling controls
         "max_output_tokens": 500000,
-        "top_p": 1.0,
+        "top_p": 0.0,
         "frequency_penalty": 0.0,
         "presence_penalty": 0.0,
-        "reasoning": {
+        "training_reasoning": {
             "effort": "medium"
+        },
+        "generating_reasoning": {
+            "effort": "low"
         },
         "base_url" : None,  # For custom endpoints (e.g., Azure)
         # Logging: base directory for per-run logs (a UUID subdir is created by default)
@@ -668,8 +671,8 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
         "random_search": random_search,
         # TSG: number of LHS samples for the initial phase (derived from budget)
         "lhs_samples": lhs_samples,
-        # TSG: how often to 'update' LLM generator(update strategy or policy) after the random phase
-        "generator_update_frequency": min(100, int((1 - random_search_proportion) * execution_budget * llm_training_frequency)),
+        # TSG: how often to 'update' LLM generator(update strategy or policy) if the best evaluated robustness is not improving
+        "n_no_improve": 10,  
         # TSG: LLM mode (default: policy updater). Tests may override this.
         "generator_type": "LLM_as_Generator",  # or "LLM_as_Policy_Updater"
 

@@ -48,12 +48,28 @@ class LLM_as_Generator(TestGenerator):
         self.robustness_threshold: float = 0.0
         self.search_space : Optional[SearchSpace] = None
         self.policy_rules = None
+        self.training_patience: int = None
+        self.n_no_improve: int = None
 
         
 
-    def setup(self, sut: SystemUnderTest, search_space: SearchSpace, limit: Limit, goal: Goal, robustness_threshold: float = 0.0, initial_random_search_count: int = None, generator_update_frequency: int = None):
-        if initial_random_search_count is None or generator_update_frequency is None: 
-            raise ValueError("Both initial_random_search_count and generator_update_frequency must be provided for LLM_as_Policy_Updater.")
+    def setup(
+        self,
+        sut: SystemUnderTest,
+        search_space: SearchSpace,
+        limit: Limit,
+        goal: Goal,
+        robustness_threshold: float = 0.0,
+        initial_random_search_count: int | None = None,
+        training_patience: int | None = None,
+        n_no_improve: int = None,
+    ):
+        if initial_random_search_count is None:
+            raise ValueError("initial_random_search_count must be provided for LLM_as_Generator.")
+        if training_patience is None:
+            raise ValueError("training_patience must be provided for LLM_as_Generator.")
+        if n_no_improve is None:
+            raise ValueError("n_no_improve must be provided for LLM_as_Generator.")
         
         # set up basic information
         self.sut = sut
@@ -62,6 +78,7 @@ class LLM_as_Generator(TestGenerator):
         self.goal_str = str(goal)
         self.search_space = search_space
         self.robustness_threshold = robustness_threshold
+        self.n_no_improve = n_no_improve
         for feature in self.search_space.new_ifv():
             for dim in range(1, feature.dimension + 1):
                 self.input_features[f"{feature.name}_{dim}"] = {
@@ -72,8 +89,10 @@ class LLM_as_Generator(TestGenerator):
         # set up prompt builder and client
         self.prompt_builder.setup(inputs=self.input_features, goal=self.goal_str, 
                                   limit=self.limit, robustness_threshold=self.robustness_threshold, mode=self.mode,
-                                  initial_random_search_count=initial_random_search_count, generator_update_frequency=generator_update_frequency)
+                                  initial_random_search_count=initial_random_search_count, training_patience=training_patience, n_no_improve=self.n_no_improve)
         self.client.setup(prompt_builder=self.prompt_builder, inputs_dim=len(self.input_features))
+
+        self.training_patience = training_patience
 
 
 
@@ -91,10 +110,12 @@ class LLM_as_Generator(TestGenerator):
             pass
 
         training_prompt = self.prompt_builder.build_llm_as_generator_training_prompt(I=I, O=O, log_path=log_path)
+        prompt_instructions = self.prompt_builder.load_prompt_instruction_from_llm_as_generator_training_stage()
 
         context = {
             "is_training": True,
             "generator": self.__class__.__name__,
+            "prompt_instructions": prompt_instructions,
         }
 
         response = self.client.send_request(training_prompt, context=context)
