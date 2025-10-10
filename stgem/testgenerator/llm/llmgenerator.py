@@ -18,6 +18,8 @@ from stgem.testgenerator.llm.promptbuilder import PromptBuilder
 from stgem.testgenerator.llm.policyrules import PolicyRules
 from stgem.testgenerator.llm.default_client import LLM_Client
 import random
+import pandas as pd
+from stgem.features import FeatureVector
 
 
 class LLM_as_Generator(TestGenerator):
@@ -60,16 +62,11 @@ class LLM_as_Generator(TestGenerator):
         limit: Limit,
         goal: Goal,
         robustness_threshold: float = 0.0,
-        initial_random_search_count: int | None = None,
         training_patience: int | None = None,
-        n_no_improve: int = None,
     ):
-        if initial_random_search_count is None:
-            raise ValueError("initial_random_search_count must be provided for LLM_as_Generator.")
-        if training_patience is None:
-            raise ValueError("training_patience must be provided for LLM_as_Generator.")
-        if n_no_improve is None:
-            raise ValueError("n_no_improve must be provided for LLM_as_Generator.")
+
+        # if training_patience is None:
+        #     raise ValueError("training_patience must be provided for LLM_as_Generator.")
         
         # set up basic information
         self.sut = sut
@@ -78,7 +75,8 @@ class LLM_as_Generator(TestGenerator):
         self.goal_str = str(goal)
         self.search_space = search_space
         self.robustness_threshold = robustness_threshold
-        self.n_no_improve = n_no_improve
+        self.training_patience = training_patience
+
         for feature in self.search_space.new_ifv():
             for dim in range(1, feature.dimension + 1):
                 self.input_features[f"{feature.name}_{dim}"] = {
@@ -89,15 +87,23 @@ class LLM_as_Generator(TestGenerator):
         # set up prompt builder and client
         self.prompt_builder.setup(inputs=self.input_features, goal=self.goal_str, 
                                   limit=self.limit, robustness_threshold=self.robustness_threshold, mode=self.mode,
-                                  initial_random_search_count=initial_random_search_count, training_patience=training_patience, n_no_improve=self.n_no_improve)
+                                  training_patience=self.training_patience)
         self.client.setup(prompt_builder=self.prompt_builder, inputs_dim=len(self.input_features))
 
-        self.training_patience = training_patience
+        
+
+    # def set_warmup_number(self, init_no_of_random_search: int = None):
+    #     if init_no_of_random_search is not None:
+    #         self.prompt_builder.warmup_n = init_no_of_random_search
+    #     else:
+    #         raise ValueError("init_no_of_random_search should be either 0 or a positive integer.")
 
 
 
+    def train_on_search_space(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None):
+        return self.train(internal_history=internal_history, remaining=remaining)
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0):
+    def train(self, internal_history: pd.DataFrame | None = None, remaining: float = 1.0):
 
         performance = {}
         time_start = time.perf_counter()
@@ -109,7 +115,7 @@ class LLM_as_Generator(TestGenerator):
         except Exception:
             pass
 
-        training_prompt = self.prompt_builder.build_llm_as_generator_training_prompt(I=I, O=O, log_path=log_path)
+        training_prompt = self.prompt_builder.build_llm_as_generator_training_prompt(internal_history=internal_history, log_path=log_path)
         prompt_instructions = self.prompt_builder.load_prompt_instruction_from_llm_as_generator_training_stage()
 
         context = {
@@ -144,7 +150,7 @@ class LLM_as_Generator(TestGenerator):
                     "event": "strategy_update",
                     # Store as dict when available to make JSONL parsing robust
                     "strategy": strat_obj if isinstance(strat_obj, dict) else self.prompt_builder.searching_strategy,
-                    "history_size": len(I),
+                    "history_size": len(internal_history),
                 }
                 with open(log_path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -152,10 +158,21 @@ class LLM_as_Generator(TestGenerator):
             pass
 
         performance["training_time"] = time.perf_counter() - time_start
+        performance["strategies"] = self.prompt_builder.searching_strategy
 
         return performance
-    
-    def generate_next_normalized(self, remaining: float = 1.0) -> tuple[np.array, float]:
+
+    def generate_next(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[FeatureVector, float]:
+        assert self.search_space.input_vector
+        nv, estimate, performance = self.generate_next_normalized(remaining=remaining, internal_history=internal_history)
+
+        v = self.search_space.new_ifv()
+        v.set_packed(nv)
+
+        return v, estimate, performance
+
+
+    def generate_next_normalized(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[np.array, float]:
 
         try:
             log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
@@ -166,8 +183,7 @@ class LLM_as_Generator(TestGenerator):
         time_start = time.perf_counter()
         logging.debug("Asking LLM for next normalized output...")
 
-        # generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt_body(best_k_candidates=best_k_candidates, k=self.k)
-        generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt_body(I=self.search_space.known_inputs(), O=self.search_space.known_outputs(), log_path=log_path)
+        generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt(internal_history=internal_history, log_path=log_path)
 
         # Send request to LLM client and process the response
         ctx = {"is_training": False, "generator": self.__class__.__name__, "dimension": len(self.input_features)}
@@ -179,10 +195,9 @@ class LLM_as_Generator(TestGenerator):
         candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
 
         performance["generation_time"] = time.perf_counter() - time_start
+        performance["reason"] = reason
 
         return candidate_test, estimated_objective, performance
-    
-
 
 
     def _candidate_validation(self, next_obj: dict) -> Tuple[np.array, float, str]:

@@ -8,21 +8,11 @@ from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem import logging
-from stgem.limit import CombinedLimit
-
+import random
+import pandas as pd
 
 class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
-    """
-    Hyper-heuristic TSG (cadence only) for LLM-based search.
 
-        - Phase 1: initial random search for a fraction of the budget.
-        - Phase 2: use LLM generator for all subsequent steps.
-        - Policy updates: triggered when the LLM has failed to improve robustness for
-            `n_no_improve` consecutive steps (first LLM usage still performs an initial training).
-
-    All policy content (initial/rethink prompts, parsing) lives in the generator/model.
-    This TSG only decides when to call `generator.train_on_search_space()`.
-    """
 
     default_parameters = {}
 
@@ -42,18 +32,30 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             self, sut=sut, goal=goal, limit=limit, parameters=parameters
         )
         # legacy parameters
-        self.random_search_limit: float = 0.0
         self.robustness_threshold: float = robustness_threshold
 
         # Generators
         self.random_generator: RandomGenerator | None = None
         self.llm_generator: LLM_as_Policy_Updater | LLM_as_Generator | None = None
+        
+        # internal results storage for prompting
+        self.internal_results = pd.DataFrame()
 
-        # Training cadence state
+        # min robustness observed so far
+        self.min_robustness: float = 1.0
+
+        # no of steps
+        self.step_count: int = 0
+
+        # intermediate state for patience counting
+        self.llm_generation_configuration_mode: str | None = None
+        self.training_patience: int | None = None
+        self._not_improved_count: int = 0
         self._should_train_next: bool = False  # Raised by finalize_step when patience threshold reached
-        self._should_train_now: bool = False   # Consumed by train_generator within the next iteration
-        self._has_trained: bool = False        # Tracks whether at least one training round has been executed
-        self.not_trained_count: int = 0
+        self._has_trained : bool = False        # Tracks whether at least one training round for LLM generator with strict mode has been executed
+
+        # Exploration probability 
+        self.exploration_probability: float = 1.0
 
 
     def __str__(self):
@@ -77,13 +79,9 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         if self.search_space is None:
             raise RuntimeError("Search space not set up when initializing the LLM_TestSuiteGenerator.")
 
-        # -------- Initial random search portion --------
-        self.random_search_limit = (1.0 - self.random_search_proportion) * self.limit.remaining()
 
         if self.random_search == "uniform":
             random_model = Uniform()
-        elif self.random_search == "lhs":
-            random_model = LHS({"samples": self.lhs_samples})
         else:
             raise ValueError(f"Unknown random search type '{self.random_search}'.")
 
@@ -107,20 +105,13 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 prompt_parameters=self.prompt_parameters,
             )
 
-        try:
-            if isinstance(self.limit, CombinedLimit): 
-                resource_limits, goal_limits = self.limit.get_limits()
-                initial_random_search_count = round((1 - self.random_search_limit) * resource_limits.get_limit("executed_tests"))
-            else:
-                initial_random_search_count = round((1 - self.random_search_limit) * self.limit.get_limit("executed_tests"))
-        except Exception as e:
-            raise RuntimeError(f"Currently only supports limit object which include 'executed_tests': {e}")
+        if self.generator_parameters['llm_generation_configuration']['mode'] == 'strict':
+            self.llm_generation_configuration_mode = 'strict'
+            self.training_patience = self.generator_parameters['llm_generation_configuration']['strict']['training_patience']
+        elif self.generator_parameters['llm_generation_configuration']['mode'] == 'relaxed':
+            self.llm_generation_configuration_mode = 'relaxed'
+            self.training_patience = None
 
-        patience_value = getattr(self, "n_no_improve", 1)
-        try:
-            training_patience = max(1, int(patience_value))
-        except (TypeError, ValueError):
-            raise ValueError("The parameter 'n_no_improve' must be a positive integer.")
 
         self.llm_generator.setup(
             sut=self.sut,
@@ -128,155 +119,141 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             limit=self.limit,
             goal=self.goal,
             robustness_threshold=self.robustness_threshold,
-            initial_random_search_count=initial_random_search_count,
-            training_patience=training_patience,
-            n_no_improve=self.n_no_improve
+            training_patience=self.training_patience,
         )
 
         # Informative log: show per-run UUID and resolved log paths (interactions/strategy/policy)
         logging.info(f"LLM run initialized: run_id={self.llm_generator.client.parameters.get('run_id')}\n")
 
+    def step(self):
+        """
+        overwrite the step function for LLM-specific explore-exploit strategy.
+        """
 
-        # Cadence/reset
-        self._not_improved_count = 0
-        self._should_train_next = False
-        self._should_train_now = False
-        self._has_trained = False
-        self.not_trained_count = 0
+        # Select the generator to be trained and which is to be used to
+        # generate a test with.
+        generator = self.select_generator()
+
+
+        # Train the selected generator.
+        training_performance = self.train_generator(generator, internal_history=self.internal_results)
+        if "training_time" in training_performance:
+            self.limit.add("training_time", training_performance["training_time"])
+
+        if "strategies" in training_performance:
+            internal_results_entry = {
+                "type": "training",
+                "generator": generator.__class__.__name__,
+                "strategies": training_performance["strategies"]
+            }
+            self.internal_results = pd.concat([self.internal_results, pd.DataFrame([internal_results_entry])], ignore_index=True)
+
+        resources_remaining = self.limit.remaining()
+
+        # Generate the next test.
+        if not isinstance(generator, LLM_as_Generator): # Random generator training and generation phase
+            input_fv, robustness_estimate, generation_performance = generator.generate_next(remaining=resources_remaining)
+            generation_performance["reason"] = "This inputs are generated by random generator."
+        else: # LLM generator training and generation phase 
+            input_fv, robustness_estimate, generation_performance = generator.generate_next(remaining=resources_remaining, internal_history=self.internal_results)
+            assert "reason" in generation_performance, "LLM_as_Generator must provide a reason for generation."
+        if "generation_time" in generation_performance:
+            self.limit.add("generation_time", generation_performance["generation_time"])
+
+        # Execute a test.
+        output_fv, output_features = self.sut.execute_test_fv(input_fv)
+        self.limit.add("executed_tests")
+        if "execution_time" in output_features:
+            self.limit.add("execution_time", output_features["execution_time"])
+
+        # Find robustness for the system trace.
+        robustness = self.goal(input_fv | output_fv)
+        if robustness <= self.robustness_threshold:
+            self.limit.add("critical_test_count")
+        self.min_robustness = min(robustness, self.min_robustness)
+
+        self.search_space.record(input_fv, robustness)
+
+        internal_results_entry = {
+            "type": "generation",
+            "generator": generator.__class__.__name__,
+            "inputs": input_fv.pack(),
+            "robustness": robustness,
+            "estimated_robustness": robustness_estimate,
+            "reason": generation_performance["reason"],
+        }
+        self.internal_results = pd.concat([self.internal_results, pd.DataFrame([internal_results_entry])], ignore_index=True)
+
+        r = {
+            "generator": generator.__class__.__name__,
+            "robustness": robustness,
+            "estimated_robustness": robustness_estimate
+        }
+        r = r | input_fv.to_dict() | output_fv.to_dict()
+        return r
 
 
     def select_generator(self):
-        # Phase 1 — random search
-        remaining = self.limit.remaining() if hasattr(self, "limit") and self.limit is not None else 0.0
-        try:
-            logging.debug(
-                f"LLM TSG select_generator: remaining={remaining:.4f}, random_threshold={getattr(self, 'random_search_limit', None)}"
-            )
-        except Exception:
-            pass
-
-        if remaining > self.random_search_limit:
-            # Still in random warm-up phase; defer any pending LLM training.
-            self._should_train_now = False
-            try:
-                logging.debug("LLM TSG select_generator: using RANDOM generator phase")
-            except Exception:
-                pass
+        
+        if random.random() < self.exploration_probability:
             return self.random_generator
-
-        # Phase 2 — LLM generator
-        if not self._has_trained:
-            # Always run an initial training round the first time we rely on the LLM.
-            self._should_train_now = True
-        elif self._should_train_next:
-            self._should_train_now = True
         else:
-            self._should_train_now = False
+            return self.llm_generator
 
-        try:
-            logging.debug(
-                f"LLM TSG select_generator: using LLM generator | should_train={self._should_train_now} pending={self._should_train_next}"
-            )
-        except Exception:
-            pass
-        return self.llm_generator
 
-    def train_generator(self, generator):
+    def train_generator(self, generator, internal_history: pd.DataFrame | None = None):
         """
         For LLM, training == request the generator/model to update its strategies/policy using history.
         """
         if generator is None:
+            raise ValueError("Generator is None in LLM_TestSuiteGenerator.train_generator(), there must be a generator set all the time.")
+        
+        if not isinstance(generator, LLM_as_Generator): 
+            logging.debug("LLM TSG train_generator: skipped training (random phase)")
             return {}
-
-        if generator is self.random_generator:
-            self.not_trained_count += 1
-            try:
-                logging.debug("LLM TSG train_generator: skipped training (random phase)")
-            except Exception:
-                pass
+        elif self.llm_generation_configuration_mode == 'relaxed':
+            logging.debug("LLM TSG train_generator: skipped training (relaxed mode)")
             return {}
-
-        if generator is not self.llm_generator or not self._should_train_now:
-            self.not_trained_count += 1
-            try:
-                logging.debug("LLM TSG train_generator: skipped training (patience not met)")
-            except Exception:
-                pass
-            return {}
-
-        trigger_count = self._not_improved_count
-        reason = (
-            "initial LLM warm-up"
-            if not self._has_trained
-            else f"{max(trigger_count, self.n_no_improve)} consecutive non-improving LLM steps"
-        )
-
-        perf = generator.train_on_search_space(remaining=self.limit.remaining())
-        logging.info(f"LLM policy updated ({reason}).")
-
-        # Reset cadence state after training
-        self._has_trained = True
-        self._should_train_now = False
-        self._should_train_next = False
-        self._not_improved_count = 0
-        self.not_trained_count = 0
-
-        return perf
-
-
-    def _best_robustness(self, data):
-
-        try:
-            # Check if 'robustness' column exists
-            if 'robustness' not in data.columns:
-                raise KeyError("Column 'robustness' not found in DataFrame")
-            
-            # Convert robustness column to float, raising ValueError if conversion fails
-            robustness_values = data['robustness'].astype(float)
-            
-            # Return the maximum robustness value
-            return robustness_values.min()  # Assuming lower robustness is better (falsification)
-                
-        except (KeyError, ValueError) as e:
-            # Re-raise the exception to be caught by the caller
-            raise
-
+        elif self.llm_generation_configuration_mode == 'strict':
+            if not self._has_trained:
+                reason = "initial LLM training to ask for strategies"
+                # generator.set_warmup_number(init_no_of_random_search=self.step_count)  # Ensure any warm-up steps are done before first training
+                perf = generator.train_on_search_space(remaining=self.limit.remaining(), internal_history=internal_history)
+                logging.info(f"{self.llm_generation_configuration_mode} is choosen, LLM strategies are requested to be updated due to ({reason}).")
+                self._has_trained = True
+                return perf
+            else:
+                if self._should_train_next:
+                    try: 
+                        reason = f"{self.training_patience} consecutive non-improving LLM steps"
+                        perf = generator.train_on_search_space(remaining=self.limit.remaining(), internal_history=internal_history)
+                        logging.info(f"{self.llm_generation_configuration_mode} is choosen, LLM strategies are requested to be updated due to ({reason}).")
+                        self._not_improved_count = 0
+                        self._should_train_next = False
+                    except Exception as e:
+                        raise RuntimeError(f"Error during LLM training: {str(e)}")
+                    return perf
+                else:
+                    logging.debug("LLM TSG train_generator: skipped training (patience not met)")
+                    return {}
+        else:
+            raise ValueError("LLM generation configuration mode not set correctly.")
 
     def finalize_step(self, data, step_result):
-        """Update patience counters after each executed step."""
+        # update the exploration probability based on decay, this is a global step counter
+        self.step_count += 1
+        self.exploration_probability = self.min_robustness * self.decay_rate ** self.step_count
 
-        try:
-            best_robustness = self._best_robustness(data)
-        except Exception as e:
-            raise RuntimeError(f"Error obtaining best robustness: {e}") from e
-
-        try:
-            current_robustness = float(step_result["robustness"])
-        except (KeyError, TypeError, ValueError) as e:
-            raise RuntimeError(f"Error processing step_result['robustness']: {e}") from e
-
-        generator_name = step_result.get("generator")
-        llm_active = (
-            self.llm_generator is not None
-            and generator_name == self.llm_generator.__class__.__name__
-        )
-
-        if llm_active:
-            if best_robustness <= current_robustness:
-                self._not_improved_count += 1
-                if self._not_improved_count >= self.n_no_improve:
-                    if not self._should_train_next:
-                        logging.debug(
-                            f"LLM TSG: No improvement in best robustness for {self._not_improved_count} consecutive LLM steps. Scheduling training."
-                        )
-                    self._should_train_next = True
-            else:
-                self._not_improved_count = 0
-                self._should_train_next = False
-        else:
-            # Random exploration or other generators reset the patience window.
-            self._not_improved_count = 0
-            self._should_train_next = False
+        # Update patience counters _not_improved_count after each executed step only if llm_generation_configuration_mode is strict.
+        if step_result.get("generator") == 'LLM_as_Generator':
+            if self.llm_generation_configuration_mode == 'strict':
+                if self.min_robustness <= float(step_result["robustness"]):
+                    self._not_improved_count += 1
+                    if self._not_improved_count >= self.training_patience:
+                        self._should_train_next = True
+                else:
+                    self._not_improved_count = 0
+                    self._should_train_next = False
 
         return super().finalize_step(data, step_result)
 

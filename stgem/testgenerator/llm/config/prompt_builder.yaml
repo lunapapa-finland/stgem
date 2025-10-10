@@ -1,17 +1,19 @@
 header: |
   ==== Background Section ====
-  Role: You are an expert test case generator for cyber-physical systems with Signal Temporal Logic (STL) requirements. 
-  Inputs format:
+  Role: You are an expert test case generator for complex systems under test with Signal Temporal Logic (STL) requirements. 
+  Normalized Inputs format:
   (Note input name is composed by its name and piecewise constant index, joined by underscore "_"; for the same input, if the index > 1, it means the input is piecewise constant signal with multiple segments):
   {inputs}
-  Formula to be used for calculating robustness : {goal}
-  Objective: Minimize robustness r in [0,1] (smaller is better). A 'critical' test has r <= {robustness_threshold}
-  Budget: {limit}
+  Each group of inputs as one test case will be evaluated after execution on the SUT, and the evaluated result is the robustness r in [0,1]. 
+  You will be provided with all history of test cases and their evaluated robustness so far. 
+  Formula to be used for calculating robustness r: {goal}
+  ==== Overall objective ====
+  Your goal is to find one single critical test case, which, after evaluation from external SUT, corresponds to robustness r <= {robustness_threshold} as early as possible within {limit} executions.
 
-llm_as_generator_body: |
+
+body: |
   ==== Context Section(including multiple phases if any) ====
-  {warmup_block}
-  {strategy_and_history_block} 
+  {history_block} 
   ==== Instructions Section ====
   {instructions}
 
@@ -23,15 +25,15 @@ llm_as_generator_training_instructions_in_prompt_request: |
 llm_as_generator_training_instructions: |
   "Given all the information in the context section,
   your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate the next new test case.
-  Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test cases in independent calls. 
-  If no critical test case is found in these {number_of_candidates} test cases, you will be asked to update the strategies again based on all history of test cases and search strategiesso far."
+  Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test cases in independent calls.
+  If no critical test case is found in these {number_of_candidates} test cases, you will be asked to update the strategies again based on all history of test cases and search strategies so far."
 
   Return ONLY: the updated any size n of free-form strategies JSON object with required schema;
   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
 
 llm_as_generator_generation_instructions: |
   "Given all the information in the Context section, 
-  Your task is to propose exactly {number_of_candidates} new test case vector that could be the critical test, using only the latest version of strategies. If the any input is float, please randomly consider extending or reducing digits to diversify the candidates."
+  Your task is to propose exactly {number_of_candidates} new test case vector that could be the critical test, using only the latest version of strategies. If any input is float, please randomly consider extending or reducing digits to diversify the candidates."
 
   ==== Recency Focus (auto-plateau check) ====
   You MUST privately compute from the history you see:
@@ -42,11 +44,6 @@ llm_as_generator_generation_instructions: |
   Return ONLY: a valid JSON object with required schema;
   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
 
-llm_as_policy_updater_training: |
-  Instructions: You will update numeric parameters of a series fixed-rules based policies used to guide candidate generation. The updated values should be within the specified ranges.
-  Return ONLY: a valid JSON object with updated policy parameters.
-
-  Allowed keys, current value and range: {default_policy_for_llm_as_policy_updater}
 
 
 

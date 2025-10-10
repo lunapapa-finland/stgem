@@ -1,5 +1,6 @@
 from stgem import config
 from stgem import logging
+import os
 
 def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="convolution"):  # pylint: disable=too-many-locals
     """Returns preset Diffusion test suite generator parameters according to
@@ -566,16 +567,10 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
     return tsg_parameters
 
 
-def get_LLM_parameters(identifier, execution_budget=None, random_search_proportion=0.1, llm_training_frequency: float = 0.1):
-
-    assert 0.0 <= llm_training_frequency <= 1.0, "llm_training_frequency must be in [0.0, 1.0]"
-    assert 0.0 <= random_search_proportion < 1.0, "random_search_proportion must be in [0.0, 1.0)"
-
-
-    import os  # Import here to avoid global import
+def get_LLM_parameters(identifier, execution_budget=None):
 
     if execution_budget is None:
-        execution_budget = 50
+        execution_budget = 1000 # Default budget
     elif execution_budget is not None and execution_budget < 1:
         raise ValueError("The execution budget must be positive.")
 
@@ -589,15 +584,26 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
     
     if random_search is not None and random_search not in ["uniform", "lhs"]:
         raise ValueError(f"Unsupported initial random search '{random_search}'.")
+    
+    if random_search == "lhs":
+        raise ValueError("Currently LHS is not supported for LLM-based TSG.")
 
-    random_search_proportion = random_search_proportion # 10% of the budget for initial random search
-    lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
+
+    # lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
 
     # --- Generator parameters (local policy / sampler knobs) ---
     generator_parameters = {
-        #Policy knob (LOCAL SAMPLER): exploration temperature (NOT the LLM API temp)
-        "default_policy_for_llm_as_policy_updater": {
-        }
+        # LLM Generation Mode, strict means the there will be two phases for training and generating, relaxed means there will be only one phase for both training and generating.
+        "llm_generation_configuration":{
+            "mode": "relaxed", # or "relaxed"
+            "strict": {
+                "training_patience": 10, # in strict mode, with the min robustness going down, the probability of using LLM as generator goes up,
+                                        # but with consecutive training_patience times of no improvement in regards to min robustness, the LLM is asked to update the generation policy.
+            },
+            "relaxed": {
+                 # in relaxed mode, there is only one phase for both training and generating, and reasoning attached to each test is will be recorded and send back to LLM per iteration.
+            },
+        },
     }
 
     # --- Client parameters (LLM API communication & logging) ---
@@ -663,16 +669,24 @@ def get_LLM_parameters(identifier, execution_budget=None, random_search_proporti
 
     # --- TSG-level parameters (orchestration & training cadence) ---
     tsg_parameters = {
+        # Decay rate: how fast to reduce the exploration based on current min robustness, it will be amplified by number of executions as well.
+        "decay_rate": 0.999,
+
+
+
+
+
+
         # TSG: total test executions allowed
         "execution_budget": execution_budget,
-        # TSG: share of budget used for initial random search (uniform/LHS)
-        "random_search_proportion": random_search_proportion,
+        # # TSG: share of budget used for initial random search (uniform/LHS)
+        # "random_search_proportion": random_search_proportion,
         # TSG: initial random search type ('uniform' or 'lhs')
         "random_search": random_search,
         # TSG: number of LHS samples for the initial phase (derived from budget)
-        "lhs_samples": lhs_samples,
-        # TSG: how often to 'update' LLM generator(update strategy or policy) if the best evaluated robustness is not improving
-        "n_no_improve": 10,  
+        # "lhs_samples": lhs_samples,
+        # # # TSG: how often to 'update' LLM generator(update strategy or policy) if the best evaluated robustness is not improving
+        # "n_no_improve": 10,  
         # TSG: LLM mode (default: policy updater). Tests may override this.
         "generator_type": "LLM_as_Generator",  # or "LLM_as_Policy_Updater"
 
