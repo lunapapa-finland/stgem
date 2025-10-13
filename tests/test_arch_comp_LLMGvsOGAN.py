@@ -74,7 +74,7 @@ def test_arch_comp_LLMGvsOGAN():
                              # same initial random search proportion as OGAN
                              # change to openai_lhs for real LLM
                              # use mock_lhs for testing with mock LLM
-                            tsg_parameters = get_llm_parameters(identifier="default", execution_budget=execution_budget)
+                            tsg_parameters = get_llm_parameters(identifier="openai", execution_budget=execution_budget)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
                             tsg_class = LLM_TestSuiteGenerator
@@ -100,7 +100,7 @@ def test_arch_comp_LLMGvsOGAN():
                             results_dir = os.path.join(results_dir, tsg.llm_generator.client.parameters.get('run_id'))
                         os.makedirs(results_dir, exist_ok=True)
                         pd.DataFrame(all_tests).to_csv(os.path.join(results_dir, f"results_{benchmark}_{seed}.csv"))
-                        
+                        pd.DataFrame(tester.internal_results).to_csv(os.path.join(results_dir, f"results_{benchmark}_{seed}_internal.csv"))
                         if generator_type == "LLM_as_Generator":
                             # Run parse_llm_json.py if it exists
                             parse_script_path = "./tools/parse_llm_json.py"

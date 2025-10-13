@@ -129,12 +129,17 @@ class PromptBuilder:
 
         # Build the formatted string based on available counts
         parts = []
+        if has_crit:
+            if total_crit == 1:
+                parts.append(f"to find 1 critical test AS SOON AS POSSIBLE and before running out of execution budget.")
+            else:
+                parts.append(f"to find {total_crit} critical tests AS SOON AS POSSIBLE and before running out of execution budget.")
+        else:
+            raise ValueError("limit must contain critical test count C:current/total")
         if has_exec:
             parts.append(f"Total execution budget is {total_exec}")
-        if has_crit:
-            parts.append(f"You need to find {total_crit} critical tests before running out of execution budget")
 
-        return "; ".join(parts) + "."
+        return " ".join(parts)
 
     def _build_prompt_header(self) -> str:
         # If YAML template for header exists, format it; else use default
@@ -169,7 +174,10 @@ class PromptBuilder:
                 # Format generation entry: inputs, robustness, reason
                 inputs_str = str(row['inputs'])
                 robustness_str = str(row['robustness']) 
-                reason_str = str(row['reason']) 
+                if  row['generator'] == 'Random':
+                    reason_str = "Exploration, " + str(row['reason'])
+                elif row['generator'] == 'LLM_as_Generator':
+                    reason_str = "Exploitation, " + str(row['reason'])
                 line = f"Inputs: {inputs_str}, r: {robustness_str}, Reason: {reason_str}"
             elif row['type'] == 'training':
                 strategies_str = str(row['strategies']) 
@@ -178,6 +186,8 @@ class PromptBuilder:
             else:
                 raise ValueError(f"Unknown entry type in history: {row['type']}")
             history_block.append(line)
+        if history_block == []:
+            history_block.append("No history available yet.")
         return '\n'.join(history_block)
 
    
@@ -222,7 +232,17 @@ class PromptBuilder:
         header = self._build_prompt_header()
         history_block = self._build_prompt_body(internal_history, log_path)
         instructions = self.templates.get("llm_as_generator_generation_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-        instructions = instructions.format(number_of_candidates=1, reason_words_limit=self.reason_words_limit, n_no_improve=self.training_patience)
+
+        try: 
+            # Identify the area with lowest robustness from history
+            min_robustness_idx = internal_history['robustness'].idxmin()
+            # Get the corresponding value in column 'inputs'
+            lowest_robustness_area = internal_history.loc[min_robustness_idx, 'inputs']
+            lowest_robustness = internal_history.loc[min_robustness_idx, 'robustness']
+        except Exception:
+            lowest_robustness_area = "Not Available Yet"
+            lowest_robustness = 1.0
+        instructions = instructions.format(number_of_candidates=1, reason_words_limit=self.reason_words_limit, lowest_robustness_area=lowest_robustness_area, lowest_robustness=lowest_robustness)
 
         if not instructions:
             raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_generation_instructions').")
@@ -230,12 +250,15 @@ class PromptBuilder:
         tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
         if not tmpl:
             raise ValueError("No training template found in loaded templates (key: 'body').")
+        
+
 
         try:
             body = tmpl.format(
                 number_of_candidates=1,
                 history_block=history_block,
                 instructions=instructions,
+
             )
         except Exception as e:
             raise ValueError(f"Error formatting training template with provided parameters: {e}")

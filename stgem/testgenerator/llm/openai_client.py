@@ -31,7 +31,7 @@ class Candidate(BaseModel):
 
     input: list[float] = Field(...)
     est_r: float
-    reason: str = Field(..., min_length=1)
+    reason: str = Field(..., min_length=100, max_length=300)
 
     @model_validator(mode="after")
     def _validate_dimension(cls, model: "Candidate") -> "Candidate":

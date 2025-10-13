@@ -30,6 +30,9 @@ import re
 import sys
 from typing import Iterable, Dict, Any, List
 from datetime import timezone
+import pandas as pd
+import matplotlib.pyplot as plt
+import os
 
 ALLOWED = {
     "llm_interactions.jsonl": "interactions",
@@ -200,6 +203,27 @@ def main(argv=None) -> int:
     folder = Path(args.folder).expanduser().resolve()
     if not folder.exists() or not folder.is_dir():
         raise FileNotFoundError(f"Folder not found or not a directory: {folder}")
+    
+    csv_files = list(folder.glob("*.csv"))
+
+    if not csv_files:
+        pass
+    else:
+        for p in csv_files:
+            if p.stem.endswith("_internal"):
+                continue
+            df = pd.read_csv(p)
+            plt.figure(figsize=(10,5))
+            for name, sub in df.groupby("generator"):
+                plt.scatter(sub["idx"], sub["robustness"], s=18, label=name)
+
+            plt.xlabel("Index")
+            plt.ylabel("robustness")
+            plt.title("Robustness vs. Index by Generator")
+            plt.legend(title="generator")
+            plt.grid(True, linestyle="--", alpha=0.4)
+            plt.tight_layout()
+            plt.savefig(os.path.join(folder, f"{p.stem}.png"))
 
     jsonl_files = list(folder.glob("*.jsonl"))
     if not jsonl_files:

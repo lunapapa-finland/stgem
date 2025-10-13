@@ -1,6 +1,7 @@
 from stgem import config
 from stgem import logging
 import os
+import math
 
 def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="convolution"):  # pylint: disable=too-many-locals
     """Returns preset Diffusion test suite generator parameters according to
@@ -638,6 +639,8 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "use_uuid_subdir": True,
         # Logging: supply a fixed run_id (UUID string) or leave None to auto-generate
         "run_id": None,
+        # Client/API: for reasoning with a vector of inputs
+        "reason_words_limit": 20,
     }
 
     # --- Prompt parameters (prompt building & constraint summaries) ---
@@ -669,12 +672,12 @@ def get_LLM_parameters(identifier, execution_budget=None):
 
     # --- TSG-level parameters (orchestration & training cadence) ---
     tsg_parameters = {
-        # Decay rate: how fast to reduce the exploration based on current min robustness, it will be amplified by number of executions as well.
-        "decay_rate": 0.999,
-
-
-
-
+        # Exp3 multi-armed bandit parameters for balancing LLM-based generation and random sampling
+        "exp3_weight": [1.0, 1.0], # initial weights for exp3 algorithm, [weight for LLM as generator, weight for uniform sampler]
+        "exp3_arms": ["RandomGenerator", "LLM_as_Generator"], # names of the arms for exp3 algorith
+        "exp3_epsilon": 0.05, # exploration rate for exp3 algorithm
+        "exp3_window_min": 5,
+        "exp3_window_shrink_target": 0.2,  # shrink once robustness gap < 0.2
 
 
         # TSG: total test executions allowed
