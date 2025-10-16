@@ -54,9 +54,9 @@ def test_arch_comp_LLMGvsOGAN():
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
     target_sut_names = ["AT"]
-    target_requirements = ["AT6B"]
+    target_requirements = ["AT6A", "AT6B", "AT6C"]
     execution_budget = 1500
-    seeds = range(1, 2) 
+    seeds = range(1, 4) 
 
 
 
@@ -65,7 +65,7 @@ def test_arch_comp_LLMGvsOGAN():
             if benchmark in target_sut_names:   
                 for requirement in requirements[benchmark]:
                     if requirement in target_requirements:      
-                        results_dir = f"./Experiments/{generator_type}_Results/{benchmark}_results"
+                        results_dir = f"./Experiments/{generator_type}_Results/{benchmark}_{requirement}_results"
                         if generator_type == "OGAN_as_Generator":
                             network_type = "dense" if benchmark == "F16" else "convolution"
                             tsg_parameters = get_ogan_parameters(identifier="arch23_lhs", execution_budget=execution_budget, network_type=network_type) # by defaults the arch23 use 5% random search proportion
@@ -99,8 +99,8 @@ def test_arch_comp_LLMGvsOGAN():
                         if generator_type == "LLM_as_Generator":
                             results_dir = os.path.join(results_dir, tsg.llm_generator.client.parameters.get('run_id'))
                         os.makedirs(results_dir, exist_ok=True)
-                        pd.DataFrame(all_tests).to_csv(os.path.join(results_dir, f"results_{benchmark}_{seed}.csv"))
-                        pd.DataFrame(tester.internal_results).to_csv(os.path.join(results_dir, f"results_{benchmark}_{seed}_internal.csv"))
+                        pd.DataFrame(all_tests).to_csv(os.path.join(results_dir, f"{benchmark}_{requirement}_seed{seed}_{tsg_parameters['generator_selection_strategy']}.csv"))
+                        pd.DataFrame(tester.internal_results).to_csv(os.path.join(results_dir, f"{benchmark}_{requirement}_seed{seed}_{tsg_parameters['generator_selection_strategy']}_internal.csv"))
                         if generator_type == "LLM_as_Generator":
                             # Run parse_llm_json.py if it exists
                             parse_script_path = "./tools/parse_llm_json.py"

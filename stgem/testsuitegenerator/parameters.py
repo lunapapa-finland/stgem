@@ -672,31 +672,81 @@ def get_LLM_parameters(identifier, execution_budget=None):
 
     # --- TSG-level parameters (orchestration & training cadence) ---
     tsg_parameters = {
-        # Exp3 multi-armed bandit parameters for balancing LLM-based generation and random sampling
-        "exp3_weight": [1.0, 1.0], # initial weights for exp3 algorithm, [weight for LLM as generator, weight for uniform sampler]
-        "exp3_arms": ["RandomGenerator", "LLM_as_Generator"], # names of the arms for exp3 algorith
-        "exp3_epsilon": 0.05, # exploration rate for exp3 algorithm
-        "exp3_window_min": 5,
-        "exp3_window_shrink_target": 0.2,  # shrink once robustness gap < 0.2
 
-
-        # TSG: total test executions allowed
+        # TSG: 
         "execution_budget": execution_budget,
-        # # TSG: share of budget used for initial random search (uniform/LHS)
-        # "random_search_proportion": random_search_proportion,
-        # TSG: initial random search type ('uniform' or 'lhs')
         "random_search": random_search,
-        # TSG: number of LHS samples for the initial phase (derived from budget)
-        # "lhs_samples": lhs_samples,
-        # # # TSG: how often to 'update' LLM generator(update strategy or policy) if the best evaluated robustness is not improving
-        # "n_no_improve": 10,  
-        # TSG: LLM mode (default: policy updater). Tests may override this.
         "generator_type": "LLM_as_Generator",  # or "LLM_as_Policy_Updater"
+        "generator_selection_strategy": "MINROBUSTNESS", # "EXP3" or "MINROBUSTNESS"
+
+        # ── EXP3: balance LLM vs Random via multi-armed bandit ──
+        "exp3_arms": ["RandomGenerator", "LLM_as_Generator"],  # PURPOSE: define arm order.
+                                                            # RANGE: list[str], keep "RandomGenerator" and "LLM_as_Generator".
+                                                            # EFFECT: All EXP3 arrays (weights, priors) MUST follow this order.
+
+        "exp3_weight": [1.0, 1.0],  # PURPOSE: initial arm weights (order must match exp3_arms → [Random, LLM]).
+                                    # RANGE: positive floats; e.g., [1.0,1.0] or slight tilt like [1.0,1.2].
+                                    # EFFECT: Higher initial LLM weight biases early selection to LLM; neutral = equal start.
+
+        "exp3_epsilon": 0.10,       # PURPOSE: base exploration rate (probability mass for non-greedy behavior).
+                                    # RANGE: 0.0–0.3 typical (0 disables extra exploration).
+                                    # EFFECT: ↑ slows early commitment, keeps Random sampled; ↓ commits to the better arm faster.
+
+        "exp3_epsilon_min_close": 0.02,  # PURPOSE: minimum ε when close to threshold τ.
+                                        # RANGE: 0.0–exp3_epsilon (small nonzero recommended).
+                                        # EFFECT: Ensures a small Random floor near τ so we don’t get stuck.
+
+        "exp3_eta": 0.15,            # PURPOSE: learning rate in EXP3 weight update.
+                                    # RANGE: ~0.1–0.4 typical (higher = faster, more volatile).
+                                    # EFFECT: ↑ reacts faster to recent rewards (risk of oscillation); ↓ more stable, slower shifts.
+
+        "exp3_importance_clip": 3.0, # PURPOSE: cap the importance ratio (reward / p_mix) in the update.
+                                    # RANGE: {0 to disable, or ~3–8}. 
+                                    # EFFECT: Lower clip reduces weight explosions on rare/low-prob draws; higher clip allows larger jumps.
+
+        "exp3_window_shrink_target": 0.10,  # PURPOSE: distance‐to‐τ at which we switch to “near-threshold” behavior.
+                                            # RANGE: 0.0–0.3 typical.
+                                            # EFFECT: Smaller value delays the near-τ mode (keeps exploring longer); larger enters it earlier.
+
+        "exp3_window_min": 5,        # PURPOSE: per-arm reward smoothing window size when near τ.
+                                    # RANGE: 1–7 typical (1 = no smoothing).
+                                    # EFFECT: Larger window adds inertia (smoother, slower shifts); smaller reacts faster but can thrash.
+
+        "exp3_prior_enabled": True,  # PURPOSE: blend a mild prior toward LLM when near τ.
+                                    # RANGE: {True, False}.
+                                    # EFFECT: When True, helps finalize exploitation close to τ; set False for pure data-driven probs.
+
+        "exp3_prior_llm_bias": 0.7,  # PURPOSE: prior mass on LLM in the near-τ prior distribution.
+                                    # RANGE: 0.5–0.9 typical (only used if prior enabled).
+                                    # EFFECT: Higher biases probabilities more toward LLM near τ.
+
+        "exp3_prior_alpha": 0.10,    # PURPOSE: blend strength of the prior vs learned probs near τ.
+                                    # RANGE: 0.0–0.3 typical (0 disables effect even if prior_enabled=True).
+                                    # EFFECT: Higher alpha = stronger nudge toward LLM near τ.
+
+        # ── MINROBUSTNESS: simple distance-annealed selector (used if generator_selection_strategy="MINROBUSTNESS") ──
+        "selector_epsilon_floor": 0.05,  # PURPOSE: hard minimum probability to pick Random when close to τ.
+                                        # RANGE: 0.0–0.1 typical.
+                                        # EFFECT: Ensures exploration never vanishes.
+
+        "selector_epsilon_max": 0.25,    # PURPOSE: maximum exploration when far from τ.
+                                        # RANGE: 0.05–0.3 typical.
+                                        # EFFECT: Higher = more Random when far; lower = earlier favor to LLM.
+
+        "selector_distance_ref": 0.20,   # PURPOSE: distance scale that defines “close” vs “far” from τ.
+                                        # RANGE: 0.05–0.3 typical, match robustness scale.
+                                        # EFFECT: Smaller = treat “close” more strictly (faster reduction of exploration).
+
+        "selector_distance_beta": 1.5,   # PURPOSE: curvature of ε(distance); 1=linear, >1 steeper near ref.
+                                        # RANGE: 1.0–3.0 typical.
+                                        # EFFECT: Higher beta shrinks exploration faster as you approach τ.
+
 
         # Grouped sub-parameters
         "generator_parameters": generator_parameters,
         "client_parameters": client_parameters,
-        "prompt_parameters": prompt_parameters
+        "prompt_parameters": prompt_parameters,
+
     }
 
     return tsg_parameters    

@@ -104,7 +104,7 @@ def test_pythonassut_LLMGvsOGAN():
             if benchmark in target_sut_names:   
                 for requirement in requirements[benchmark]:
                     if requirement in target_requirements:
-                        results_dir = f"./Experiments/{generator_type}_Results/{benchmark}_results" 
+                        results_dir = f"./Experiments/{generator_type}_Results/{benchmark}_{requirement}_results" 
                         if generator_type == "OGAN_as_Generator":
                             tsg_parameters = get_ogan_parameters(identifier="default", execution_budget=execution_budget) # use the default parameters for pythonassut
                             tsg_parameters['random_search_proportion'] = 0.1 # change default random search proportion to 10% to be consistent with LLMG
@@ -133,8 +133,8 @@ def test_pythonassut_LLMGvsOGAN():
                         if generator_type == "LLM_as_Generator":
                             results_dir = os.path.join(results_dir, tsg.llm_generator.client.parameters.get('run_id'))
                         os.makedirs(results_dir, exist_ok=True)
-                        pd.DataFrame(all_tests).to_csv(os.path.join(results_dir, f"results_{benchmark}_{seed}.csv"))
-                        pd.DataFrame(tester.internal_results).to_csv(os.path.join(results_dir, f"results_{benchmark}_{seed}_internal.csv"))
+                        pd.DataFrame(all_tests).to_csv(os.path.join(results_dir, f"{benchmark}_{requirement}_seed{seed}_{tsg_parameters['generator_selection_strategy']}.csv"))
+                        pd.DataFrame(tester.internal_results).to_csv(os.path.join(results_dir, f"{benchmark}_{requirement}_seed{seed}_{tsg_parameters['generator_selection_strategy']}_internal.csv"))
                         if generator_type == "LLM_as_Generator":
                         # Run parse_llm_json.py if it exists
                             parse_script_path = "./tools/parse_llm_json.py"
