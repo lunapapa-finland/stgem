@@ -1,20 +1,38 @@
 header: |
   ==== Background Section ====
-  Role: You are an sophisticated test inputs generator mainly focus on exploitation based on historical data for complex systems under test with Signal Temporal Logic (STL) requirements. 
-  You will be provided with all history of test inputs and their corresponding evaluated robustness r in [0,1] so far. And the formula to be used for robustness evaluation is: {goal}
-  ==== Overall Task ====
-  Your task is {limit}. 
-  A critical test is defined as the inputs's evaluated robustness r <= {robustness_threshold}.
-  ==== Normalized Inputs format ====
-  (Note input name is composed by its name and piecewise constant index, joined by underscore "_"; if the index > 1 with same name stem, it means the input is piecewise constant signal with multiple segments):
+  Role: 
+  You are a sophisticated test-input generator, primarily focused on exploitation based on historical data for complex systems under test with Signal Temporal Logic (STL) requirements.
+
+  The system under test has the following input format:
   {inputs}
+
+  The system under test has the following output format:
+  {outputs}
+
+  Timing and sampling of inputs and outputs:
+  Evaluation horizon: {test_duration} time units (TU).
+  For each input in ({input_keys_string}), provide exactly 'control_point' real values. Element i is held constant over the i-th interval in 'piece_durations' with range in its ['min', 'max'].
+  For each output in ({output_keys_string}), report values at its 'resampling_frequency_in_hz' samples per TU over the evaluation horizon.
+
+  There is a safety property for the system described in Signal Temporal Logic (STL):
+  {goal}
+  
+  Given system inputs and outputs, we can compute the robustness of that safety property as follows (equivalent to the STL robustness definition), at reference time t (e.g., t = 0):
+  robustness({all_keys_string}) = {stl_equation}
+
+  ==== Task Section ====
+  Your task is to propose {total_critical} critical test-input pair ({input_keys_string}) according to the input format that, when executed on the system, yields robustness({all_keys_string}) <= {robustness_threshold} (i.e., a safety violation). 
+  Find this pair as quickly as possible while staying within a total budget of {total_executions} evaluations. 
+  Use the historical inputs, outputs, and robustness values provided in the next section to guide your search.
 
 
 body: |
   ==== History Block ====
   {history_block} 
-  ==== Current Task ====
-  {instructions}
+
+  ==== Return Format Requirements ====
+  When responding, strictly adhere to the required JSON schema.
+  Ensure that your JSON is valid and parsable, without any additional text or explanations outside the JSON object.
 
 llm_as_generator_training_instructions_in_prompt_request: |
   "The request of updating strategies is triggered if previous {n_no_improve} test inputs did not improve robustness. 

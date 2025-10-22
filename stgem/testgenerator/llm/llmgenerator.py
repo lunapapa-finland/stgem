@@ -19,7 +19,7 @@ from stgem.testgenerator.llm.policyrules import PolicyRules
 from stgem.testgenerator.llm.default_client import LLM_Client
 import random
 import pandas as pd
-from stgem.features import FeatureVector
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 
 
 class LLM_as_Generator(TestGenerator):
@@ -42,6 +42,7 @@ class LLM_as_Generator(TestGenerator):
         self.client = make_client(self.client_parameters)
 
         self.input_features: Dict[str, Dict[str, Any]] = {}
+        self.output_features: Dict[str, Dict[str, Any]] = {}
         self.limit : Optional[Limit] = None
         self.sut : Optional[SystemUnderTest] = None
         self.goal : Optional[Goal] = None
@@ -52,6 +53,9 @@ class LLM_as_Generator(TestGenerator):
         self.policy_rules = None
         self.training_patience: int = None
         self.n_no_improve: int = None
+        self.stl_equation: str | None = None
+        self.output_resample_frequency: float | None = None
+        self.test_duration: float = 0.0
 
         
 
@@ -63,6 +67,8 @@ class LLM_as_Generator(TestGenerator):
         goal: Goal,
         robustness_threshold: float = 0.0,
         training_patience: int | None = None,
+        stl_equation: str | None = None,
+        output_resample_frequency: float | None = None,
     ):
 
         # if training_patience is None:
@@ -76,21 +82,51 @@ class LLM_as_Generator(TestGenerator):
         self.search_space = search_space
         self.robustness_threshold = robustness_threshold
         self.training_patience = training_patience
+        self.stl_equation = stl_equation
+        self.output_resample_frequency = output_resample_frequency
 
-        for feature in self.search_space.new_ifv():
-            for dim in range(1, feature.dimension + 1):
-                self.input_features[f"{feature.name}_{dim}"] = {
-                    "range": "[-1 , 1]",  # here cannot use feature.range directly, since the requested candidates are normalized
-                    "type": "float number",  # currently only real features are supported
+
+        for feature in self.sut.new_ifv():
+            if not isinstance(feature, PiecewiseConstantSignal):
+                raise ValueError("Currently only PiecewiseConstantSignal features are supported in LLM_as_Generator.")
+            else:
+                self.input_features[feature.name] = {
+                    "type": feature.__class__.__name__, 
+                    "min": feature._min_value,
+                    "max": feature._max_value,
+                    "control_point": feature._N_control_points,
+                    "duration": sum(feature._piece_durations),
+                    "piece_durations": feature._piece_durations,
                 }
+            test_duration = sum(feature._piece_durations)
+            self.test_duration = max(test_duration, self.test_duration)
+            
+
+            # for dim in range(1, feature.dimension + 1):
+            #     self.input_features[f"{feature.name}_{dim}"] = {
+            #         "range": "[-1 , 1]",  # here cannot use feature.range directly, since the requested candidates are normalized
+            #         "type": "float number",  # currently only real features are supported
+            #         "Synthethic Frequency": "1Hz",  # Piecewise constant features have 1Hz frequency
+            #         "Duration": feature._piece_durations[0]
+            #     }
+        for feature in self.sut.new_ofv(): 
+            if not isinstance(feature, Signal):
+                raise ValueError("Currently only Signal features are supported in LLM_as_Generator.")
+            else:
+                self.output_features[feature.name] = {
+                    "type": feature.__class__.__name__, 
+                    "min": feature._min_value,
+                    "max": feature._max_value,
+                    "resampling_frequency_in_hz": self.output_resample_frequency
+                }
+            
 
         # set up prompt builder and client
-        self.prompt_builder.setup(inputs=self.input_features, goal=self.goal_str, 
+        self.prompt_builder.setup(inputs=self.input_features, outputs=self.output_features, goal=self.goal_str, 
                                   limit=self.limit, robustness_threshold=self.robustness_threshold, mode=self.mode,
-                                  training_patience=self.training_patience)
-        self.client.setup(prompt_builder=self.prompt_builder, inputs_dim=len(self.input_features))
+                                  training_patience=self.training_patience, stl_equation=self.stl_equation, output_resample_frequency=self.output_resample_frequency, test_duration=self.test_duration)
+        self.client.setup(prompt_builder=self.prompt_builder, input_features=self.input_features, output_features=self.output_features)
 
-        
 
     # def set_warmup_number(self, init_no_of_random_search: int = None):
     #     if init_no_of_random_search is not None:
@@ -167,7 +203,11 @@ class LLM_as_Generator(TestGenerator):
         nv, estimate, performance = self.generate_next_normalized(remaining=remaining, internal_history=internal_history)
 
         v = self.search_space.new_ifv()
-        v.set_packed(nv)
+
+        nested_nv = []
+        for key, value in nv.items():
+            nested_nv.append(value)
+        v.set(nested_nv)
 
         return v, estimate, performance
 
@@ -190,7 +230,6 @@ class LLM_as_Generator(TestGenerator):
         response = self.client.send_request(generate_next_prompt, context=ctx)
         # Parse the Response
         next_obj = self.client.parse_generation_next_response(response)
-
         # Validate the parsed response to ensure it meets the required format and constraints
         candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
 

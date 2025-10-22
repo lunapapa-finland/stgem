@@ -4,7 +4,7 @@ import os
 from functools import lru_cache
 from typing import Any, ClassVar, Dict, Iterable, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator, conlist
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
 
@@ -25,26 +25,26 @@ class Strategies(BaseModel):
 
 
 class Candidate(BaseModel):
+    # The request payload uses a nested dict keyed by input feature name with lists of control points.
     model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
 
     expected_dimension: ClassVar[int | None] = None
 
-    input: list[float] = Field(...)
+    input: dict[str, list[float]] = Field(...)
     est_r: float
     reason: str = Field(..., min_length=100, max_length=300)
 
     @model_validator(mode="after")
     def _validate_dimension(cls, model: "Candidate") -> "Candidate":
-        expected = getattr(cls, "expected_dimension", None)
-        if expected is not None and len(model.input) != expected:
-            raise ValueError(
-                f"Candidate input length {len(model.input)} does not match expected dimension {expected}."
-            )
+        # Dimension checks were enforced when the payload was flattened; keep for future reference.
         return model
 
     @property
-    def normalized_input(self) -> list[float]:
-        return [float(x) for x in self.input]
+    def normalized_input(self) -> dict[str, list[float]]:
+        """Return plain dict[str, list[float]] even if `input` is a Pydantic submodel."""
+        raw = self.input
+        data = raw.model_dump() if hasattr(raw, "model_dump") else raw
+        return {name: [float(x) for x in values] for name, values in data.items()}
 
 
 class OpenAIClient(LLMClientBase):
@@ -62,10 +62,53 @@ class OpenAIClient(LLMClientBase):
             f"CandidateDim{dimension}",
             __base__=Candidate,
             __module__=Candidate.__module__,
-            input=(list[float], Field(..., min_length=dimension, max_length=dimension)),
+            input=(dict[str, list[float]], Field(...)),
         )
         setattr(candidate_cls, "expected_dimension", dimension)
         return candidate_cls
+    def _candidate_model_for_inputs(self) -> type[BaseModel]:
+        """
+        Build a strict schema that:
+        - enumerates every input key (BRAKE, THROTTLE, …) from self.inputs
+        - fixes list lengths to each key's `control_point` (minItems == maxItems)
+        - forbids extra keys (additionalProperties: false)
+        This avoids the Responses API rejecting open-ended object maps.
+        """
+        # If inputs aren’t known yet, fall back to the dimension model (1D default).
+        if not getattr(self, "inputs", None):
+            return self._candidate_model_for_dimension(1)
+
+        # Strict base => additionalProperties: false
+        class _Strict(BaseModel):
+            model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
+
+        # One field per expected input key with a fixed-length list of floats
+        input_fields: dict[str, tuple[type, Field]] = {}
+        for name, spec in self.inputs.items():
+            cp = int(spec.get("control_point", 1))
+            input_fields[name] = (
+                conlist(float, min_length=cp, max_length=cp),
+                Field(..., title=name),
+            )
+
+        InputsModel = create_model(
+            "CandidateInputs",
+            __base__=_Strict,
+            __module__=Candidate.__module__,
+            **input_fields,
+        )
+
+        # Outer Candidate type that reuses your existing Candidate behavior
+        CandidateForInputs = create_model(
+            "CandidateForInputs",
+            __base__=Candidate,
+            __module__=Candidate.__module__,
+            input=(InputsModel, Field(..., title="Input")),
+        )
+
+        # Optional: carry a hint for tests/tools
+        setattr(CandidateForInputs, "expected_dimension", len(self.inputs))
+        return CandidateForInputs
 
     def _ensure_client(self):
         if getattr(self, "_client", None) is not None:
@@ -297,10 +340,13 @@ class OpenAIClient(LLMClientBase):
             raise RuntimeError("LLM response did not include a candidate test case.")
         reason = candidate.reason.strip() if isinstance(candidate.reason, str) else ""
         normalized_input = candidate.normalized_input
-        if expected_dimension is not None and len(normalized_input) != expected_dimension:
-            raise RuntimeError(
-                f"LLM response candidate length {len(normalized_input)} does not match expected dimension {expected_dimension}."
-            )
+        if self.inputs:
+            expected_keys = set(self.inputs.keys())
+            received_keys = set(normalized_input.keys())
+            if received_keys != expected_keys:
+                raise RuntimeError(
+                    "LLM response candidate keys do not match expected input features."
+                )
         return {
             "input": normalized_input,
             "est_r": float(candidate.est_r),
@@ -379,11 +425,8 @@ class OpenAIClient(LLMClientBase):
         if prompt_type == "training":
             response_format = Strategies
         else:
-            dimension = context.get("dimension")
-            if not isinstance(dimension, int) or dimension <= 0:
-                raise ValueError("Context must include a positive integer 'dimension' for generation prompts.")
-            response_format = self._candidate_model_for_dimension(dimension)
-            expected_dimension = dimension
+            response_format = self._candidate_model_for_inputs()
+            expected_dimension = None
 
         try:
             resp = client.responses.parse(text_format=response_format, **kwargs)

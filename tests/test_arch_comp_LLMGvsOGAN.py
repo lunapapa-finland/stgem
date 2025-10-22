@@ -53,10 +53,10 @@ def test_arch_comp_LLMGvsOGAN():
 
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
-    target_sut_names = ["AT"]
-    target_requirements = ["AT6A", "AT6B", "AT6C"]
-    execution_budget = 1500
-    seeds = range(1, 4) 
+    target_sut_names = ["AT", "PM", "NN"]
+    target_requirements = ["AT6A", "AT6B", "AT6C", "PM", "NNB"]
+    execution_budget = 50
+    seeds = range(1, 2) 
 
 
 
@@ -74,7 +74,7 @@ def test_arch_comp_LLMGvsOGAN():
                              # same initial random search proportion as OGAN
                              # change to openai_lhs for real LLM
                              # use mock_lhs for testing with mock LLM
-                            tsg_parameters = get_llm_parameters(identifier="openai", execution_budget=execution_budget)
+                            tsg_parameters = get_llm_parameters(identifier="default", execution_budget=execution_budget)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
                             tsg_class = LLM_TestSuiteGenerator

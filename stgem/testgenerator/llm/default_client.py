@@ -43,10 +43,16 @@ class LLM_Client(LLMClientBase):
             return response
         else:
             response_obj = {}
-            inputs = [random.uniform(-1.0, 1.0) for _ in range(self.inputs_dim)]
+            candidates = {}
+            for key, value in self.inputs.items():
+                result = []
+                for i in range(1, value['control_point'] + 1):
+                    result.append(random.uniform(value['min'], value['max']))
+                candidates[key] = result
+
             est_r = random.uniform(0, 1)
             reason = "mock generation"
-            response_obj["input"] = inputs
+            response_obj["input"] = candidates
             response_obj["est_r"] = est_r
             response_obj["reason"] = reason
             response = json.dumps(response_obj, ensure_ascii=False)

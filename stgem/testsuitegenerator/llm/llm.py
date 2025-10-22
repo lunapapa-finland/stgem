@@ -1,17 +1,149 @@
+import math
+import random
+
+import numpy as np
+import pandas as pd
+
+import stgem.monitor.pystl.robustness as pystl
+from stgem import logging
+from stgem.features import FeatureVector, Signal, SignalRepresentation
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
 from stgem.sut import SystemUnderTest
-from stgem.testgenerator.llm.llmpolicyupdater import LLM_as_Policy_Updater
 from stgem.testgenerator.llm.llmgenerator import LLM_as_Generator
+from stgem.testgenerator.llm.llmpolicyupdater import LLM_as_Policy_Updater
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
-from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
+from stgem.testsuitegenerator import ExploreExploitOneGoal, TestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
-from stgem import logging
-import math
-import random
-import pandas as pd
 
+
+def _format_scalar(value: float) -> str:
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, float):
+        if math.isfinite(value) and math.isclose(value, round(value), rel_tol=0.0, abs_tol=1e-9):
+            return str(int(round(value)))
+        return f"{value:g}"
+    return str(value)
+
+
+def _ensure_parentheses(expr: str) -> str:
+    expr = expr.strip()
+    if expr.startswith("(") and expr.endswith(")"):
+        return expr
+    return f"({expr})"
+
+
+def _next_var(counter: dict[str, int], prefix: str) -> str:
+    idx = counter.get(prefix, 0)
+    counter[prefix] = idx + 1
+    return f"{prefix}{idx if idx else ''}"
+
+
+def _stl_formula_to_equation_str(formula, time_expr: str = "t", counter: dict[str, int] | None = None) -> str:
+    if counter is None:
+        counter = {}
+
+    if isinstance(formula, pystl.Signal):
+        return f"{formula.name}[{time_expr}]"
+
+    if isinstance(formula, pystl.Constant):
+        return _format_scalar(formula.val)
+
+    if isinstance(formula, pystl.Sum):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"({left} + {right})"
+
+    if isinstance(formula, pystl.Subtract):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"({left} - {right})"
+
+    if isinstance(formula, pystl.Multiply):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"({left} * {right})"
+
+    if isinstance(formula, pystl.Divide):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"({left} / {right})"
+
+    if isinstance(formula, pystl.LessThan):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"({right} - {left})"
+
+    if isinstance(formula, pystl.GreaterThan):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"({left} - {right})"
+
+    if isinstance(formula, pystl.Abs):
+        inner = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        return f"abs({inner})"
+
+    if isinstance(formula, pystl.Not):
+        inner = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        return f"-({inner})"
+
+    if isinstance(formula, pystl.And):
+        parts = [_stl_formula_to_equation_str(f, time_expr, counter) for f in formula.formulas]
+        return "min(" + ", ".join(parts) + ")"
+
+    if isinstance(formula, pystl.Or):
+        parts = [_stl_formula_to_equation_str(f, time_expr, counter) for f in formula.formulas]
+        return "max(" + ", ".join(parts) + ")"
+
+    if isinstance(formula, pystl.Implication):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"max(-({left}), {right})"
+
+    if isinstance(formula, pystl.Global):
+        tau = _next_var(counter, "tau")
+        lower = _format_scalar(formula.lower_time_bound)
+        upper = _format_scalar(formula.upper_time_bound)
+        inner = _ensure_parentheses(
+            _stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+{tau}", counter)
+        )
+        return f"min_{{{tau} in [{lower},{upper}]}} {inner}"
+
+    if isinstance(formula, pystl.Finally):
+        tau = _next_var(counter, "tau")
+        lower = _format_scalar(formula.lower_time_bound)
+        upper = _format_scalar(formula.upper_time_bound)
+        inner = _ensure_parentheses(
+            _stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+{tau}", counter)
+        )
+        return f"max_{{{tau} in [{lower},{upper}]}} {inner}"
+
+    if isinstance(formula, pystl.Next):
+        inner = _stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+1", counter)
+        return inner
+
+    if isinstance(formula, pystl.Until):
+        tau = _next_var(counter, "tau")
+        theta = _next_var(counter, "theta")
+        lower = _format_scalar(formula.lower_time_bound)
+        upper = _format_scalar(formula.upper_time_bound)
+        right_expr = _stl_formula_to_equation_str(formula.formulas[1], f"{time_expr}+{tau}", counter)
+        left_expr = _ensure_parentheses(
+            _stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+{theta}", counter)
+        )
+        inner_min = f"min_{{{theta} in [0,{tau}]}} {left_expr}"
+        right_expr_wrapped = _ensure_parentheses(right_expr)
+        inner_min_wrapped = _ensure_parentheses(inner_min)
+        return f"max_{{{tau} in [{lower},{upper}]}} min({right_expr_wrapped}, {inner_min_wrapped})"
+
+    if isinstance(formula, pystl.Equals):
+        left = _stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+        right = _stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+        return f"equals({left}, {right})"
+
+    return f"<{formula.__class__.__name__}>"
 class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
 
@@ -73,6 +205,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self._exp3_window_max: int | None = None
         self._exp3_window_shrink_target: float | None = None
         self._exp3_eta: float = 0.0
+        self.output_resample_frequency: float | None = None
 
 
     def __str__(self):
@@ -104,6 +237,8 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
+        self.stl_equation = self._goal_equation_string()
+        self.output_resample_frequency = self.parameters.get("output_resample_frequency", None)
 
 
         # -------- LLM generator wiring --------
@@ -137,12 +272,153 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             goal=self.goal,
             robustness_threshold=self.robustness_threshold,
             training_patience=self.training_patience,
+            stl_equation=self.stl_equation,
+            output_resample_frequency=self.output_resample_frequency,
         )
 
         self._initialize_exp3()
 
         # Informative log: show per-run UUID and resolved log paths (interactions/strategy/policy)
         logging.info(f"LLM run initialized: run_id={self.llm_generator.client.parameters.get('run_id')}\n")
+
+    def _resample_output_signals(self, feature_dict: dict, frequency: float | None):
+        """Resample signal entries using STL-style zero-order hold on a uniform grid."""
+
+        if frequency is None:
+            sampling_period = None
+        else:
+            try:
+                frequency = float(frequency)
+            except (TypeError, ValueError):
+                return feature_dict
+            if frequency <= 0:
+                return feature_dict
+            sampling_period = 1.0 / frequency
+
+        signal_entries: dict[str, tuple[tuple[str, ...], np.ndarray, np.ndarray]] = {}
+
+        def _collect(value, path: tuple[str, ...]):
+            if isinstance(value, dict):
+                return {k: _collect(v, path + (k,)) for k, v in value.items()}
+
+            array = np.asarray(value)
+            if isinstance(array, np.ndarray) and array.ndim == 2 and array.shape[0] == 2:
+                name = ".".join(path)
+                times = np.asarray(array[0], dtype=float)
+                values = np.asarray(array[1], dtype=float)
+                sort_idx = np.argsort(times, kind="mergesort")
+                times = times[sort_idx]
+                values = values[sort_idx]
+                signal_entries[name] = (path, times, values)
+            return value
+
+        _collect(feature_dict, tuple())
+
+        if not signal_entries:
+            return feature_dict
+
+        def _default_sampling_period() -> float:
+            m = float("inf")
+            for _, (_, times, _) in signal_entries.items():
+                if times.size > 1:
+                    diffs = np.diff(times)
+                    if diffs.size:
+                        m = min(m, float(np.mean(diffs)))
+                else:
+                    m = min(m, 1.0)
+            if not math.isfinite(m) or m <= 0:
+                return 1.0
+            return 10 ** (round(math.log10(m), 0))
+
+        period = sampling_period if sampling_period is not None else _default_sampling_period()
+        if period is None or not math.isfinite(period) or period <= 0:
+            return feature_dict
+
+        try:
+            max_time = max(times[-1] for _, (_, times, _) in signal_entries.items())
+            if max_time < 0:
+                max_time = 0.0
+            steps = int(max_time / period)
+            uniform_times = np.array([i * period for i in range(steps + 1)], dtype=float)
+            if uniform_times.size == 0:
+                uniform_times = np.array([0.0], dtype=float)
+
+            eps = 1e-5
+            resampled_signals: dict[str, np.ndarray] = {}
+
+            for name, (_, times, values) in signal_entries.items():
+                if times.size == 0:
+                    continue
+                if times[0] > eps:
+                    # align with STL expectations by prepending t=0.
+                    times = np.insert(times, 0, 0.0)
+                    values = np.insert(values, 0, values[0])
+
+                pos = 0
+                samples = np.empty_like(uniform_times)
+                for idx, t in enumerate(uniform_times):
+                    while pos < times.size and times[pos] <= t + eps:
+                        pos += 1
+                    src_idx = max(min(pos - 1, times.size - 1), 0)
+                    samples[idx] = values[src_idx]
+
+                resampled_signals[name] = np.vstack((uniform_times, samples))
+
+        except Exception:  # pylint: disable=broad-except
+            return feature_dict
+
+        def _rebuild(value, path: tuple[str, ...]):
+            if isinstance(value, dict):
+                return {k: _rebuild(v, path + (k,)) for k, v in value.items()}
+
+            name = ".".join(path)
+            if name in resampled_signals:
+                return resampled_signals[name]
+            return value
+
+        return _rebuild(feature_dict, tuple())
+
+    def _feature_dicts_equal(self, first: dict, second: dict) -> bool:
+        """Return True when both nested feature dictionaries match exactly."""
+
+        if first.keys() != second.keys():
+            return False
+
+        for key in first:
+            left = first[key]
+            right = second[key]
+
+            if isinstance(left, dict) and isinstance(right, dict):
+                if not self._feature_dicts_equal(left, right):
+                    return False
+                continue
+
+            left_arr = np.asarray(left)
+            right_arr = np.asarray(right)
+
+            if left_arr.shape == right_arr.shape and left_arr.ndim >= 1:
+                if not np.array_equal(left_arr, right_arr):
+                    return False
+                continue
+
+            if isinstance(left, (float, int)) and isinstance(right, (float, int)):
+                if not math.isclose(float(left), float(right), rel_tol=0.0, abs_tol=1e-12):
+                    return False
+                continue
+
+            if left != right:
+                return False
+
+        return True
+
+    def _goal_equation_string(self) -> str | None:
+        formula = getattr(self.goal, "formula", None)
+        if formula is None:
+            return None
+        try:
+            return _stl_formula_to_equation_str(formula)
+        except Exception:  # pylint: disable=broad-except
+            return None
 
     def _distance_based_exploration_prob(self) -> float:
         """
@@ -498,7 +774,6 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self.limit.add("executed_tests")
         if "execution_time" in output_features:
             self.limit.add("execution_time", output_features["execution_time"])
-
         # Find robustness for the system trace.
         robustness = self.goal(input_fv | output_fv)
         if robustness <= self.robustness_threshold:
@@ -506,15 +781,54 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         self.min_robustness = min(robustness, self.min_robustness)
 
         self.search_space.record(input_fv, robustness)
+        output_dict = output_fv.to_dict()
+
+        resample_frequency = getattr(self, "output_resample_frequency", None)
+        try:
+            if resample_frequency is not None:
+                resample_frequency = float(resample_frequency)
+        except (TypeError, ValueError):
+            resample_frequency = None
+
+        if (not resample_frequency or resample_frequency <= 0) and hasattr(self.goal, "default_sampling_period"):
+            sampling_period = getattr(self.goal, "default_sampling_period")
+            if sampling_period:
+                try:
+                    sampling_period = float(sampling_period)
+                except (TypeError, ValueError):
+                    sampling_period = None
+            if sampling_period and sampling_period > 0:
+                resample_frequency = 1.0 / sampling_period
+
+        resampled_outputs = self._resample_output_signals(output_dict, resample_frequency)
+
+        if resample_frequency is not None and math.isclose(resample_frequency, 100.0, rel_tol=0.0, abs_tol=1e-9):
+            assert self._feature_dicts_equal(resampled_outputs, output_dict), (
+                "Resampled outputs differ from raw SUT outputs despite 100 Hz resample frequency."
+            )
+
+        
+        
+
+        dirty_inputs = input_fv.to_dict()
+        clean_inputs = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in dirty_inputs.items()}
+
+        dirty_outputs = resampled_outputs
+        clean_outputs = {
+            k: (v[1].tolist() if getattr(v, "ndim", 0) == 2 else (v.tolist() if hasattr(v, "tolist") else list(v)))
+            for k, v in dirty_outputs.items()
+        }
 
         internal_results_entry = {
             "type": "generation",
             "generator": generator.__class__.__name__,
             "choosing_reason": choosing_reason,
-            "inputs": input_fv.pack(),
+            "inputs": clean_inputs,
             "robustness": robustness,
             "estimated_robustness": robustness_estimate,
             "reason": generation_performance["reason"],
+            "sampling_frequency_for_output_in_hz": resample_frequency,
+            "resampled_outputs": clean_outputs,
         }
         self.internal_results = pd.concat([self.internal_results, pd.DataFrame([internal_results_entry])], ignore_index=True)
 
@@ -523,7 +837,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             "robustness": robustness,
             "estimated_robustness": robustness_estimate
         }
-        r = r | input_fv.to_dict() | output_fv.to_dict()
+        r = r | dirty_inputs | output_fv.to_dict()
         return r
 
     def _exp3_select_generator(self):

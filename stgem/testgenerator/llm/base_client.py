@@ -24,13 +24,15 @@ class LLMClientBase:
         self.parameters = merge_dictionary(parameters, self.default_parameters)
         self.prompt_builder: PromptBuilder | None = None
         self._interaction_id = 0
-        self.inputs_dim = None
+        self.inputs = None
+        self.outputs = None
 
     def __str__(self):
         return f"{self.__class__.__name__}(type={self.parameters.get('model_type')}_{self.parameters.get('model')})"
 
-    def setup(self, prompt_builder: PromptBuilder | None = None, inputs_dim: int = 0):
-        self.inputs_dim = inputs_dim
+    def setup(self, prompt_builder: PromptBuilder | None = None, input_features: Dict[str, Any] = None, output_features: Dict[str, Any] = None):
+        self.inputs = input_features
+        self.outputs = output_features
         self.prompt_builder = prompt_builder
         self._interaction_id = 0
         # Resolve per-run logging path using UUID and optional user-provided base
@@ -127,8 +129,8 @@ class LLMClientBase:
                 if set(obj.keys()) != expected_keys:
                     raise ValueError("Response JSON must contain exactly the keys: 'input', 'est_r', and 'reason'.")
                 else:
-                    obj["input"] = [float(x) for x in obj["input"]]
-                    obj["est_r"] = float(obj["est_r"])
+                    # obj["input"] = [float(x) for x in obj["input"]]
+                    # obj["est_r"] = float(obj["est_r"])
                     return obj
             else:
                 raise ValueError("Response JSON must be a dictionary.")

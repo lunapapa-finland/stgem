@@ -746,6 +746,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "generator_parameters": generator_parameters,
         "client_parameters": client_parameters,
         "prompt_parameters": prompt_parameters,
+        "output_resample_frequency": 1  # Default is to use the real STL evaluation frequency based on the formula
 
     }
 
