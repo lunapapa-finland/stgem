@@ -21,9 +21,13 @@ header: |
   robustness({all_keys_string}) = {stl_equation}
 
   ==== Task Section ====
-  Your task is to propose {total_critical} critical test-input pair ({input_keys_string}) according to the input format that, when executed on the system, yields robustness({all_keys_string}) <= {robustness_threshold} (i.e., a safety violation). 
+  Your task is to propose {total_critical} non-evaluated critical test-input pair ({input_keys_string}) according to the input format that, when executed on the system, yields robustness({all_keys_string}) <= {robustness_threshold} (i.e., a safety violation). 
   Find this pair as quickly as possible while staying within a total budget of {total_executions} evaluations. 
-  Use the historical inputs, outputs, and robustness values provided in the next section to guide your search.
+ 
+  Exploitation Guidelines:
+  1. Analyze historical inputs, outputs, and robustness (plus reasons) to identify patterns or regions associated with low robustness.
+  2. Prioritize generating new non-evaluated critical test-input pair that is likely to explore these recognized patterns or regions.
+  3. If progress stalls (no meaningful robustness decrease over recent evaluations), switch to jumpy exploitation: make larger, multi-parameter changes while preserving the beneficial structure, and ensure the proposal is materially different from the last few attempts.
 
 
 body: |

@@ -5,6 +5,7 @@ from functools import lru_cache
 from typing import Any, ClassVar, Dict, Iterable, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator, conlist
+import random
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
 
@@ -32,7 +33,7 @@ class Candidate(BaseModel):
 
     input: dict[str, list[float]] = Field(...)
     est_r: float
-    reason: str = Field(..., min_length=100, max_length=300)
+    reason: str = Field(..., min_length=100)
 
     @model_validator(mode="after")
     def _validate_dimension(cls, model: "Candidate") -> "Candidate":
@@ -87,7 +88,7 @@ class OpenAIClient(LLMClientBase):
         for name, spec in self.inputs.items():
             cp = int(spec.get("control_point", 1))
             input_fields[name] = (
-                conlist(float, min_length=cp, max_length=cp),
+                conlist(float, min_length=cp),
                 Field(..., title=name),
             )
 
@@ -383,6 +384,9 @@ class OpenAIClient(LLMClientBase):
         client = self._ensure_client()
         if context is None:
             raise ValueError("Context must be provided.")
+        
+        if context.get("fallback_prompt") is not None:
+            prompt += context["fallback_prompt"]
 
         prompt_type = "training" if context.get("is_training") else "generation"
         prompt_instructions = context.get("prompt_instructions", "")
@@ -427,7 +431,6 @@ class OpenAIClient(LLMClientBase):
         else:
             response_format = self._candidate_model_for_inputs()
             expected_dimension = None
-
         try:
             resp = client.responses.parse(text_format=response_format, **kwargs)
             data = self._as_dict(resp)

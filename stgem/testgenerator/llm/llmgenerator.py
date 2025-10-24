@@ -92,8 +92,8 @@ class LLM_as_Generator(TestGenerator):
             else:
                 self.input_features[feature.name] = {
                     "type": feature.__class__.__name__, 
-                    "min": feature._min_value,
-                    "max": feature._max_value,
+                    "min": float(feature._min_value),
+                    "max": float(feature._max_value),
                     "control_point": feature._N_control_points,
                     "duration": sum(feature._piece_durations),
                     "piece_durations": feature._piece_durations,
@@ -210,6 +210,49 @@ class LLM_as_Generator(TestGenerator):
         v.set(nested_nv)
 
         return v, estimate, performance
+    
+    def _is_candidate_in_history(self, candidate_test, internal_history):
+        """Return True when history already evaluated this candidate."""
+        if internal_history is None or not isinstance(internal_history, pd.DataFrame):
+            return False
+        if internal_history.empty or "inputs" not in internal_history:
+            return False
+
+        for inputs_dict in internal_history["inputs"]:
+            if inputs_dict == candidate_test:
+                return True
+        return False
+    
+    def _validate_candidate_bounds(self, candidate_test):
+
+        # Check if keys match exactly
+        if set(candidate_test.keys()) != set(self.input_features.keys()):
+            raise ValueError("Keys in candidate_test do not match keys in input_features.")
+        
+        violating_keys = []
+        
+        for key in candidate_test:
+            value = candidate_test[key]
+            
+            # Check if value is a list
+            if not isinstance(value, list):
+                raise ValueError(f"Value for key '{key}' in candidate_test is not a list.")
+            
+            # Get bounds
+            bounds = self.input_features.get(key)
+            if not isinstance(bounds, dict) or 'min' not in bounds or 'max' not in bounds:
+                raise ValueError(f"Bounds for key '{key}' in input_features are invalid or missing 'min'/'max'.")
+            
+            min_val = bounds['min']
+            max_val = bounds['max']
+            
+            # Check each element in the list
+            for elem in value:
+                if not (min_val <= elem <= max_val):
+                    violating_keys.append(key)
+                    break  # No need to check further for this key once a violation is found
+        
+        return violating_keys
 
 
     def generate_next_normalized(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[np.array, float]:
@@ -222,16 +265,38 @@ class LLM_as_Generator(TestGenerator):
         performance = {}
         time_start = time.perf_counter()
         logging.debug("Asking LLM for next normalized output...")
-
         generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt(internal_history=internal_history, log_path=log_path)
+        fallback_prompt = None
 
-        # Send request to LLM client and process the response
-        ctx = {"is_training": False, "generator": self.__class__.__name__, "dimension": len(self.input_features)}
-        response = self.client.send_request(generate_next_prompt, context=ctx)
-        # Parse the Response
-        next_obj = self.client.parse_generation_next_response(response)
-        # Validate the parsed response to ensure it meets the required format and constraints
-        candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
+        while True:
+            # Send request to LLM client and process the response
+            ctx = {"is_training": False, "generator": self.__class__.__name__, "dimension": len(self.input_features), "fallback_prompt": fallback_prompt}
+            response = self.client.send_request(generate_next_prompt, context=ctx)
+            # Parse the Response
+            next_obj = self.client.parse_generation_next_response(response)
+            # Validate the parsed response to ensure it meets the required format and constraints
+            candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
+            fallback_prompt = None
+            should_retry = False
+
+            if self._is_candidate_in_history(candidate_test, internal_history):
+                fallback_prompt = (
+                    "\nAlert: your very last suggestion for critical test-input pairs "
+                    f"{candidate_test} have already been evaluated. Rethink and choose non-evaluated critical test-input pairs only."
+                )
+                should_retry = True
+
+            violating_keys = self._validate_candidate_bounds(candidate_test)
+            if not should_retry and violating_keys:
+                fallback_prompt = (
+                    "\nAlert: your very last suggestion for critical test-input pairs "
+                    f"{candidate_test} contains out-of-bound values for the following input features: {violating_keys}. "
+                    "Please ensure all suggested values are within the specified bounds according to the input format."
+                )
+                should_retry = True
+
+            if not should_retry:
+                break
 
         performance["generation_time"] = time.perf_counter() - time_start
         performance["reason"] = reason
