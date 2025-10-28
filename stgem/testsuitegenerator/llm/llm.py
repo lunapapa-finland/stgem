@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 import pandas as pd
+import os
 
 from stgem import logging
 from stgem.limit import Limit
@@ -249,7 +250,14 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             [self.internal_results, pd.DataFrame([internal_results_entry])],
             ignore_index=True,
         )
-
+        # Incase for rebooting if needed
+        temp_internal_record = os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv")
+        pd.DataFrame([internal_results_entry]).to_csv(
+            temp_internal_record,
+            mode='a',
+            header=not os.path.exists(temp_internal_record),
+            index=False
+)
         result = {
             "generator": generator.__class__.__name__,
             "robustness": robustness,

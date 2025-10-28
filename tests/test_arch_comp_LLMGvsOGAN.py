@@ -56,8 +56,8 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["AT", "PM"]
     # target_requirements = ["AT6A", "AT6B", "AT6C", "PM"]
 
-    target_sut_names = ["CC"]
-    target_requirements = [ "CC1"]
+    target_sut_names = ["AT"]
+    target_requirements = ["AT6ABC"]
 
     # target_sut_names = ["SC"]
     # target_requirements = ["SC"]
@@ -65,7 +65,7 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["AT"]
     # target_requirements = ["AT1", "AT2", "AT51", "AT52", "AT53", "AT54",  "AT6ABC"]
 
-    execution_budget = 50
+    execution_budget = 30
     seeds = range(1,2) 
 
 

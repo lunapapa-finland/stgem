@@ -154,15 +154,44 @@ class LLM_as_Generator(TestGenerator):
         training_prompt = self.prompt_builder.build_llm_as_generator_training_prompt(internal_history=internal_history, log_path=log_path)
         prompt_instructions = self.prompt_builder.load_prompt_instruction_from_llm_as_generator_training_stage()
 
-        context = {
-            "is_training": True,
-            "generator": self.__class__.__name__,
-            "prompt_instructions": prompt_instructions,
-        }
+        fallback_prompt = None
+        strat_obj = None
 
-        response = self.client.send_request(training_prompt, context=context)
-        # Parse the Response
-        strat_obj = self.client.parse_search_strategy_response(response)
+        while True:
+            context = {
+                "is_training": True,
+                "generator": self.__class__.__name__,
+                "prompt_instructions": prompt_instructions,
+                "fallback_prompt": fallback_prompt,
+            }
+            # Reset fallback so we only reuse it when we explicitly set a new one below.
+            fallback_prompt = None
+            try:
+                response = self.client.send_request(training_prompt, context=context)
+            except RuntimeError as exc:
+                logging.warning("LLM training request failed: %s", exc)
+                fallback_prompt = (
+                    "\nAlert: your previous strategy update could not be processed. "
+                    "Review the constraints and provide a valid JSON object containing updated strategies."
+                )
+                continue
+
+            if response is None:
+                fallback_prompt = (
+                    "\nAlert: your previous strategy update was not valid. "
+                    "Respond with a JSON object where each key is of the form 'strategyN' and the value is the suggested strategy text."
+                )
+                continue
+
+            try:
+                strat_obj = self.client.parse_search_strategy_response(response)
+            except ValueError as exc:
+                logging.warning("Failed to parse strategy response: %s", exc)
+                fallback_prompt = (
+                    "\nAlert: the last response was not valid JSON. Provide a JSON object with keys like 'strategy1', 'strategy2', ..."
+                )
+                continue
+            break
 
         self.prompt_builder.searching_strategy = json.dumps(strat_obj, ensure_ascii=False)
 
@@ -200,7 +229,7 @@ class LLM_as_Generator(TestGenerator):
 
     def generate_next(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[FeatureVector, float]:
         assert self.search_space.input_vector
-        nv, estimate, performance = self.generate_next_normalized(remaining=remaining, internal_history=internal_history)
+        nv, estimate, performance = self._generate_next(remaining=remaining, internal_history=internal_history)
 
         v = self.search_space.new_ifv()
 
@@ -255,7 +284,7 @@ class LLM_as_Generator(TestGenerator):
         return violating_keys
 
 
-    def generate_next_normalized(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[np.array, float]:
+    def _generate_next(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[np.array, float]:
 
         try:
             log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
@@ -264,39 +293,66 @@ class LLM_as_Generator(TestGenerator):
 
         performance = {}
         time_start = time.perf_counter()
-        logging.debug("Asking LLM for next normalized output...")
+        logging.debug("Asking LLM for next output...")
         generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt(internal_history=internal_history, log_path=log_path)
         fallback_prompt = None
+        candidate_test = None
+        estimated_objective = 0.0
+        reason = ""
 
         while True:
-            # Send request to LLM client and process the response
-            ctx = {"is_training": False, "generator": self.__class__.__name__, "dimension": len(self.input_features), "fallback_prompt": fallback_prompt}
-            response = self.client.send_request(generate_next_prompt, context=ctx)
-            # Parse the Response
-            next_obj = self.client.parse_generation_next_response(response)
-            # Validate the parsed response to ensure it meets the required format and constraints
-            candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
+            ctx = {
+                "is_training": False,
+                "generator": self.__class__.__name__,
+                "dimension": len(self.input_features),
+                "fallback_prompt": fallback_prompt,
+            }
+            # Clear fallback so we only append it again if we explicitly set one.
             fallback_prompt = None
-            should_retry = False
+
+            try:
+                response = self.client.send_request(generate_next_prompt, context=ctx)
+            except RuntimeError as exc:
+                logging.warning("LLM generation request failed: %s", exc)
+                fallback_prompt = (
+                    "\nAlert: your previous suggestion could not be processed. Re-evaluate the constraints and respond with a valid JSON payload containing 'input', 'est_r', and 'reason'."
+                )
+                continue
+
+            if response is None:
+                fallback_prompt = (
+                    "\nAlert: your very last suggestion for critical test-input pairs is not valid, rethink and try again."
+                )
+                continue
+
+            try:
+                next_obj = self.client.parse_generation_next_response(response)
+            except ValueError as exc:
+                logging.warning("Failed to parse generation response: %s", exc)
+                fallback_prompt = (
+                    "\nAlert: the last response was not valid JSON. Provide a JSON object with keys 'input', 'est_r', and 'reason'."
+                )
+                continue
+
+            candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
 
             if self._is_candidate_in_history(candidate_test, internal_history):
                 fallback_prompt = (
                     "\nAlert: your very last suggestion for critical test-input pairs "
-                    f"{candidate_test} have already been evaluated. Rethink and choose non-evaluated critical test-input pairs only."
+                    f"{candidate_test} has already been evaluated. Rethink and choose non-evaluated critical test-input pairs only."
                 )
-                should_retry = True
+                continue
 
             violating_keys = self._validate_candidate_bounds(candidate_test)
-            if not should_retry and violating_keys:
+            if violating_keys:
                 fallback_prompt = (
                     "\nAlert: your very last suggestion for critical test-input pairs "
                     f"{candidate_test} contains out-of-bound values for the following input features: {violating_keys}. "
                     "Please ensure all suggested values are within the specified bounds according to the input format."
                 )
-                should_retry = True
+                continue
 
-            if not should_retry:
-                break
+            break
 
         performance["generation_time"] = time.perf_counter() - time_start
         performance["reason"] = reason
