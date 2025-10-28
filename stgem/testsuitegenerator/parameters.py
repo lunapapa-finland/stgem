@@ -677,7 +677,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "execution_budget": execution_budget,
         "random_search": random_search,
         "generator_type": "LLM_as_Generator",  # or "LLM_as_Policy_Updater"
-        "generator_selection_strategy": "MINROBUSTNESS", # "EXP3" or "MINROBUSTNESS"
+        "generator_selection_strategy": "EXP3", # "EXP3" or "MINROBUSTNESS"
 
         # ── EXP3: balance LLM vs Random via multi-armed bandit ──
         "exp3_arms": ["RandomGenerator", "LLM_as_Generator"],  # PURPOSE: define arm order.
@@ -704,9 +704,21 @@ def get_LLM_parameters(identifier, execution_budget=None):
                                     # RANGE: {0 to disable, or ~3–8}. 
                                     # EFFECT: Lower clip reduces weight explosions on rare/low-prob draws; higher clip allows larger jumps.
 
-        "exp3_window_shrink_target": 0.10,  # PURPOSE: distance‐to‐τ at which we switch to “near-threshold” behavior.
-                                            # RANGE: 0.0–0.3 typical.
-                                            # EFFECT: Smaller value delays the near-τ mode (keeps exploring longer); larger enters it earlier.
+        "exp3_weight_decay": 0.995,   # PURPOSE: multiplicative decay applied to all EXP3 arm weights each step.
+                        # RANGE: 0.90–1.0 typical (1.0 disables decay).
+                        # EFFECT: Values <1 slowly forget old preferences so exploration can rebound after plateaus.
+
+        "exp3_reward_distance_ref": 5e-4,  # PURPOSE: scaling factor when turning robustness distance changes into EXP3 rewards.
+                # RANGE: 1e-4–0.1 typical (smaller magnifies improvements; larger damps effect).
+                            # EFFECT: Sets the denominator for distance deltas so the bandit reacts to meaningful gains.
+
+        "exp3_window_shrink_target": "auto",  # PURPOSE: distance-to-τ cutoff for near-threshold mode (number or "auto").
+                        # RANGE: float > 0 for fixed cutoff, or "auto" to infer from observed robustness scale.
+                        # EFFECT: Automatic mode adapts to per-run robustness magnitude via running IQR/std; fixed values keep legacy behavior.
+
+        "exp3_window_shrink_cap": 0.20,  # PURPOSE: maximum near-threshold cutoff when auto mode is enabled.
+            # RANGE: 0.05–0.5 typical.
+            # EFFECT: Prevents the adaptive target from growing beyond practical scales; ignored for fixed targets.
 
         "exp3_window_min": 5,        # PURPOSE: per-arm reward smoothing window size when near τ.
                                     # RANGE: 1–7 typical (1 = no smoothing).
@@ -746,7 +758,8 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "generator_parameters": generator_parameters,
         "client_parameters": client_parameters,
         "prompt_parameters": prompt_parameters,
-        "output_resample_frequency": 1  # Default is to use the real STL evaluation frequency based on the formula
+        "output_resample_frequency": 1,  # Default is to use the real STL evaluation frequency based on the formula
+        "output_data": False  # Whether to feed LLM prompts with raw output data from simulations
 
     }
 

@@ -243,9 +243,10 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             "robustness": robustness,
             "estimated_robustness": robustness_estimate,
             "reason": generation_performance["reason"],
-            "sampling_frequency_for_output_in_hz": resample_frequency,
-            "resampled_outputs": clean_outputs,
         }
+        if self.parameters.get("output_data", False):
+            internal_results_entry["resampled_outputs"] = clean_outputs
+            internal_results_entry["sampling_frequency_for_output_in_hz"] = resample_frequency
         self.internal_results = pd.concat(
             [self.internal_results, pd.DataFrame([internal_results_entry])],
             ignore_index=True,

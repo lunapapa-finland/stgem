@@ -68,8 +68,41 @@ class OpenAIResponseParser:
     @classmethod
     def _candidate_model_for_inputs(cls, inputs: Optional[Dict[str, Dict[str, Any]]]) -> type[BaseModel]:
         if not inputs:
-            return cls._candidate_model_for_dimension(1)
-        key = tuple(sorted((name, int(spec.get("control_point", 1))) for name, spec in inputs.items()))
+            raise ValueError("Input specifications must be provided to determine candidate model.")
+
+        # === VALIDATE control_point: exists, is int, >= 1 ===
+        validation_errors = []
+        control_points = {}
+
+        for name, spec in inputs.items():
+            cp_raw = spec.get("control_point")
+            if "control_point" not in spec:
+                validation_errors.append(f"Missing 'control_point' in '{name}'")
+                continue
+            if not isinstance(cp_raw, int):
+                validation_errors.append(
+                    f"'control_point' in '{name}' must be int, got {type(cp_raw).__name__}"
+                )
+                continue
+            if cp_raw < 1:
+                validation_errors.append(
+                    f"'control_point' in '{name}' must be >= 1, got {cp_raw}"
+                )
+                continue
+            control_points[name] = cp_raw
+
+        if validation_errors:
+            raise ValueError(
+                "Invalid control_point specifications:\n  " +
+                "\n  ".join(validation_errors)
+            )
+
+        # === BUILD order-preserving key ===
+        key: Tuple[Tuple[str, int], ...] = tuple(
+            (name, control_points[name]) for name in inputs.keys()
+        )
+
+        # === RETURN cached model ===
         return cls._candidate_model_for_inputs_cached(key)
 
     @staticmethod

@@ -1,5 +1,6 @@
 import math
 import random
+import statistics
 from typing import Optional
 
 from stgem import logging
@@ -45,12 +46,17 @@ class EXP3Controller:
         self.gamma: float = 0.0
         self.epsilon: float = 0.0
         self.arm_count: int = 0
-        self.use_dynamic_window: bool = False
         self.reward_histories: list[list[float]] | None = None
         self.window_min: int = 1
         self.window_max: int | None = None
-        self.window_shrink_target: float | None = None
-        self.eta: float = 0.0
+        self.use_dynamic_window = False
+        self.window_shrink_target = None
+        self.eta = 0.0
+        self.last_distance_per_arm = None
+        self.auto_shrink_target = False
+        self.distance_history = []
+        self.reward_distance_ref = 0.02
+        self.distance_history_limit = 100
 
     def initialize(self, owner) -> None:
         arm_names = list(getattr(owner, "exp3_arms", []) or [])
@@ -117,7 +123,11 @@ class EXP3Controller:
             window_max = None
 
         shrink_target_param = getattr(owner, "exp3_window_shrink_target", None)
-        if shrink_target_param is not None:
+        auto_shrink = False
+        if shrink_target_param == "auto":
+            shrink_target = None
+            auto_shrink = True
+        elif shrink_target_param is not None:
             try:
                 shrink_target = float(shrink_target_param)
             except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
@@ -139,10 +149,27 @@ class EXP3Controller:
         self.window_min = window_min
         self.window_max = window_max
         self.window_shrink_target = shrink_target
-        self.use_dynamic_window = window_min > 1 or window_max is not None or shrink_target is not None
+        self.use_dynamic_window = window_min > 1 or window_max is not None or shrink_target is not None or auto_shrink
         self.reward_histories = (
             [[] for _ in range(arm_count)] if self.use_dynamic_window else None
         )
+        self.last_distance_per_arm = [None for _ in range(arm_count)]
+        self.auto_shrink_target = auto_shrink
+        reward_distance_ref = getattr(owner, "exp3_reward_distance_ref", None)
+        if reward_distance_ref is None:
+            reward_distance_ref = getattr(owner, "selector_distance_ref", 0.02)
+        try:
+            self.reward_distance_ref = max(float(reward_distance_ref), 1e-9)
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 distance reference must be numeric") from exc
+
+        history_limit = getattr(owner, "exp3_distance_history", 100)
+        try:
+            self.distance_history_limit = max(10, int(history_limit))
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 distance history limit must be an integer") from exc
+
+        self.distance_history = []
 
     def select_generator(self, owner, random_generator, llm_generator):
         if self.weights is None or self.arm_names is None:
@@ -184,7 +211,9 @@ class EXP3Controller:
 
     def effective_epsilon(self, owner) -> float:
         base = float(self.epsilon)
-        shrink_target = float(getattr(owner, "exp3_window_shrink_target", 0.2))
+        shrink_target = self._shrink_target(owner)
+        if shrink_target is None:
+            return base
         eps_min_close = float(getattr(owner, "exp3_epsilon_min_close", 0.01))
         distance = max(float(owner.min_robustness) - float(owner.robustness_threshold), 0.0)
         return min(base, eps_min_close) if distance < shrink_target else base
@@ -201,7 +230,24 @@ class EXP3Controller:
         tau = float(owner.robustness_threshold)
         D = max(1e-9, 1.0 - tau)
         distance = max(robustness - tau, 0.0)
-        base = 1.0 - (distance / D)
+
+        prev_distance = None
+        if self.last_distance_per_arm is not None:
+            prev_distance = self.last_distance_per_arm[self.last_selected_index]
+            self.last_distance_per_arm[self.last_selected_index] = distance
+
+        if prev_distance is None:
+            base = 1.0 - (distance / D)
+        else:
+            delta = prev_distance - distance
+            baseline = max(prev_distance, self.reward_distance_ref, 1e-9)
+            normalized = delta / baseline
+            base = max(0.0, min(1.0, normalized))
+
+        if math.isfinite(distance):
+            self.distance_history.append(distance)
+            if len(self.distance_history) > self.distance_history_limit:
+                self.distance_history = self.distance_history[-self.distance_history_limit:]
         return self._adjust_reward(owner, self.last_selected_index, base)
 
     def update_weights(self, reward: float, owner) -> None:
@@ -211,6 +257,12 @@ class EXP3Controller:
             or self.last_probability is None
         ):
             return
+
+        decay = float(getattr(owner, "exp3_weight_decay", 1.0))
+        if decay <= 0.0:
+            decay = 1.0
+        if decay < 1.0:
+            self.weights = [w * decay for w in self.weights]
 
         p_eff = max(float(self.last_probability), 1e-12)
         importance_clip = float(getattr(owner, "exp3_importance_clip", 5.0))
@@ -240,9 +292,9 @@ class EXP3Controller:
         base = [w / total_weight for w in self.weights]
 
         if getattr(owner, "exp3_prior_enabled", True):
-            shrink_target = float(getattr(owner, "exp3_window_shrink_target", 0.2))
+            shrink_target = self._shrink_target(owner)
             distance = max(float(owner.min_robustness) - float(owner.robustness_threshold), 0.0)
-            if distance < shrink_target:
+            if shrink_target is not None and distance < shrink_target:
                 prior_llm_bias = float(getattr(owner, "exp3_prior_llm_bias", 0.7))
                 prior = [0.0 for _ in base]
                 try:
@@ -287,11 +339,12 @@ class EXP3Controller:
         window_max = max(1, min(window_max, history_len))
         window_min = max(1, min(self.window_min, window_max))
 
-        if self.window_shrink_target is None:
+        shrink_target = self._shrink_target(owner)
+        if shrink_target is None:
             return window_max
 
         distance = max(float(owner.min_robustness) - float(owner.robustness_threshold), 0.0)
-        return window_min if distance < self.window_shrink_target else window_max
+        return window_min if distance < shrink_target else window_max
 
     def _adjust_reward(self, owner, arm_index: int, reward: float) -> float:
         clamped = max(0.0, min(1.0, reward))
@@ -317,3 +370,40 @@ class EXP3Controller:
         if generator is None:
             raise ValueError(f"EXP3 generator lookup failed for label '{label}'.")
         return generator
+
+    def _shrink_target(self, owner) -> float:
+        if not self.auto_shrink_target:
+            return self.window_shrink_target
+
+        if not self.distance_history:
+            return max(self.reward_distance_ref, 1e-4)
+
+        slice_len = max(10, len(self.distance_history) // 2)
+        history = self.distance_history[-slice_len:]
+        if len(history) < 3:
+            return max(self.reward_distance_ref, 1e-4)
+
+        try:
+            quartiles = statistics.quantiles(history, n=4, method="inclusive")
+            q1, q3 = quartiles[0], quartiles[2]
+            scale = max(q3 - q1, 0.0)
+        except (statistics.StatisticsError, ValueError):
+            scale = 0.0
+
+        if scale <= 0.0 or not math.isfinite(scale):
+            try:
+                scale = statistics.stdev(history)
+            except statistics.StatisticsError:
+                scale = 0.0
+
+        fallback = max(self.reward_distance_ref, 1e-4)
+        if not math.isfinite(scale) or scale <= 0.0:
+            return fallback
+
+        cap_attr = getattr(owner, "exp3_window_shrink_cap", 0.5)
+        try:
+            cap = float(cap_attr)
+        except (TypeError, ValueError):
+            cap = 0.5
+        cap = max(fallback, cap)
+        return min(max(scale, fallback), cap)

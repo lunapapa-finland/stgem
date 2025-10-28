@@ -56,8 +56,8 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["AT", "PM"]
     # target_requirements = ["AT6A", "AT6B", "AT6C", "PM"]
 
-    target_sut_names = ["AT"]
-    target_requirements = ["AT6ABC"]
+    target_sut_names = ["CC"]
+    target_requirements = ["CC1", "CC2", "CC3", "CC5"]
 
     # target_sut_names = ["SC"]
     # target_requirements = ["SC"]
@@ -65,8 +65,8 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["AT"]
     # target_requirements = ["AT1", "AT2", "AT51", "AT52", "AT53", "AT54",  "AT6ABC"]
 
-    execution_budget = 30
-    seeds = range(1,2) 
+    execution_budget = 1500
+    seeds = range(5, 6)
 
 
 
@@ -84,7 +84,7 @@ def test_arch_comp_LLMGvsOGAN():
                              # same initial random search proportion as OGAN
                              # change to openai_lhs for real LLM
                              # use mock_lhs for testing with mock LLM
-                            tsg_parameters = get_llm_parameters(identifier="default", execution_budget=execution_budget)
+                            tsg_parameters = get_llm_parameters(identifier="openai", execution_budget=execution_budget)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
                             tsg_class = LLM_TestSuiteGenerator

@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from stgem.testgenerator.llm.base_client import LLMClientBase
 from stgem.testgenerator.llm.openai_response_parser import OpenAIResponseParser
 
+import json
+
 
 class OpenAIClient(LLMClientBase):
     """Thin wrapper around the OpenAI Responses API."""
@@ -94,6 +96,10 @@ class OpenAIClient(LLMClientBase):
 
         self._update_kwargs_with_reasoning(kwargs, prompt_type)
         response_format: type[BaseModel] = self._response_model(prompt_type)
+        pydantic_schema = os.path.join(os.path.dirname(self.parameters.get('log_jsonl_path')), 'schema_to_llm.json')
+        schema_str = json.dumps(response_format.model_json_schema(), indent=2)
+        with open(pydantic_schema, 'w') as f:
+            f.write(schema_str)
         try:
             resp = client.responses.parse(text_format=response_format, **kwargs)
         except Exception as exc:

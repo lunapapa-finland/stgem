@@ -203,13 +203,16 @@ class PromptBuilder:
             if row['type'] == 'generation':
                 # Format generation entry: inputs, robustness, reason
                 inputs_str = str(row['inputs'])
-                resampled_outputs_str = str(row['resampled_outputs'])
+                resampled_outputs_str = str(row['resampled_outputs']) if 'resampled_outputs' in row else None
                 robustness_str = str(row['robustness']) 
                 if  row['generator'] == 'Random':
                     reason_str = "Exploration, " + str(row['reason'])
                 elif row['generator'] == 'LLM_as_Generator':
                     reason_str = "Exploitation, " + str(row['reason'])
-                line = f"#{idx+1} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
+                if resampled_outputs_str is not None:
+                    line = f"#{idx+1} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
+                else:
+                    line = f"#{idx+1} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: 'Too large to Present, skipping'\n Robustness: {robustness_str}\n Reason: {reason_str}"
             elif row['type'] == 'training':
                 strategies_str = str(row['strategies']) 
                 line = f"Strategies V{s_count}: {strategies_str}"

@@ -20,14 +20,18 @@ header: |
   Given system inputs and outputs, we can compute the robustness of that safety property as follows (equivalent to the STL robustness definition), at reference time t (e.g., t = 0):
   robustness({all_keys_string}) = {stl_equation}
 
-  ==== Task Section ====
-  Your task is to propose {total_critical} non-evaluated critical test-input pair ({input_keys_string}) according to the input format that, when executed on the system, yields robustness({all_keys_string}) <= {robustness_threshold} (i.e., a safety violation). 
-  Find this pair as quickly as possible while staying within a total budget of {total_executions} evaluations. 
- 
-  Exploitation Guidelines:
-  1. Analyze historical inputs, outputs, and robustness (plus reasons) to identify patterns or regions associated with low robustness.
-  2. Prioritize generating new non-evaluated critical test-input pair that is likely to explore these recognized patterns or regions.
-  3. If progress stalls (no meaningful robustness decrease over recent evaluations), switch to jumpy exploitation: make larger, multi-parameter changes while preserving the beneficial structure, and ensure the proposal is materially different from the last few attempts.
+  ==== Exploitation Guidelines ====
+  weak region: any cluster/range/pattern in 'History Block' associated with low robustness (not necessarily the lowest).
+  context: any task description, formal spec (e.g., STL), equations, constraints, or domain rules provided with the prompt.
+  Rules:
+  1. Detect weak regions (MUST). From 'History Block', identify clusters/ranges and input-directions correlated with low robustness. Name the most implicated variables/dimensions.
+  2. Propose {total_critical} targeted, unevaluated test-input pair ({input_keys_string}) (MUST). Output a single candidate input that lies in or near a weak region to maximize the chance of reducing robustness further. The one shot goal is to find inputs that yield robustness({all_keys_string}) <= {robustness_threshold} (i.e., a safety violation).
+  3. Favor local moves (SHOULD). Make small, directional edits along variables implicated by history; keep unrelated dimensions stable. Exploration, if any, is limited to adjacent extensions of weak regions—no unrelated random jumps.
+  4. Justify using history (MUST). Briefly cite the specific trial ids, patterns, or trends that support your proposal. Do not speculate beyond the supplied data.
+  5. Respect constraints (MUST). Stay within provided bounds/types, avoid duplicates of previously evaluated inputs, and keep the output in the required format.
+  6. Find this pair as quickly as possible while staying within a total budget of {total_executions} evaluations. 
+
+
 
 
 body: |
