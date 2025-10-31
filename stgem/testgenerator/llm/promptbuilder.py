@@ -210,9 +210,9 @@ class PromptBuilder:
                 elif row['generator'] == 'LLM_as_Generator':
                     reason_str = "Exploitation, " + str(row['reason'])
                 if resampled_outputs_str is not None:
-                    line = f"#{idx+1} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
+                    line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
                 else:
-                    line = f"#{idx+1} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: 'Too large to Present, skipping'\n Robustness: {robustness_str}\n Reason: {reason_str}"
+                    line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: 'Too large to Present, skipping'\n Robustness: {robustness_str}\n Reason: {reason_str}"
             elif row['type'] == 'training':
                 strategies_str = str(row['strategies']) 
                 line = f"Strategies V{s_count}: {strategies_str}"
@@ -222,38 +222,37 @@ class PromptBuilder:
             history_block.append(line)
         if history_block == []:
             history_block.append("No history available yet.")
-        return '\n'.join(history_block)
+        return '\n'.join(history_block)+ '\n', internal_history.iloc[-1].get('stagnation_active', False) if internal_history is not None and not internal_history.empty else False
 
    
 
 
 
 
-    def build_llm_as_generator_training_prompt(self, internal_history: pd.DataFrame | None = None, log_path: str | None = None, ) -> str:
+    # def build_llm_as_generator_training_prompt(self, internal_history: pd.DataFrame | None = None, log_path: str | None = None, ) -> str:
 
-        # Assemble final prompt using YAML template
-        header = self._build_prompt_header()
-        history_block= self._build_prompt_body(internal_history, log_path)
-        instructions = self.templates.get("llm_as_generator_training_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-        instructions = instructions.format(number_of_candidates=self.training_patience)
+    #     # Assemble final prompt using YAML template
+    #     header = self._build_prompt_header()
+    #     history_block= self._build_prompt_body(internal_history, log_path)
+    #     instructions = self.templates.get("llm_as_generator_training_instructions") if (self.templates and isinstance(self.templates, dict)) else None
+    #     instructions = instructions.format(number_of_candidates=self.training_patience)
 
-        if not instructions:
-            raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_training_instructions').")
+    #     if not instructions:
+    #         raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_training_instructions').")
 
-        tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
-        if not tmpl:
-            raise ValueError("No training template found in loaded templates (key: 'body').")
+    #     tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
+    #     if not tmpl:
+    #         raise ValueError("No training template found in loaded templates (key: 'body').")
+    #     try:
+    #         body = tmpl.format(
+    #             number_of_candidates=self.training_patience,
+    #             history_block=history_block,
+    #             instructions=instructions,
+    #         )
+    #     except Exception as e:
+    #         raise ValueError(f"Error formatting training template with provided parameters: {e}")
 
-        try:
-            body = tmpl.format(
-                number_of_candidates=self.training_patience,
-                history_block=history_block,
-                instructions=instructions,
-            )
-        except Exception as e:
-            raise ValueError(f"Error formatting training template with provided parameters: {e}")
-
-        return header + body
+    #     return header + body
 
 
 
@@ -264,7 +263,7 @@ class PromptBuilder:
     ) -> str:
         # Assemble final prompt using YAML template
         header = self._build_prompt_header()
-        history_block = self._build_prompt_body(internal_history, log_path)
+        history_block, stagnation_status = self._build_prompt_body(internal_history, log_path)
         # instructions = self.templates.get("llm_as_generator_generation_instructions") if (self.templates and isinstance(self.templates, dict)) else None
 
         # try: 
@@ -281,22 +280,26 @@ class PromptBuilder:
         # if not instructions:
         #     raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_generation_instructions').")
 
-        tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
-        if not tmpl:
-            raise ValueError("No training template found in loaded templates (key: 'body').")
-        
-
-
+        body_tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
+        if not stagnation_status: 
+            exploitation_content = self.templates.get("exploitationTrack1") if (self.templates and isinstance(self.templates, dict)) else None
+        else:
+            exploitation_content = self.templates.get("exploitationTrack2") if (self.templates and isinstance(self.templates, dict)) else None
+        if not body_tmpl or not exploitation_content:
+            raise ValueError("No template found in loaded templates.")
+        total_critical, total_executions = self._process_limit_string(str(self.limit))
         try:
-            body = tmpl.format(
-                number_of_candidates=1,
+            body = body_tmpl.format(
                 history_block=history_block,
-                # instructions=instructions,
-
+                exploitation_content=exploitation_content,
+                total_executions=total_executions,
+                no_of_candidates=1,
+                input_keys_string=self.input_keys_string,
             )
+            
         except Exception as e:
             raise ValueError(f"Error formatting training template with provided parameters: {e}")
-        return header + body
+        return header + '\n' + body
 
     def load_prompt_instruction_from_llm_as_generator_training_stage(self) -> str:
         instructions = self.templates.get("llm_as_generator_training_instructions_in_prompt_request") if (self.templates and isinstance(self.templates, dict)) else None

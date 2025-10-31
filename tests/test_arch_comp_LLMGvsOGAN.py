@@ -53,11 +53,11 @@ def test_arch_comp_LLMGvsOGAN():
 
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
-    # target_sut_names = ["AT", "PM"]
-    # target_requirements = ["AT6A", "AT6B", "AT6C", "PM"]
+    # target_sut_names = ["AT", ]
+    # target_requirements = [ "AT1", "AT2", "AT51", "AT52", "AT53", "AT54", "AT6ABC"] 
 
-    target_sut_names = ["CC"]
-    target_requirements = ["CC1", "CC2", "CC3", "CC5"]
+    target_sut_names = ["AT"]
+    target_requirements = ["AT6ABC"]
 
     # target_sut_names = ["SC"]
     # target_requirements = ["SC"]
@@ -65,8 +65,8 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["AT"]
     # target_requirements = ["AT1", "AT2", "AT51", "AT52", "AT53", "AT54",  "AT6ABC"]
 
-    execution_budget = 1500
-    seeds = range(5, 6)
+    execution_budget = 500
+    seeds = range(3,4)
 
 
 
@@ -87,6 +87,7 @@ def test_arch_comp_LLMGvsOGAN():
                             tsg_parameters = get_llm_parameters(identifier="openai", execution_budget=execution_budget)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
+                            tsg_parameters['check_point_id'] = 'ec816d62-cb6c-49a4-b48a-e94c3dec3931'  # to continue from a previous run, set to None to start fresh    
                             tsg_class = LLM_TestSuiteGenerator
                         else:
                             raise ValueError(f"Unsupported generator_type: {generator_type}")

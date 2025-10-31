@@ -708,6 +708,30 @@ def get_LLM_parameters(identifier, execution_budget=None):
                         # RANGE: 0.90–1.0 typical (1.0 disables decay).
                         # EFFECT: Values <1 slowly forget old preferences so exploration can rebound after plateaus.
 
+        "exp3_stagnation_patience": 20,  # PURPOSE: steps without meaningful gains before triggering stagnation handling.
+                # RANGE: 4–30 typical.
+                # EFFECT: Longer patience waits for progress; shorter reacts quicker to slowdowns.
+
+        "exp3_stagnation_tol_factor": 0.005,  # PURPOSE: fraction of global scale defining what counts as meaningful progress.
+                # RANGE: 0.0–0.1 typical.
+                # EFFECT: Larger factor demands bigger improvements to reset stagnation; smaller is more forgiving.
+
+        "exp3_stagnation_min_tol": 1e-4,  # PURPOSE: floor for tolerance so microscopic deltas can still be ignored.
+                # RANGE: 1e-6–1e-3 typical.
+                # EFFECT: Prevents noise at tiny robustness scales from resetting stagnation.
+
+        "exp3_stagnation_epsilon_boost": 0.2,  # PURPOSE: exploration rate enforced when stagnating.
+                # RANGE: 0.05–0.5 typical.
+                # EFFECT: Higher boost forces more Random draws once progress stalls.
+
+        "exp3_stagnation_reward_scale": 0.20,  # PURPOSE: dampen rewards while stagnating to reduce over-crediting.
+                # RANGE: 0.1–0.5 typical.
+                # EFFECT: Lower scale penalises complacency; higher keeps rewards closer to normal.
+
+        "exp3_stagnation_force_random": True,  # PURPOSE: force a Random draw once stagnation patience is exceeded.
+                # RANGE: {True, False}.
+                # EFFECT: When True, guarantees an exploratory sample as soon as stagnation triggers.
+
         "exp3_reward_distance_ref": 5e-4,  # PURPOSE: scaling factor when turning robustness distance changes into EXP3 rewards.
                 # RANGE: 1e-4–0.1 typical (smaller magnifies improvements; larger damps effect).
                             # EFFECT: Sets the denominator for distance deltas so the bandit reacts to meaningful gains.
@@ -736,6 +760,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
                                     # RANGE: 0.0–0.3 typical (0 disables effect even if prior_enabled=True).
                                     # EFFECT: Higher alpha = stronger nudge toward LLM near τ.
 
+        "exp3_suggestion_interval": 100,  # PURPOSE: emit EXP3 tuning metrics/suggestions every N steps (None disables).
+                        # RANGE: None or positive int (e.g., 100).
+                        # EFFECT: When set, controller logs data-driven parameter advice without mutating state.
+
         # ── MINROBUSTNESS: simple distance-annealed selector (used if generator_selection_strategy="MINROBUSTNESS") ──
         "selector_epsilon_floor": 0.05,  # PURPOSE: hard minimum probability to pick Random when close to τ.
                                         # RANGE: 0.0–0.1 typical.
@@ -759,7 +787,8 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "client_parameters": client_parameters,
         "prompt_parameters": prompt_parameters,
         "output_resample_frequency": 1,  # Default is to use the real STL evaluation frequency based on the formula
-        "output_data": False  # Whether to feed LLM prompts with raw output data from simulations
+        "output_data": False,  # Whether to feed LLM prompts with raw output data from simulations
+        "check_point_id": None
 
     }
 

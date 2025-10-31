@@ -117,7 +117,7 @@ class LLM_as_Generator(TestGenerator):
                     "type": feature.__class__.__name__, 
                     "min": feature._min_value,
                     "max": feature._max_value,
-                    "resampling_frequency_in_hz": self.output_resample_frequency
+                    # "resampling_frequency_in_hz": self.output_resample_frequency
                 }
             
 

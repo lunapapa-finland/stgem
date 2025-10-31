@@ -9,7 +9,8 @@ Rules:
 1) The folder may contain only these .jsonl files (any others cause an error):
    - llm_interactions.jsonl
    - llm_policy_versions.jsonl
-   - llm_strategy_versions.jsonl
+    - llm_strategy_versions.jsonl
+    - exp3_suggestions.jsonl
 
 2) Each allowed file is parsed with its specific logic:
    - interactions: emit core fields + blocks for prompt/response/context.
@@ -38,6 +39,7 @@ ALLOWED = {
     "llm_interactions.jsonl": "interactions",
     "llm_policy_versions.jsonl": "policy_full",
     "llm_strategy_versions.jsonl": "strategy_full",
+    "exp3_suggestions.jsonl": "exp3_suggestions",
 }
 
 CONTROL_CHARS_RE = re.compile('[\u0000-\u0008\u000b-\u000c\u000e-\u001f]')
@@ -193,6 +195,133 @@ def parse_full(in_path: Path, out_path: Path) -> int:
     out_path.write_text('\n'.join(lines_out) + '\n', encoding='utf-8')
     return len(lines_out)
 
+# ---------- EXP3 suggestions logic ----------
+
+def record_to_plain_text_exp3(rec: Dict[str, Any], file_path: Path, *, diff_text: str | None = None) -> str:
+    parts: List[str] = []
+    parts.append('===')
+    parts.append(f'file_path: {str(file_path)}')
+
+    if '_line_no' in rec:
+        parts.append(f"jsonl_line: {rec['_line_no']}")
+
+    step = rec.get('step')
+    if step is not None:
+        parts.append(f'step: {step}')
+
+    metrics = rec.get('metrics')
+    if metrics is not None:
+        try:
+            metrics_rendered = json.dumps(metrics, ensure_ascii=False, indent=2, sort_keys=True)
+        except Exception:
+            metrics_rendered = normalize_plain_text(str(metrics))
+        parts.append('metrics:\n---\n' + metrics_rendered + '\n---')
+
+    suggestions = rec.get('suggestions')
+    if suggestions is not None:
+        try:
+            suggestions_rendered = json.dumps(suggestions, ensure_ascii=False, indent=2, sort_keys=True)
+        except Exception:
+            suggestions_rendered = normalize_plain_text(str(suggestions))
+        parts.append('suggestions:\n---\n' + suggestions_rendered + '\n---')
+
+    if diff_text:
+        parts.append('Δ from previous:\n---\n' + diff_text + '\n---')
+
+    extra_keys = sorted(k for k in rec.keys() if k not in {'step', 'metrics', 'suggestions', '_line_no'})
+    for key in extra_keys:
+        val = rec[key]
+        try:
+            rendered = json.dumps(val, ensure_ascii=False, indent=2, sort_keys=True)
+        except Exception:
+            rendered = normalize_plain_text(str(val))
+        parts.append(f'{key}:\n---\n{rendered}\n---')
+
+    if '_parse_error' in rec:
+        parts.append(f"parse_error: {rec['_parse_error']}")
+        if '_raw' in rec:
+            parts.append('raw:\n---\n' + rec['_raw'] + '\n---')
+
+    return '\n'.join(parts)
+
+
+def parse_exp3_suggestions(in_path: Path, out_path: Path) -> int:
+    lines_out: List[str] = []
+    previous: Dict[str, Any] | None = None
+
+    for rec in iter_jsonl(in_path):
+        diff_text = None
+        if previous is not None:
+            diff_text = render_exp3_diff(previous, rec)
+        lines_out.append(record_to_plain_text_exp3(rec, in_path, diff_text=diff_text))
+        previous = rec
+
+    out_path.write_text('\n'.join(lines_out) + '\n', encoding='utf-8')
+    return len(lines_out)
+
+
+def render_exp3_diff(prev_rec: Dict[str, Any], curr_rec: Dict[str, Any]) -> str | None:
+    lines: List[str] = []
+    prev_metrics = prev_rec.get('metrics') or {}
+    curr_metrics = curr_rec.get('metrics') or {}
+
+    metric_specs = [
+        ('distance.median_full', ['distance', 'median_full']),
+        ('distance.iqr_full', ['distance', 'iqr_full']),
+        ('distance.median_recent', ['distance', 'median_recent']),
+        ('global_best_distance', ['global_best_distance']),
+        ('weights.probabilities.RandomGenerator', ['weights', 'probabilities', 'RandomGenerator']),
+        ('weights.probabilities.LLM_as_Generator', ['weights', 'probabilities', 'LLM_as_Generator']),
+        ('stagnation.steps', ['stagnation', 'steps']),
+    ]
+
+    for label, path in metric_specs:
+        prev_val = _safe_get(prev_metrics, path)
+        curr_val = _safe_get(curr_metrics, path)
+        if prev_val is None or curr_val is None:
+            continue
+        if isinstance(prev_val, (int, float)) and isinstance(curr_val, (int, float)):
+            delta = curr_val - prev_val
+            if delta != 0:
+                lines.append(f"{label}: {curr_val:.6g} (Δ {delta:+.6g})")
+        elif prev_val != curr_val:
+            lines.append(f"{label}: {curr_val} (prev {prev_val})")
+
+    prev_suggestions = {s.get('parameter'): s.get('suggested') for s in prev_rec.get('suggestions') or [] if isinstance(s, dict)}
+    curr_suggestions = {s.get('parameter'): s.get('suggested') for s in curr_rec.get('suggestions') or [] if isinstance(s, dict)}
+
+    all_params = sorted(set(prev_suggestions) | set(curr_suggestions))
+    suggestion_lines: List[str] = []
+    for param in all_params:
+        prev_val = prev_suggestions.get(param)
+        curr_val = curr_suggestions.get(param)
+        if prev_val is None or curr_val is None:
+            suggestion_lines.append(f"{param}: {curr_val} (prev {prev_val})")
+            continue
+        if isinstance(prev_val, (int, float)) and isinstance(curr_val, (int, float)):
+            delta = curr_val - prev_val
+            if delta != 0:
+                suggestion_lines.append(f"{param}: {curr_val:.6g} (Δ {delta:+.6g})")
+        elif prev_val != curr_val:
+            suggestion_lines.append(f"{param}: {curr_val} (prev {prev_val})")
+
+    if suggestion_lines:
+        lines.append('suggestions:')
+        lines.extend(f"  - {entry}" for entry in suggestion_lines)
+
+    if not lines:
+        return None
+    return '\n'.join(lines)
+
+
+def _safe_get(mapping: Dict[str, Any], path: List[str]) -> Any:
+    current: Any = mapping
+    for key in path:
+        if not isinstance(current, dict) or key not in current:
+            return None
+        current = current[key]
+    return current
+
 # ---------- CLI orchestration ----------
 
 def main(argv=None) -> int:
@@ -210,34 +339,33 @@ def main(argv=None) -> int:
         pass
     else:
         for p in csv_files:
-            if p.stem.endswith("_internal"):
-                continue
-            df = pd.read_csv(p)
-            plt.figure(figsize=(10,5))
-            for name, sub in df.groupby("generator"):
-                plt.scatter(sub["idx"], sub["robustness"], s=18, label=name)
+            if p.stem.endswith("_internal") and not p.stem.startswith("temp"):
+                df = pd.read_csv(p)
+                plt.figure(figsize=(10,5))
+                for name, sub in df.groupby("generator"):
+                    plt.scatter(sub["step"], sub["robustness"], s=18, label=name)
 
-            plt.xlabel("Index")
-            plt.ylabel("robustness")
-            plt.title("Robustness vs. Index by Generator")
-            plt.legend(title="generator")
-            plt.grid(True, linestyle="--", alpha=0.4)
-            plt.tight_layout()
-            plt.savefig(os.path.join(folder, f"{p.stem}.png"))
+                plt.xlabel("Index")
+                plt.ylabel("robustness")
+                plt.title("Robustness vs. Index by Generator")
+                plt.legend(title="generator")
+                plt.grid(True, linestyle="--", alpha=0.4)
+                plt.tight_layout()
+                plt.savefig(os.path.join(folder, f"{p.stem}.png"))
 
     jsonl_files = list(folder.glob("*.jsonl"))
     if not jsonl_files:
         raise FileNotFoundError("No .jsonl files found in the provided folder.")
 
     # Enforce filename rule: only allowed names may appear.
-    disallowed = [p.name for p in jsonl_files if p.name not in ALLOWED]
-    if disallowed:
-        raise ValueError(
-            "Found disallowed .jsonl files: "
-            + ", ".join(disallowed)
-            + ". Allowed names are: "
-            + ", ".join(ALLOWED.keys())
-        )
+    # disallowed = [p.name for p in jsonl_files if p.name not in ALLOWED]
+    # if disallowed:
+    #     raise ValueError(
+    #         "Found disallowed .jsonl files: "
+    #         + ", ".join(disallowed)
+    #         + ". Allowed names are: "
+    #         + ", ".join(ALLOWED.keys())
+    #     )
 
     total_records = 0
     for p in jsonl_files:
@@ -252,6 +380,11 @@ def main(argv=None) -> int:
             out_name = f"llm_{suffix}_versions_parsed_full.txt"
             out_path = folder / out_name
             n = parse_full(p, out_path)
+            print(f"Parsed {n} records → {out_path}")
+            total_records += n
+        elif kind == "exp3_suggestions":
+            out_path = folder / "exp3_suggestions_parsed.txt"
+            n = parse_exp3_suggestions(p, out_path)
             print(f"Parsed {n} records → {out_path}")
             total_records += n
         else:

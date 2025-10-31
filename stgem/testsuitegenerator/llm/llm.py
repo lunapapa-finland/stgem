@@ -1,3 +1,4 @@
+import ast
 import math
 
 import numpy as np
@@ -130,7 +131,18 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         )
 
         self.exp3.initialize(self)
-
+        if self.parameters.get("check_point_id") is not None:
+            try:
+                temp_internal_record_path = os.path.join(os.path.dirname(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path'))), self.parameters.get("check_point_id"),"temp_internal.csv")
+                self.internal_results = pd.read_csv(temp_internal_record_path)
+                self.step_count = len(self.internal_results)
+                self.internal_results.to_csv(
+                    os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv"),
+                    index=False
+                )   
+                self._restore_exp3_state_from_internal()
+            except Exception as e:
+                logging.error(f"Error initializing temp internal record: {e}")
         logging.info(
             f"LLM run initialized: run_id={self.llm_generator.client.parameters.get('run_id')}\n"
         )
@@ -236,6 +248,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         }
 
         internal_results_entry = {
+            "step": self.step_count+1,
             "type": "generation",
             "generator": generator.__class__.__name__,
             "choosing_reason": choosing_reason,
@@ -251,14 +264,6 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             [self.internal_results, pd.DataFrame([internal_results_entry])],
             ignore_index=True,
         )
-        # Incase for rebooting if needed
-        temp_internal_record = os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv")
-        pd.DataFrame([internal_results_entry]).to_csv(
-            temp_internal_record,
-            mode='a',
-            header=not os.path.exists(temp_internal_record),
-            index=False
-)
         result = {
             "generator": generator.__class__.__name__,
             "robustness": robustness,
@@ -337,6 +342,18 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             reward = self.exp3.compute_reward(self, step_result)
             if reward is not None:
                 self.exp3.update_weights(reward, self)
+            self._record_stagnation_metadata()
+            # Incase for rebooting if needed
+            temp_internal_record = os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv")
+            try:
+                pd.DataFrame([self.internal_results.iloc[-1] if not self.internal_results.empty else None]).to_csv(
+                    temp_internal_record,
+                    mode='a',
+                    header=not os.path.exists(temp_internal_record),
+                    index=False
+                )
+            except:
+                pass
 
         if step_result and step_result.get("generator") == "LLM_as_Generator":
             if self.llm_generation_configuration_mode == "strict":
@@ -352,6 +369,205 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                     self._should_train_next = False
 
         return super().finalize_step(data, step_result)
+
+    def _record_stagnation_metadata(self) -> None:
+        if self.internal_results.empty:
+            return
+        idx = len(self.internal_results) - 1
+        if idx < 0:
+            return
+        try:
+            row_type = self.internal_results.at[idx, "type"]
+        except KeyError:
+            return
+        if row_type != "generation":
+            return
+
+        state = self.exp3.stagnation_state()
+        streak = state.get("steps")
+        patience = state.get("patience")
+        active = state.get("active")
+        tolerance = state.get("tolerance")
+
+        if streak is not None:
+            try:
+                self.internal_results.at[idx, "no_improve_streak"] = int(streak)
+            except (TypeError, ValueError):
+                self.internal_results.at[idx, "no_improve_streak"] = streak
+        if patience is not None:
+            try:
+                self.internal_results.at[idx, "stagnation_patience"] = int(patience)
+            except (TypeError, ValueError):
+                self.internal_results.at[idx, "stagnation_patience"] = patience
+        if tolerance is not None:
+            self.internal_results.at[idx, "stagnation_tolerance"] = float(tolerance)
+        if active is not None:
+            self.internal_results.at[idx, "stagnation_active"] = bool(active)
+
+    def _restore_exp3_state_from_internal(self) -> None:
+        if self.internal_results.empty:
+            return
+
+        try:
+            generation_rows = self.internal_results[self.internal_results["type"] == "generation"]
+        except KeyError:
+            return
+
+        if generation_rows.empty:
+            return
+
+        try:
+            robustness_series = pd.to_numeric(generation_rows["robustness"], errors="coerce")
+        except KeyError:
+            robustness_series = pd.Series(dtype=float)
+
+        valid_robustness = robustness_series.dropna()
+        if not valid_robustness.empty:
+            self.min_robustness = float(valid_robustness.min())
+
+        tau = float(self.robustness_threshold)
+        distances: list[float] = []
+        llm_distances: list[float] = []
+        for idx, row in generation_rows.iterrows():
+            try:
+                robustness_value = float(row.get("robustness"))
+            except (TypeError, ValueError):
+                continue
+            distance = max(robustness_value - tau, 0.0)
+            if not math.isfinite(distance):
+                continue
+            distances.append(distance)
+            if row.get("generator") == "LLM_as_Generator":
+                llm_distances.append(distance)
+
+        if distances:
+            history_limit = getattr(self.exp3, "distance_history_limit", len(distances))
+            self.exp3.distance_history = distances[-history_limit:]
+            self.exp3.global_best_distance = min(distances)
+        else:
+            self.exp3.distance_history = []
+            self.exp3.global_best_distance = math.inf
+
+        self.exp3.step_count = len(generation_rows)
+        if llm_distances:
+            self.exp3.stagnation_llm_best_distance = min(llm_distances)
+        else:
+            self.exp3.stagnation_llm_best_distance = math.inf
+
+        last_row = generation_rows.iloc[-1]
+        streak_value = last_row.get("no_improve_streak")
+        if pd.notna(streak_value):
+            try:
+                self.exp3.stagnation_steps = max(0, int(streak_value))
+            except (TypeError, ValueError):
+                pass
+
+        tolerance_value = last_row.get("stagnation_tolerance")
+        if pd.notna(tolerance_value):
+            try:
+                self.exp3.stagnation_last_tolerance = float(tolerance_value)
+            except (TypeError, ValueError):
+                self.exp3.stagnation_last_tolerance = None
+        else:
+            self.exp3.stagnation_last_tolerance = None
+
+        active_value = last_row.get("stagnation_active")
+        if pd.notna(active_value):
+            active_flag = bool(active_value)
+            self.exp3.stagnation_active_flag = active_flag
+            self.exp3.stagnation_force_random = (
+                active_flag and self.exp3.stagnation_force_random_enabled
+            )
+        else:
+            self.exp3.stagnation_active_flag = False
+            self.exp3.stagnation_force_random = False
+
+        self.exp3_no_improve_streak = self.exp3.stagnation_steps
+        self.exp3_stagnation_active = self.exp3.stagnation_active_flag
+        self.exp3_stagnation_tolerance = self.exp3.stagnation_last_tolerance
+
+        self._replay_rng_streams(generation_rows)
+
+    def _replay_rng_streams(self, generation_rows: pd.DataFrame) -> None:
+        if generation_rows.empty:
+            return
+
+        selector_rng = None
+        if self.rng is not None:
+            try:
+                selector_rng = self.rng.get_rng("selector")
+            except Exception:  # pylint: disable=broad-except
+                selector_rng = None
+
+        default_remaining = self.limit.remaining() if self.limit is not None else 1.0
+
+        for _, row in generation_rows.iterrows():
+            reason = row.get("choosing_reason")
+            if selector_rng is not None:
+                if reason == "force_random_stagnation":
+                    pass
+                elif reason == "epsilon_explore_random":
+                    selector_rng.random()
+                elif reason == "probability_draw":
+                    eps_value = float(getattr(self.exp3, "epsilon", 0.0))
+                    eps_min_close = float(getattr(self, "exp3_epsilon_min_close", 0.0))
+                    if eps_value > 0.0 or eps_min_close > 0.0:
+                        selector_rng.random()
+                    selector_rng.random()
+                elif reason is not None:
+                    selector_rng.random()
+
+            generator_name = row.get("generator")
+            if generator_name in {"Random", "RandomGenerator"} and self.random_generator is not None:
+                try:
+                    generated_ifv, _, _ = self.random_generator.generate_next(remaining=default_remaining)
+                except Exception as exc:  # pylint: disable=broad-except
+                    logging.warning(
+                        "Random generator replay failed during checkpoint restore: %s", exc
+                    )
+                    break
+
+                recorded_inputs = row.get("inputs")
+                if recorded_inputs:
+                    self._verify_random_replay(recorded_inputs, generated_ifv)
+
+    @staticmethod
+    def _verify_random_replay(recorded_inputs: dict, generated_ifv) -> None:
+        if isinstance(recorded_inputs, str):
+            try:
+                recorded_inputs = ast.literal_eval(recorded_inputs)
+            except (ValueError, SyntaxError):
+                return
+        try:
+            generated_inputs = generated_ifv.to_dict()
+        except AttributeError:
+            return
+
+        try:
+            for key, recorded_value in recorded_inputs.items():
+                if key not in generated_inputs:
+                    continue
+                generated_value = generated_inputs[key]
+                recorded_array = np.asarray(recorded_value, dtype=float)
+                generated_array = np.asarray(generated_value, dtype=float)
+                if recorded_array.shape != generated_array.shape:
+                    logging.warning(
+                        "Replay mismatch for input '%s': shape %s vs %s",
+                        key,
+                        recorded_array.shape,
+                        generated_array.shape,
+                    )
+                    return
+                if not np.allclose(recorded_array, generated_array, atol=1e-8, rtol=1e-6):
+                    logging.warning(
+                        "Replay mismatch for input '%s': expected %s, got %s",
+                        key,
+                        recorded_array,
+                        generated_array,
+                    )
+                    return
+        except Exception:  # pylint: disable=broad-except
+            logging.debug("Unable to verify random replay consistency.")
 
 
 LLMAlgorithm = LLM_TestSuiteGenerator

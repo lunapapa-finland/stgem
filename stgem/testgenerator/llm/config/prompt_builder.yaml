@@ -12,54 +12,49 @@ header: |
   Timing and sampling of inputs and outputs:
   Evaluation horizon: {test_duration} time units (TU).
   For each input in ({input_keys_string}), provide exactly 'control_point' real values. Element i is held constant over the i-th interval in 'piece_durations' with range in its ['min', 'max'].
-  For each output in ({output_keys_string}), report values at its 'resampling_frequency_in_hz' samples per TU over the evaluation horizon.
+  For each output in ({output_keys_string}), it will be sampled at the specified frequency over the evaluation horizon according to the required Signal Temporal Logic (STL) constraints.
 
   There is a safety property for the system described in Signal Temporal Logic (STL):
   {goal}
   
   Given system inputs and outputs, we can compute the robustness of that safety property as follows (equivalent to the STL robustness definition), at reference time t (e.g., t = 0):
   robustness({all_keys_string}) = {stl_equation}
+  
 
-  ==== Exploitation Guidelines ====
-  weak region: any cluster/range/pattern in 'History Block' associated with low robustness (not necessarily the lowest).
-  context: any task description, formal spec (e.g., STL), equations, constraints, or domain rules provided with the prompt.
-  Rules:
-  1. Detect weak regions (MUST). From 'History Block', identify clusters/ranges and input-directions correlated with low robustness. Name the most implicated variables/dimensions.
-  2. Propose {total_critical} targeted, unevaluated test-input pair ({input_keys_string}) (MUST). Output a single candidate input that lies in or near a weak region to maximize the chance of reducing robustness further. The one shot goal is to find inputs that yield robustness({all_keys_string}) <= {robustness_threshold} (i.e., a safety violation).
-  3. Favor local moves (SHOULD). Make small, directional edits along variables implicated by history; keep unrelated dimensions stable. Exploration, if any, is limited to adjacent extensions of weak regions—no unrelated random jumps.
-  4. Justify using history (MUST). Briefly cite the specific trial ids, patterns, or trends that support your proposal. Do not speculate beyond the supplied data.
-  5. Respect constraints (MUST). Stay within provided bounds/types, avoid duplicates of previously evaluated inputs, and keep the output in the required format.
-  6. Find this pair as quickly as possible while staying within a total budget of {total_executions} evaluations. 
+exploitationTrack1: |
+  You are to continue exploiting the weak regions identified from the "History Block" without changing your hypothesis mentioned in previous reasons. Continuously focus on clusters/ranges/patterns associated with lower robustness with the help of "History Block" to guide your proposals. Favor local moves, make reasonable, directional edits along variables implicated by history; keep unrelated dimensions stable. Once patterns are clear, increase the step size for faster robustness minimization. Briefly cite the specific trial ids, patterns, or trends that support your proposal in your response's reason section. Do not speculate beyond the supplied "History Block".
 
-
+exploitationTrack2: |
+  You are mandated to pivot to a measurably different hypothesis since the improvements have stagnated. Alter both the manipulated controls and the constraint boundary you attack, and briefly document the new hypothesis in your response's reason section for the clusters/ranges/patterns associated with lower robustness with the help of "History Block" and the Signal Temporal Logic (STL) requirement. Briefly cite the specific trial ids, patterns, or trends that support your proposal in your response's reason section. 
 
 
 body: |
   ==== History Block ====
   {history_block} 
+  ==== Exploitation Guidelines ====
+  {exploitation_content}
+  ==== Task Description ====
+  Propose {no_of_candidates} targeted, unevaluated test-input pair ({input_keys_string}) using "Exploitation Guidelines". Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. The total budget of evaluations is {total_executions}. So think carefully before you propose.
 
-  ==== Return Format Requirements ====
-  When responding, strictly adhere to the required JSON schema.
-  Ensure that your JSON is valid and parsable, without any additional text or explanations outside the JSON object.
 
-llm_as_generator_training_instructions_in_prompt_request: |
-  "The request of updating strategies is triggered if previous {n_no_improve} test inputs did not improve robustness. 
-  In this input, when you update the strategies based on the overall context with possible multi-round strategies updates, 
-  you have to think about how to make the next {n_no_improve} test inputs more diverse and more likely to find critical tests."
+# llm_as_generator_training_instructions_in_prompt_request: |
+#   "The request of updating strategies is triggered if previous {n_no_improve} test inputs did not improve robustness. 
+#   In this input, when you update the strategies based on the overall context with possible multi-round strategies updates, 
+#   you have to think about how to make the next {n_no_improve} test inputs more diverse and more likely to find critical tests."
 
-llm_as_generator_training_instructions: |
-  "Given all the information in the History Block,
-  your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate the next new test input.
-  Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test inputs in independent calls.
-  If no critical test input is found in these {number_of_candidates} test inputs, you will be asked to update the strategies again based on all history of test inputs and search strategies so far."
+# llm_as_generator_training_instructions: |
+#   "Given all the information in the History Block,
+#   your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate the next new test input.
+#   Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test inputs in independent calls.
+#   If no critical test input is found in these {number_of_candidates} test inputs, you will be asked to update the strategies again based on all history of test inputs and search strategies so far."
 
-  Return ONLY: the updated any size n of free-form strategies JSON object with required schema;
-  Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
+#   Return ONLY: the updated any size n of free-form strategies JSON object with required schema;
+#   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
 
-llm_as_generator_generation_instructions: |
-  Your task is to propose exactly {number_of_candidates} new vector of test inputs that could be the critical test based on History Block and mainly focus on exploitation of area near {lowest_robustness_area} which has the lowest robustness {lowest_robustness} so far.
-  Return ONLY: a valid JSON object with required schema;
-  Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
+# llm_as_generator_generation_instructions: |
+#   Your task is to propose exactly {number_of_candidates} new vector of test inputs that could be the critical test based on History Block and mainly focus on exploitation of area near {lowest_robustness_area} which has the lowest robustness {lowest_robustness} so far.
+#   Return ONLY: a valid JSON object with required schema;
+#   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
 
 
 
