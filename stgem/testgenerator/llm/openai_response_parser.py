@@ -20,6 +20,7 @@ class Strategies(BaseModel):
     strategies: list[Strategy] = Field(default_factory=list)
 
 
+
 class Candidate(BaseModel):
     model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
 
@@ -27,6 +28,7 @@ class Candidate(BaseModel):
 
     input: dict[str, list[float]] = Field(...)
     est_r: float
+    lineage_step: int = Field(..., ge=0)
     reason: str = Field(..., min_length=100)
 
     @model_validator(mode="after")
@@ -380,6 +382,7 @@ class OpenAIResponseParser:
             "input": normalized_input,
             "est_r": float(candidate.est_r),
             "reason": reason or "Model did not provide a reason.",
+            "lineage_step": int(candidate.lineage_step),
         }
 
     def sanity_check(

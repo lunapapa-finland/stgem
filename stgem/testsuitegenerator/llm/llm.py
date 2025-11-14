@@ -1,5 +1,8 @@
 import ast
+import json
 import math
+import re
+from typing import Any, Iterable
 
 import numpy as np
 import pandas as pd
@@ -143,6 +146,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 self._restore_exp3_state_from_internal()
             except Exception as e:
                 logging.error(f"Error initializing temp internal record: {e}")
+        self._recompute_lineage_metadata()
         logging.info(
             f"LLM run initialized: run_id={self.llm_generator.client.parameters.get('run_id')}\n"
         )
@@ -152,125 +156,185 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
         generator, choosing_reason = self.select_generator()
 
-        training_performance = self.train_generator(
-            generator, internal_history=self.internal_results
-        )
-        if "training_time" in training_performance:
-            self.limit.add("training_time", training_performance["training_time"])
+        escape_state_snapshot = None
 
-        if "strategies" in training_performance:
-            internal_results_entry = {
-                "type": "training",
-                "generator": generator.__class__.__name__,
-                "strategies": training_performance["strategies"],
+        try:
+            training_performance = self.train_generator(
+                generator, internal_history=self.internal_results
+            )
+
+            if "training_time" in training_performance:
+                self.limit.add("training_time", training_performance["training_time"])
+
+            if "strategies" in training_performance:
+                internal_results_entry = {
+                    "type": "training",
+                    "generator": generator.__class__.__name__,
+                    "strategies": training_performance["strategies"],
+                }
+                self.internal_results = pd.concat(
+                    [self.internal_results, pd.DataFrame([internal_results_entry])],
+                    ignore_index=True,
+                )
+
+            resources_remaining = self.limit.remaining()
+
+            if not isinstance(generator, LLM_as_Generator):
+                input_fv, robustness_estimate, generation_performance = generator.generate_next(
+                    remaining=resources_remaining
+                )
+                generation_performance["reason"] = "Exploration using random generator."
+                generation_performance["lineage_step"] = None
+            else:
+                # For LLM generation, mark the escape prompt consumed just before calling the client
+                escape_state_snapshot = self.exp3.mark_escape_prompt_consumed()
+                try:
+                    (
+                        input_fv,
+                        robustness_estimate,
+                        generation_performance,
+                    ) = generator.generate_next(
+                        remaining=resources_remaining, internal_history=self.internal_results
+                    )
+                except Exception:
+                    # LLM failed after we consumed the escape prompt; restore state and re-raise
+                    if escape_state_snapshot is not None:
+                        self.exp3.restore_escape_prompt_state(escape_state_snapshot)
+                    raise
+                assert "reason" in generation_performance, (
+                    "LLM_as_Generator must provide a reason for generation."
+                )
+                assert "lineage_step" in generation_performance, (
+                    "LLM_as_Generator must provide a lineage_step for generation."
+                )
+            if "generation_time" in generation_performance:
+                self.limit.add("generation_time", generation_performance["generation_time"])
+
+            output_fv, output_features = self.sut.execute_test_fv(input_fv)
+            self.limit.add("executed_tests")
+            if "execution_time" in output_features:
+                self.limit.add("execution_time", output_features["execution_time"])
+
+            robustness = self.goal(input_fv | output_fv)
+            if robustness <= self.robustness_threshold:
+                self.limit.add("critical_test_count")
+            self.min_robustness = min(robustness, self.min_robustness)
+
+            self.search_space.record(input_fv, robustness)
+            output_dict = output_fv.to_dict()
+
+            resample_frequency = getattr(self, "output_resample_frequency", None)
+            try:
+                if resample_frequency is not None:
+                    resample_frequency = float(resample_frequency)
+            except (TypeError, ValueError):
+                resample_frequency = None
+
+            if (
+                (not resample_frequency or resample_frequency <= 0)
+                and hasattr(self.goal, "default_sampling_period")
+            ):
+                sampling_period = getattr(self.goal, "default_sampling_period")
+                if sampling_period:
+                    try:
+                        sampling_period = float(sampling_period)
+                    except (TypeError, ValueError):
+                        sampling_period = None
+                if sampling_period and sampling_period > 0:
+                    resample_frequency = 1.0 / sampling_period
+
+            resampled_outputs = resample_output_signals(output_dict, resample_frequency)
+
+            if resample_frequency is not None and math.isclose(
+                resample_frequency, 100.0, rel_tol=0.0, abs_tol=1e-9
+            ):
+                assert feature_dicts_equal(
+                    resampled_outputs, output_dict
+                ), "Resampled outputs differ from raw SUT outputs despite 100 Hz resample frequency."
+
+            dirty_inputs = input_fv.to_dict()
+            clean_inputs = {
+                k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in dirty_inputs.items()
             }
+
+            dirty_outputs = resampled_outputs
+            clean_outputs = {
+                k: (
+                    v[1].tolist()
+                    if getattr(v, "ndim", 0) == 2
+                    else (v.tolist() if hasattr(v, "tolist") else list(v))
+                )
+                for k, v in dirty_outputs.items()
+            }
+
+            lineage_step_value = generation_performance.get("lineage_step")
+            reason_text = generation_performance["reason"]
+            lineage_refs = self._extract_lineage_references(reason_text)
+            lineage_missing_parent: bool | None = None
+            lineage_parent_int: int | None = None
+            try:
+                if lineage_step_value is not None:
+                    lineage_parent_int = int(lineage_step_value)
+            except (TypeError, ValueError):
+                lineage_parent_int = None
+
+            current_step = self.step_count + 1
+            parent_lookup = self._build_lineage_parent_lookup()
+            lineage_chain_text, node_level = self._compute_lineage_metadata(
+                current_step,
+                lineage_step_value,
+                parent_lookup,
+            )
+            generation_performance["lineage_chain"] = lineage_chain_text
+            generation_performance["node_level"] = node_level
+
+            if lineage_refs:
+                if lineage_parent_int is None:
+                    lineage_missing_parent = True
+                else:
+                    lineage_missing_parent = lineage_parent_int not in lineage_refs
+                if lineage_missing_parent:
+                    logging.debug(
+                        f"Reason lineage mismatch at step {current_step}: lineage step {lineage_step_value} not found in reason ({reason_text})."
+                    )
+
+            internal_results_entry = {
+                "step": current_step,
+                "type": "generation",
+                "generator": generator.__class__.__name__,
+                "choosing_reason": choosing_reason,
+                "inputs": clean_inputs,
+                "robustness": robustness,
+                "estimated_robustness": robustness_estimate,
+                "lineage_step": lineage_step_value,
+                "lineage_chain": lineage_chain_text,
+                "node_level": node_level,
+                "reason": reason_text,
+                "reason_lineage_refs": json.dumps(lineage_refs) if lineage_refs else None,
+                "reason_lineage_missing_parent": lineage_missing_parent,
+                "pruned": False,
+            }
+            if self.parameters.get("output_data", False):
+                internal_results_entry["resampled_outputs"] = clean_outputs
+                internal_results_entry["sampling_frequency_for_output_in_hz"] = resample_frequency
             self.internal_results = pd.concat(
                 [self.internal_results, pd.DataFrame([internal_results_entry])],
                 ignore_index=True,
             )
-
-        resources_remaining = self.limit.remaining()
-
-        if not isinstance(generator, LLM_as_Generator):
-            input_fv, robustness_estimate, generation_performance = generator.generate_next(
-                remaining=resources_remaining
-            )
-            generation_performance["reason"] = "Exploration using random generator."
-        else:
-            (
-                input_fv,
-                robustness_estimate,
-                generation_performance,
-            ) = generator.generate_next(
-                remaining=resources_remaining, internal_history=self.internal_results
-            )
-            assert "reason" in generation_performance, (
-                "LLM_as_Generator must provide a reason for generation."
-            )
-        if "generation_time" in generation_performance:
-            self.limit.add("generation_time", generation_performance["generation_time"])
-
-        output_fv, output_features = self.sut.execute_test_fv(input_fv)
-        self.limit.add("executed_tests")
-        if "execution_time" in output_features:
-            self.limit.add("execution_time", output_features["execution_time"])
-
-        robustness = self.goal(input_fv | output_fv)
-        if robustness <= self.robustness_threshold:
-            self.limit.add("critical_test_count")
-        self.min_robustness = min(robustness, self.min_robustness)
-
-        self.search_space.record(input_fv, robustness)
-        output_dict = output_fv.to_dict()
-
-        resample_frequency = getattr(self, "output_resample_frequency", None)
-        try:
-            if resample_frequency is not None:
-                resample_frequency = float(resample_frequency)
-        except (TypeError, ValueError):
-            resample_frequency = None
-
-        if (
-            (not resample_frequency or resample_frequency <= 0)
-            and hasattr(self.goal, "default_sampling_period")
-        ):
-            sampling_period = getattr(self.goal, "default_sampling_period")
-            if sampling_period:
-                try:
-                    sampling_period = float(sampling_period)
-                except (TypeError, ValueError):
-                    sampling_period = None
-            if sampling_period and sampling_period > 0:
-                resample_frequency = 1.0 / sampling_period
-
-        resampled_outputs = resample_output_signals(output_dict, resample_frequency)
-
-        if resample_frequency is not None and math.isclose(
-            resample_frequency, 100.0, rel_tol=0.0, abs_tol=1e-9
-        ):
-            assert feature_dicts_equal(
-                resampled_outputs, output_dict
-            ), "Resampled outputs differ from raw SUT outputs despite 100 Hz resample frequency."
-
-        dirty_inputs = input_fv.to_dict()
-        clean_inputs = {
-            k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in dirty_inputs.items()
-        }
-
-        dirty_outputs = resampled_outputs
-        clean_outputs = {
-            k: (
-                v[1].tolist()
-                if getattr(v, "ndim", 0) == 2
-                else (v.tolist() if hasattr(v, "tolist") else list(v))
-            )
-            for k, v in dirty_outputs.items()
-        }
-
-        internal_results_entry = {
-            "step": self.step_count+1,
-            "type": "generation",
-            "generator": generator.__class__.__name__,
-            "choosing_reason": choosing_reason,
-            "inputs": clean_inputs,
-            "robustness": robustness,
-            "estimated_robustness": robustness_estimate,
-            "reason": generation_performance["reason"],
-        }
-        if self.parameters.get("output_data", False):
-            internal_results_entry["resampled_outputs"] = clean_outputs
-            internal_results_entry["sampling_frequency_for_output_in_hz"] = resample_frequency
-        self.internal_results = pd.concat(
-            [self.internal_results, pd.DataFrame([internal_results_entry])],
-            ignore_index=True,
-        )
-        result = {
-            "generator": generator.__class__.__name__,
-            "robustness": robustness,
-            "estimated_robustness": robustness_estimate,
-        }
-        result = result | dirty_inputs | output_fv.to_dict()
-        return result
+            pruned_map = generation_performance.get("pruned_steps") if generation_performance else None
+            if pruned_map:
+                self._apply_pruned_annotations(pruned_map)
+            result = {
+                "generator": generator.__class__.__name__,
+                "robustness": robustness,
+                "estimated_robustness": robustness_estimate,
+            }
+            result = result | dirty_inputs | output_fv.to_dict()
+            return result
+        except Exception:
+            if escape_state_snapshot is not None:
+                self.exp3.restore_escape_prompt_state(escape_state_snapshot)
+            raise
 
     def select_generator(self):
         if self.generator_selection_strategy == "MINROBUSTNESS":
@@ -327,6 +391,10 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             return {}
         raise ValueError("LLM generation configuration mode not set correctly.")
 
+
+
+    
+
     def finalize_step(self, data, step_result):
         self.step_count += 1
         self.exploration_probability = distance_based_exploration_prob(
@@ -346,12 +414,12 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             # Incase for rebooting if needed
             temp_internal_record = os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv")
             try:
-                pd.DataFrame([self.internal_results.iloc[-1] if not self.internal_results.empty else None]).to_csv(
-                    temp_internal_record,
-                    mode='a',
-                    header=not os.path.exists(temp_internal_record),
-                    index=False
-                )
+                if not self.internal_results.empty:
+                    # Rewrite the entire internal log so earlier annotations (e.g. pruning) persist on disk.
+                    self.internal_results.to_csv(
+                        temp_internal_record,
+                        index=False
+                    )
             except:
                 pass
 
@@ -369,6 +437,236 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                     self._should_train_next = False
 
         return super().finalize_step(data, step_result)
+
+    def finalize_run(self, data):
+        # Capture a lifetime snapshot so suggestions cover the whole run as well.
+        try:
+            self._emit_lifetime_suggestion()
+        except Exception as exc:  # pylint: disable=broad-except
+            logging.warning("Failed to record lifetime EXP3 suggestion: %s", exc)
+        return super().finalize_run(data)
+
+    def _emit_lifetime_suggestion(self) -> None:
+        if self.exp3 is None:
+            return
+        # Reuse runtime metrics; skip if nothing has been generated yet.
+        collect_metrics = getattr(self.exp3, "_collect_suggestion_metrics", None)
+        build_suggestions = getattr(self.exp3, "_build_suggestions", None)
+        suggestion_path_fn = getattr(self.exp3, "_suggestion_file_path", None)
+        if collect_metrics is None or build_suggestions is None:
+            return
+
+        full_history = self._collect_full_distance_history()
+        backup_history = list(getattr(self.exp3, "distance_history", []))
+        backup_limit = getattr(self.exp3, "distance_history_limit", None)
+        metrics = {}
+        try:
+            if full_history:
+                self.exp3.distance_history = list(full_history)
+                if backup_limit is not None:
+                    self.exp3.distance_history_limit = max(len(full_history), backup_limit)
+            metrics = collect_metrics(self)
+        finally:
+            self.exp3.distance_history = backup_history
+            if backup_limit is not None:
+                self.exp3.distance_history_limit = backup_limit
+
+        if not metrics:
+            return
+        distance_meta = metrics.get("distance", {})
+        if not distance_meta.get("samples"):
+            return
+
+        suggestions = build_suggestions(self, metrics)
+        payload = {
+            "step": len(full_history) if full_history else getattr(self.exp3, "step_count", 0),
+            "kind": "lifetime_suggestion",
+            "metrics": metrics,
+            "suggestions": suggestions,
+        }
+
+        if getattr(self, "exp3_parameter_suggestions", None) is None:
+            self.exp3_parameter_suggestions = []
+        self.exp3_parameter_suggestions.append(payload)
+
+        if suggestion_path_fn is None:
+            return
+        suggestion_path = suggestion_path_fn(self)
+        if not suggestion_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(suggestion_path), exist_ok=True)
+            with open(suggestion_path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, sort_keys=True))
+                handle.write("\n")
+        except OSError as exc:  # pylint: disable=broad-except
+            logging.warning("Failed to persist lifetime EXP3 suggestion: %s", exc)
+
+    def _collect_full_distance_history(self) -> list[float]:
+        if self.internal_results.empty:
+            return []
+        try:
+            history = self.internal_results[self.internal_results["type"] == "generation"].copy()
+        except KeyError:
+            return []
+        if history.empty:
+            return []
+
+        try:
+            history["step"] = pd.to_numeric(history["step"], errors="coerce")
+        except KeyError:
+            pass
+        history = history.sort_values(by="step", na_position="last")
+
+        tau = float(self.robustness_threshold)
+        distances: list[float] = []
+        for _, row in history.iterrows():
+            try:
+                robustness_value = float(row.get("robustness"))
+            except (TypeError, ValueError):
+                continue
+            distance = max(robustness_value - tau, 0.0)
+            if math.isfinite(distance):
+                distances.append(distance)
+        return distances
+
+    def _apply_pruned_annotations(self, pruned_steps: Iterable[int]) -> None:
+        if pruned_steps is None:
+            return
+        if isinstance(pruned_steps, dict):
+            iterator = pruned_steps.keys()
+        else:
+            iterator = pruned_steps
+        pruned_list = list(iterator)
+        if not pruned_list:
+            return
+        if self.internal_results.empty:
+            return
+        if "step" not in self.internal_results.columns or "type" not in self.internal_results.columns:
+            return
+
+        step_series = pd.to_numeric(self.internal_results["step"], errors="coerce")
+
+        for step_value in pruned_list:
+            try:
+                step_int = int(step_value)
+            except (TypeError, ValueError):
+                continue
+
+            mask = (self.internal_results["type"] == "generation") & (step_series == step_int)
+            if not mask.any():
+                continue
+
+            for idx in self.internal_results.index[mask]:
+                self.internal_results.at[idx, "pruned"] = True
+
+    @staticmethod
+    def _normalize_lineage_ref(value: Any) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, (list, dict)):
+            return None
+        if pd.isna(value):
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            try:
+                return int(float(value))
+            except (TypeError, ValueError):
+                return None
+
+    def _build_lineage_parent_lookup(self) -> dict[int, int]:
+        lookup: dict[int, int] = {}
+        if self.internal_results.empty:
+            return lookup
+        columns = self.internal_results.columns
+        if not {"type", "step", "lineage_step"}.issubset(columns):
+            return lookup
+        try:
+            history = self.internal_results[self.internal_results["type"] == "generation"]
+        except KeyError:
+            return lookup
+        for _, row in history.iterrows():
+            step_int = self._normalize_lineage_ref(row.get("step"))
+            if step_int is None:
+                continue
+            parent_int = self._normalize_lineage_ref(row.get("lineage_step"))
+            if parent_int is None or parent_int <= 0:
+                lookup[step_int] = 0
+            else:
+                lookup[step_int] = parent_int
+        return lookup
+
+    def _compute_lineage_metadata(
+        self,
+        step_id: int,
+        parent_step_value: Any,
+        parent_lookup: dict[int, int],
+    ) -> tuple[str, int]:
+        parent_int = self._normalize_lineage_ref(parent_step_value)
+        chain_nodes: list[int] = [step_id]
+        visited: set[int] = {step_id}
+        current_parent = parent_int
+
+        while current_parent is not None and current_parent > 0 and current_parent not in visited:
+            chain_nodes.append(current_parent)
+            visited.add(current_parent)
+            current_parent = parent_lookup.get(current_parent)
+
+        chain_nodes.append(0)
+        chain_nodes.reverse()
+        chain_str = " -> ".join(str(node) for node in chain_nodes)
+        node_level = len(chain_nodes) - 1
+        return chain_str, node_level
+
+    def _recompute_lineage_metadata(self) -> None:
+        if self.internal_results.empty:
+            return
+        required = {"step", "type", "lineage_step"}
+        if not required.issubset(self.internal_results.columns):
+            return
+        try:
+            history = self.internal_results[self.internal_results["type"] == "generation"]
+        except KeyError:
+            return
+        if history.empty:
+            return
+        if "node_level" not in self.internal_results.columns:
+            self.internal_results["node_level"] = pd.NA
+        if "lineage_chain" not in self.internal_results.columns:
+            self.internal_results["lineage_chain"] = pd.NA
+
+        parent_lookup: dict[int, int] = {}
+        ordered_history = history.sort_values(
+            by="step",
+            key=lambda series: pd.to_numeric(series, errors="coerce"),
+        )
+
+        for idx, row in ordered_history.iterrows():
+            step_int = self._normalize_lineage_ref(row.get("step"))
+            if step_int is None:
+                continue
+            parent_val = row.get("lineage_step")
+            chain_str, node_level = self._compute_lineage_metadata(step_int, parent_val, parent_lookup)
+            self.internal_results.at[idx, "lineage_chain"] = chain_str
+            self.internal_results.at[idx, "node_level"] = node_level
+            parent_int = self._normalize_lineage_ref(parent_val)
+            parent_lookup[step_int] = parent_int if parent_int is not None and parent_int > 0 else 0
+
+    @staticmethod
+    def _extract_lineage_references(reason_text: str | None) -> list[int]:
+        """Extract referenced steps (e.g. "#34") from a reason string."""
+        if not reason_text:
+            return []
+        matches = re.findall(r"#\s*(\d+)", str(reason_text))
+        refs: list[int] = []
+        for match in matches:
+            try:
+                refs.append(int(match))
+            except (TypeError, ValueError):
+                continue
+        return refs
 
     def _record_stagnation_metadata(self) -> None:
         if self.internal_results.empty:
@@ -388,6 +686,12 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         patience = state.get("patience")
         active = state.get("active")
         tolerance = state.get("tolerance")
+        escape_active = state.get("escape_cycle_active")
+        escape_needs_prompt = state.get("escape_cycle_needs_prompt")
+        escape_cycle_id = state.get("escape_cycle_id")
+        escape_local_steps = state.get("escape_local_steps")
+        escape_local_patience = state.get("escape_local_patience")
+        base_active = state.get("base_active")
 
         if streak is not None:
             try:
@@ -403,6 +707,18 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             self.internal_results.at[idx, "stagnation_tolerance"] = float(tolerance)
         if active is not None:
             self.internal_results.at[idx, "stagnation_active"] = bool(active)
+        if escape_active is not None:
+            self.internal_results.at[idx, "escape_cycle_active"] = bool(escape_active)
+        if escape_needs_prompt is not None:
+            self.internal_results.at[idx, "escape_cycle_needs_prompt"] = bool(escape_needs_prompt)
+        if escape_cycle_id is not None:
+            self.internal_results.at[idx, "escape_cycle_id"] = escape_cycle_id
+        if escape_local_steps is not None:
+            self.internal_results.at[idx, "escape_local_steps"] = escape_local_steps
+        if escape_local_patience is not None:
+            self.internal_results.at[idx, "escape_local_patience"] = escape_local_patience
+        if base_active is not None:
+            self.internal_results.at[idx, "stagnation_base_active"] = bool(base_active)
 
     def _restore_exp3_state_from_internal(self) -> None:
         if self.internal_results.empty:

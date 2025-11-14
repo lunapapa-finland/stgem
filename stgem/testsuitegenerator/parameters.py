@@ -575,19 +575,21 @@ def get_LLM_parameters(identifier, execution_budget=None):
     elif execution_budget is not None and execution_budget < 1:
         raise ValueError("The execution budget must be positive.")
 
+    # Parse identifier
     if "_" in identifier:
-        identifier, random_search = identifier.split("_")
-        main_id = identifier.lower()
-        random_search = random_search.lower()
-    else:
-        main_id = identifier.lower()
+        identifier_list = identifier.split("_")
+        if identifier_list[-1] in ["uniform"]:
+            random_search = identifier_list[-1]
+            model_info = identifier_list[:-1]
+            random_search = random_search.lower()
+        else:
+            raise ValueError("Last part of identifier currently must be 'uniform'.")
+    elif identifier == "default":
+        model_info = None
         random_search = "uniform"
+    else: 
+        raise ValueError("identifier is in wrong format.")
     
-    if random_search is not None and random_search not in ["uniform", "lhs"]:
-        raise ValueError(f"Unsupported initial random search '{random_search}'.")
-    
-    if random_search == "lhs":
-        raise ValueError("Currently LHS is not supported for LLM-based TSG.")
 
 
     # lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
@@ -605,6 +607,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
                  # in relaxed mode, there is only one phase for both training and generating, and reasoning attached to each test is will be recorded and send back to LLM per iteration.
             },
         },
+        # Duplicate filter: numeric closeness guard triggered on stagnation/escape.
+        "duplicate_close_atol": 1e-4,
+        "duplicate_close_rtol": 1e-6,
+        "duplicate_close_patience": 6,
     }
 
     # --- Client parameters (LLM API communication & logging) ---
@@ -649,26 +655,32 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "yaml_path": "./stgem/testgenerator/llm/config/prompt_builder.yaml",
         # Prompt: cap the number of words the model may use in the 'reason' field per candidate
         "reason_words_limit": 20,
+        # Prompt: escape-anchor selection weights (PromptBuilder fallbacks use these defaults)
+        "escape_rank_weight": 1.0,
+        "escape_descendant_weight": 0.2,
+        "escape_recency_weight": -0.05,
+        "escape_random_bonus": -2.0,
+        "escape_random_tolerance": 0.02,
+        "escape_similarity_threshold": 0.05,
+        "escape_similarity_penalty": 1.0,
+        "escape_best_distance_weight": -0.5,
     }
 
-    # --- Identifier-specific overrides ---
-    match main_id:
-        case "openai":
-            client_parameters.update({
-                "model_type": "openai",
-                # Do NOT hardcode secrets; rely on env var OPENAI_API_KEY
-                "api_key": os.getenv("OPENAI_API_KEY"),
-                # Default to a current JSON-capable model; override as needed
-                "model": "gpt-5",
-                # Encourage strict JSON in responses for generation/policy prompts
-                "use_response_format_json": True,
-            })
-        case "default":
-            # Already set as defaults
-            pass
-            
-        case _:
-            raise ValueError(f"Unknown identifier '{main_id}'")
+    
+    if model_info and model_info[0] == "openai":
+        client_parameters.update({
+            "model_type": model_info[0],
+            # Do NOT hardcode secrets; rely on env var OPENAI_API_KEY
+            "api_key": os.getenv("OPENAI_API_KEY"),
+            "model": model_info[1],
+            "use_response_format_json": True,
+            "generating_reasoning": {
+                "effort": model_info[2]
+            },
+        })
+    else:
+        pass
+
 
     # --- TSG-level parameters (orchestration & training cadence) ---
     tsg_parameters = {
@@ -687,6 +699,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "exp3_weight": [1.0, 1.0],  # PURPOSE: initial arm weights (order must match exp3_arms → [Random, LLM]).
                                     # RANGE: positive floats; e.g., [1.0,1.0] or slight tilt like [1.0,1.2].
                                     # EFFECT: Higher initial LLM weight biases early selection to LLM; neutral = equal start.
+
+        "exp3_gamma": None,         # PURPOSE: override exploration mix; None keeps the adaptive closed-form default.
+                                    # RANGE: 0.0–1.0 or None for adaptive calculation.
+                                    # EFFECT: Fixed gamma holds a constant adversarial mix; auto scales with budget and arm count.
 
         "exp3_epsilon": 0.10,       # PURPOSE: base exploration rate (probability mass for non-greedy behavior).
                                     # RANGE: 0.0–0.3 typical (0 disables extra exploration).
@@ -733,8 +749,16 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # EFFECT: When True, guarantees an exploratory sample as soon as stagnation triggers.
 
         "exp3_reward_distance_ref": 5e-4,  # PURPOSE: scaling factor when turning robustness distance changes into EXP3 rewards.
-                # RANGE: 1e-4–0.1 typical (smaller magnifies improvements; larger damps effect).
-                            # EFFECT: Sets the denominator for distance deltas so the bandit reacts to meaningful gains.
+        # RANGE: 1e-4–0.1 typical (smaller magnifies improvements; larger damps effect).
+        # EFFECT: Sets the denominator for distance deltas so the bandit reacts to meaningful gains.
+
+        "exp3_distance_history": 100,  # PURPOSE: cap robustness history length when estimating scales.
+        # RANGE: ≥10 integers.
+        # EFFECT: Larger buffers smooth global scale estimates; smaller keeps the controller responsive to shifts.
+
+        "exp3_escape_local_patience": 6,  # PURPOSE: number of LLM exploitation steps allowed within an escape cycle before re-triggering Track 2.
+        # RANGE: 1–10 typical; use ≈ stagnation_patience / 3 for balance.
+        # EFFECT: Higher patience lets escape exploration linger longer on a branch; lower restarts Track 2 more aggressively.
 
         "exp3_window_shrink_target": "auto",  # PURPOSE: distance-to-τ cutoff for near-threshold mode (number or "auto").
                         # RANGE: float > 0 for fixed cutoff, or "auto" to infer from observed robustness scale.
@@ -747,6 +771,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "exp3_window_min": 5,        # PURPOSE: per-arm reward smoothing window size when near τ.
                                     # RANGE: 1–7 typical (1 = no smoothing).
                                     # EFFECT: Larger window adds inertia (smoother, slower shifts); smaller reacts faster but can thrash.
+
+        "exp3_window_max": None,     # PURPOSE: cap smoothing window length (None lets history length define the ceiling).
+                                    # RANGE: ≥1 or None for no cap.
+                                    # EFFECT: Lower caps force shorter averaging windows even when history grows large.
 
         "exp3_prior_enabled": True,  # PURPOSE: blend a mild prior toward LLM when near τ.
                                     # RANGE: {True, False}.

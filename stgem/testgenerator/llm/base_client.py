@@ -125,12 +125,12 @@ class LLMClientBase:
         try:
             obj = json.loads(self._sanitize_model_json(response))
             if isinstance(obj, dict):
-                expected_keys = {"input", "est_r", "reason"}
+                expected_keys = {"input", "est_r", "lineage_step", "reason"}
                 if set(obj.keys()) != expected_keys:
-                    raise ValueError("Response JSON must contain exactly the keys: 'input', 'est_r', and 'reason'.")
+                    raise ValueError(
+                        "Response JSON must contain exactly the keys: 'input', 'est_r', 'lineage_step', and 'reason'."
+                    )
                 else:
-                    # obj["input"] = [float(x) for x in obj["input"]]
-                    # obj["est_r"] = float(obj["est_r"])
                     return obj
             else:
                 raise ValueError("Response JSON must be a dictionary.")
@@ -154,6 +154,7 @@ class LLMClientBase:
                 "id": self._interaction_id,
                 "model_type": self.parameters.get("model_type"),
                 "model": self.parameters.get("model"),
+                "effort": self.parameters.get("generating_reasoning", {}).get("effort", None),
                 "prompt_type": prompt_type,
                 "prompt": prompt,
                 "response": response,

@@ -37,6 +37,16 @@ class PromptBuilder:
             self.reason_words_limit = int((self.parameters or {}).get("reason_words_limit", 20))
         except Exception:
             self.reason_words_limit = 20
+        self.escape_rank_weight = self._to_float(self.parameters.get("escape_rank_weight"), 1.0)
+        self.escape_descendant_weight = self._to_float(self.parameters.get("escape_descendant_weight"), 0.2)
+        self.escape_recency_weight = self._to_float(self.parameters.get("escape_recency_weight"), -0.05)
+        self.escape_random_bonus = self._to_float(self.parameters.get("escape_random_bonus"), -2.0)
+        self.escape_random_tolerance = self._to_float(self.parameters.get("escape_random_tolerance"), 0.02)
+        self.escape_similarity_threshold = self._to_float(self.parameters.get("escape_similarity_threshold"), 0.05)
+        self.escape_similarity_penalty = self._to_float(self.parameters.get("escape_similarity_penalty"), 1.0)
+        self.escape_best_distance_weight = self._to_float(self.parameters.get("escape_best_distance_weight"), -0.5)
+        # cache last escape-pruned steps so downstream loggers can annotate history
+        self._last_escape_blocked_steps: set[int] = set()
 
     def setup(
         self,
@@ -113,7 +123,16 @@ class PromptBuilder:
             return self.parameters.get(name)
         else:
             raise AttributeError(name)
-        
+
+    @staticmethod
+    def _to_float(value: Any, default: float) -> float:
+        try:
+            if value is None:
+                return default
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
 
     def _process_limit_string(self, limit_str: str) -> str:
         if 'WT' in limit_str:
@@ -144,21 +163,6 @@ class PromptBuilder:
             except ValueError:
                 raise ValueError(f"Invalid critical counts in limit string: {limit_str}, you are calling critical not falsification task.")
 
-        # # If neither E nor C is found, return the original string as a safe default
-        # if not (has_exec or has_crit):
-        #     return limit_str.strip().rstrip('.') + '.'
-
-        # # Build the formatted string based on available counts
-        # parts = []
-        # if has_crit:
-        #     if total_crit == 1:
-        #         parts.append(f"to find one critical test-input pair ({self.input_keys_string}) AS SOON AS POSSIBLE and before running out of execution budget.")
-        #     else:
-        #         parts.append(f"to find {total_crit} critical test-input pairs ({self.input_keys_string}) AS SOON AS POSSIBLE and before running out of execution budget.")
-        # else:
-        #     raise ValueError("limit must contain critical test count C:current/total")
-        # if has_exec:
-        #     parts.append(f"Total execution budget is {total_exec} evaluations.")
 
         return total_crit, total_exec
 
@@ -199,6 +203,7 @@ class PromptBuilder:
 
         history_block = []
         s_count = 0  # strategy count
+        last_generation_row: pd.Series | None = None
         for idx, row in internal_history.iterrows():
             if row['type'] == 'generation':
                 # Format generation entry: inputs, robustness, reason
@@ -213,6 +218,7 @@ class PromptBuilder:
                     line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
                 else:
                     line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: 'Too large to Present, skipping'\n Robustness: {robustness_str}\n Reason: {reason_str}"
+                last_generation_row = row
             elif row['type'] == 'training':
                 strategies_str = str(row['strategies']) 
                 line = f"Strategies V{s_count}: {strategies_str}"
@@ -222,38 +228,221 @@ class PromptBuilder:
             history_block.append(line)
         if history_block == []:
             history_block.append("No history available yet.")
-        return '\n'.join(history_block)+ '\n', internal_history.iloc[-1].get('stagnation_active', False) if internal_history is not None and not internal_history.empty else False
+        escape_required = False
+        if last_generation_row is None and internal_history is not None and not internal_history.empty:
+            try:
+                generation_rows = internal_history[internal_history['type'] == 'generation']
+                if not generation_rows.empty:
+                    last_generation_row = generation_rows.iloc[-1]
+            except Exception:
+                last_generation_row = None
+
+        if last_generation_row is not None:
+            escape_required = bool(last_generation_row.get('escape_cycle_needs_prompt', False))
+
+        return '\n'.join(history_block)+ '\n', escape_required
 
    
 
+    def get_escape_block_map(self) -> set[int]:
+        """Return the most recent escape-pruned steps."""
+        return set(getattr(self, "_last_escape_blocked_steps", set()))
 
+    def _calculate_escape_lineage_step(self, internal_history: pd.DataFrame | None = None) -> int:
+        # reset pruning cache unless we populate it below
+        self._last_escape_blocked_steps = set()
+        if internal_history is None or internal_history.empty:
+            return 0
+        try:
+            history = internal_history[internal_history["type"] == "generation"].copy()
+        except KeyError:
+            return 0
+        if history.empty:
+            return 0
 
+        history["step_val"] = pd.to_numeric(history.get("step"), errors="coerce")
+        history.dropna(subset=["step_val"], inplace=True)
+        if history.empty:
+            return 0
+        history["step_val"] = history["step_val"].astype(int)
 
-    # def build_llm_as_generator_training_prompt(self, internal_history: pd.DataFrame | None = None, log_path: str | None = None, ) -> str:
+        history["robustness_val"] = pd.to_numeric(history.get("robustness"), errors="coerce")
+        history["robustness_val"] = history["robustness_val"].replace({np.nan: np.inf})
 
-    #     # Assemble final prompt using YAML template
-    #     header = self._build_prompt_header()
-    #     history_block= self._build_prompt_body(internal_history, log_path)
-    #     instructions = self.templates.get("llm_as_generator_training_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-    #     instructions = instructions.format(number_of_candidates=self.training_patience)
+        blocked_steps: set[int] = set()
+        current_cycle_id = None
 
-    #     if not instructions:
-    #         raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_training_instructions').")
+        parent_children: dict[int, set[int]] = {}
+        for _, rel_row in history.iterrows():
+            try:
+                child_step = int(rel_row.get("step_val"))
+            except Exception:
+                continue
+            parent_value = rel_row.get("lineage_step")
+            if parent_value is None:
+                continue
+            try:
+                parent_step = int(parent_value)
+            except Exception:
+                continue
+            if parent_step <= 0:
+                continue
+            parent_children.setdefault(parent_step, set()).add(child_step)
 
-    #     tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
-    #     if not tmpl:
-    #         raise ValueError("No training template found in loaded templates (key: 'body').")
-    #     try:
-    #         body = tmpl.format(
-    #             number_of_candidates=self.training_patience,
-    #             history_block=history_block,
-    #             instructions=instructions,
-    #         )
-    #     except Exception as e:
-    #         raise ValueError(f"Error formatting training template with provided parameters: {e}")
+        def enqueue_with_descendants(root_step: int) -> None:
+            if root_step <= 0:
+                return
+            stack: list[int] = [root_step]
+            while stack:
+                current = stack.pop()
+                if current in blocked_steps:
+                    continue
+                blocked_steps.add(current)
+                stack.extend(parent_children.get(current, ()))
 
-    #     return header + body
+        if {"escape_cycle_id", "choosing_reason"}.issubset(history.columns):
+            try:
+                current_cycle_id = int(history.iloc[-1].get("escape_cycle_id"))
+            except Exception:
+                current_cycle_id = None
 
+            if current_cycle_id is not None:
+                try:
+                    cycle_rows = history.loc[history["escape_cycle_id"] == current_cycle_id]
+                except Exception:
+                    cycle_rows = pd.DataFrame()
+
+                if not cycle_rows.empty:
+                    candidate_roots: list[int] = []
+                    for _, row in cycle_rows.iterrows():
+                        try:
+                            if str(row.get("choosing_reason", "")) == "escape_cycle_prompt":
+                                lineage_value = row.get("lineage_step")
+                                if lineage_value is None:
+                                    continue
+                                lineage_step = int(lineage_value)
+                                if lineage_step > 0:
+                                    candidate_roots.append(lineage_step)
+                        except Exception:
+                            continue
+
+                    for root in candidate_roots:
+                        try:
+                            enqueue_with_descendants(int(root))
+                        except Exception:
+                            continue
+
+        self._last_escape_blocked_steps = set(blocked_steps)
+
+        lineage_series = history.get("lineage_step")
+        if lineage_series is not None:
+            try:
+                lineage_counts = (
+                    lineage_series.dropna()
+                    .map(lambda value: int(value))
+                    .loc[lambda series: series > 0]
+                    .value_counts()
+                    .to_dict()
+                )
+            except Exception:
+                lineage_counts = {}
+        else:
+            lineage_counts = {}
+
+        history["descendant_count"] = history["step_val"].map(lambda step: lineage_counts.get(int(step), 0))
+
+        ranks = history["robustness_val"].rank(method="min", ascending=True, na_option="keep") - 1
+        history["robustness_rank"] = ranks.fillna(len(history)).astype(float)
+
+        llm_rows = history[history.get("generator") == "LLM_as_Generator"]
+        best_llm = llm_rows["robustness_val"].min() if not llm_rows.empty else np.inf
+        stalled_row = llm_rows.iloc[-1] if not llm_rows.empty else history.iloc[-1]
+        stalled_step = int(stalled_row["step_val"]) if "step_val" in stalled_row else None
+        stalled_inputs = stalled_row.get("inputs")
+
+        if not blocked_steps and stalled_step is not None:
+            enqueue_with_descendants(stalled_step)
+            self._last_escape_blocked_steps = set(blocked_steps)
+
+        if blocked_steps:
+            try:
+                history["escape_blocked"] = history["step_val"].isin(blocked_steps)
+            except Exception:
+                history["escape_blocked"] = False
+        else:
+            history["escape_blocked"] = False
+
+        def similarity_penalty(candidate_inputs: Any) -> float:
+            if not isinstance(candidate_inputs, dict) or not isinstance(stalled_inputs, dict):
+                return 0.0
+            diffs: List[float] = []
+            keys = self.input_keys if hasattr(self, "input_keys") else candidate_inputs.keys()
+            for key in keys:
+                cand_val = candidate_inputs.get(key)
+                stalled_val = stalled_inputs.get(key)
+                if cand_val is None or stalled_val is None:
+                    continue
+                try:
+                    cand_arr = np.asarray(cand_val, dtype=float)
+                    stalled_arr = np.asarray(stalled_val, dtype=float)
+                except Exception:
+                    continue
+                if cand_arr.shape != stalled_arr.shape or cand_arr.size == 0:
+                    continue
+                diffs.append(float(np.mean(np.abs(cand_arr - stalled_arr))))
+            if not diffs:
+                return 0.0
+            mean_diff = float(np.mean(diffs))
+            if mean_diff <= max(self.escape_similarity_threshold, 0.0):
+                span = max(self.escape_similarity_threshold, 1e-9)
+                return self.escape_similarity_penalty * (1.0 - min(mean_diff / span, 1.0))
+            return 0.0
+
+        def compute_score(row: pd.Series) -> float:
+            score = (
+                self.escape_rank_weight * float(row.get("robustness_rank", 0.0))
+                + self.escape_descendant_weight * float(row.get("descendant_count", 0.0))
+                + self.escape_recency_weight * float(row.get("step_val", 0.0))
+            )
+            generator_name = row.get("generator")
+            robustness_val = float(row.get("robustness_val", np.inf))
+            if generator_name == "Random" and np.isfinite(best_llm):
+                if robustness_val <= best_llm - self.escape_random_tolerance:
+                    score += self.escape_random_bonus
+            if stalled_step is not None and int(row.get("step_val", -1)) == stalled_step:
+                score += self.escape_similarity_penalty
+            if np.isfinite(best_llm) and np.isfinite(robustness_val):
+                try:
+                    distance_delta = abs(float(robustness_val) - float(best_llm))
+                except Exception:
+                    distance_delta = 0.0
+                if distance_delta:
+                    score += self.escape_best_distance_weight * distance_delta
+            score += similarity_penalty(row.get("inputs"))
+            return float(score)
+
+        history["escape_score"] = history.apply(compute_score, axis=1)
+        if history.get("escape_blocked") is not None and history["escape_blocked"].any():
+            filtered_history = history[~history["escape_blocked"]]
+            if filtered_history.empty:
+                filtered_history = history
+        else:
+            filtered_history = history
+
+        filtered_history = filtered_history.sort_values(by=["escape_score", "step_val"], ignore_index=False)
+        best_row = filtered_history.iloc[0]
+
+        try:
+            best_step = int(best_row.get("step_val", 0))
+        except Exception:
+            best_step = 0
+
+        if best_step > 0:
+            enqueue_with_descendants(best_step)
+
+        self._last_escape_blocked_steps = set(blocked_steps)
+
+        return best_step
 
 
     def build_llm_as_generator_generation_prompt(
@@ -263,35 +452,71 @@ class PromptBuilder:
     ) -> str:
         # Assemble final prompt using YAML template
         header = self._build_prompt_header()
-        history_block, stagnation_status = self._build_prompt_body(internal_history, log_path)
-        # instructions = self.templates.get("llm_as_generator_generation_instructions") if (self.templates and isinstance(self.templates, dict)) else None
-
-        # try: 
-        #     # Identify the area with lowest robustness from history
-        #     min_robustness_idx = internal_history['robustness'].idxmin()
-        #     # Get the corresponding value in column 'inputs'
-        #     lowest_robustness_area = internal_history.loc[min_robustness_idx, 'inputs']
-        #     lowest_robustness = internal_history.loc[min_robustness_idx, 'robustness']
-        # except Exception:
-        #     lowest_robustness_area = "Not Available Yet"
-        #     lowest_robustness = 1.0
-        # instructions = instructions.format(number_of_candidates=1, reason_words_limit=self.reason_words_limit, lowest_robustness_area=lowest_robustness_area, lowest_robustness=lowest_robustness)
-
-        # if not instructions:
-        #     raise ValueError("No training template found in loaded templates (key: 'llm_as_generator_generation_instructions').")
+        history_block, escape_required = self._build_prompt_body(internal_history, log_path)
 
         body_tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
-        if not stagnation_status: 
-            exploitation_content = self.templates.get("exploitationTrack1") if (self.templates and isinstance(self.templates, dict)) else None
+        if not escape_required:
+            exploitation_content = (
+                self.templates.get("exploitationTrack1")
+                if (self.templates and isinstance(self.templates, dict))
+                else None
+            )
         else:
-            exploitation_content = self.templates.get("exploitationTrack2") if (self.templates and isinstance(self.templates, dict)) else None
+            exploitation_content = (
+                self.templates.get("exploitationTrack2")
+                if (self.templates and isinstance(self.templates, dict))
+                else None
+            )
         if not body_tmpl or not exploitation_content:
             raise ValueError("No template found in loaded templates.")
         total_critical, total_executions = self._process_limit_string(str(self.limit))
+        if not escape_required:
+            anchor_step = self._latest_llm_lineage_step(internal_history)
+            lineage_step_value = anchor_step if anchor_step is not None else 0
+            lineage_chain = self._format_lineage_chain(internal_history, lineage_step_value)
+            try:
+                exploitation_content_formatted = exploitation_content.format(
+                    lineage_step=lineage_step_value,
+                    lineage_chain=lineage_chain,
+                )
+            except Exception as exc:
+                raise ValueError(
+                    "Error formatting exploitation template with current lineage step and chain."
+                ) from exc
+        else:
+            escape_lineage_step = self._calculate_escape_lineage_step(internal_history)
+            escape_lineage_step = escape_lineage_step if escape_lineage_step is not None else 0
+            lineage_chain = self._format_lineage_chain(internal_history, escape_lineage_step)
+            old_lineage_chain = "0"
+            if internal_history is not None and not internal_history.empty:
+                try:
+                    generation_rows = internal_history[internal_history["type"] == "generation"]
+                except KeyError:
+                    generation_rows = pd.DataFrame()
+                if not generation_rows.empty:
+                    llm_rows = generation_rows[generation_rows.get("generator") == "LLM_as_Generator"]
+                    if not llm_rows.empty:
+                        try:
+                            last_llm_step = int(pd.to_numeric(llm_rows.iloc[-1].get("step"), errors="coerce"))
+                        except Exception:
+                            last_llm_step = None
+                        if last_llm_step is not None and last_llm_step > 0:
+                            old_lineage_chain = self._format_lineage_chain(internal_history, last_llm_step)
+            try:
+                exploitation_content_formatted = exploitation_content.format(
+                    escape_lineage_step=escape_lineage_step,
+                    lineage_chain=lineage_chain,
+                    old_lineage_chain=old_lineage_chain,
+                )
+            except Exception as exc:
+                raise ValueError(
+                    "Error formatting exploitation template with escape lineage details."
+                ) from exc
+
         try:
             body = body_tmpl.format(
                 history_block=history_block,
-                exploitation_content=exploitation_content,
+                exploitation_content=exploitation_content_formatted,
                 total_executions=total_executions,
                 no_of_candidates=1,
                 input_keys_string=self.input_keys_string,
@@ -300,6 +525,209 @@ class PromptBuilder:
         except Exception as e:
             raise ValueError(f"Error formatting training template with provided parameters: {e}")
         return header + '\n' + body
+
+    def _format_lineage_chain(
+        self,
+        internal_history: pd.DataFrame | None,
+        target_step: int | None,
+    ) -> str:
+        """Return a string representation of the ancestry chain ending at ``target_step``.
+
+        The chain is ordered from the root ancestor (typically step 0) to the
+        supplied target, and will always terminate with the target identifier
+        when it is greater than zero. When no meaningful lineage is available,
+        fall back to ``"0"`` so the prompt still conveys a valid root.
+        """
+
+        try:
+            target = int(target_step) if target_step is not None else 0
+        except (TypeError, ValueError):
+            target = 0
+
+        if target <= 0:
+            return "0"
+
+        if internal_history is None or internal_history.empty:
+            return str(target)
+
+        try:
+            history = internal_history[internal_history["type"] == "generation"].copy()
+        except KeyError:
+            return str(target)
+
+        if history.empty:
+            return str(target)
+
+        history["step_val"] = pd.to_numeric(history.get("step"), errors="coerce")
+        history.dropna(subset=["step_val"], inplace=True)
+        if history.empty:
+            return str(target)
+
+        try:
+            history["step_int"] = history["step_val"].astype(int)
+        except Exception:
+            history["step_int"] = history["step_val"]
+
+        if "lineage_chain" in history.columns:
+            try:
+                matched = history.loc[history["step_int"] == target]
+            except Exception:
+                matched = pd.DataFrame()
+            if not matched.empty:
+                chain_candidate = matched.iloc[-1].get("lineage_chain")
+                if isinstance(chain_candidate, str) and chain_candidate.strip():
+                    return chain_candidate.strip()
+
+        parent_map: dict[int, int] = {}
+        for _, row in history.iterrows():
+            try:
+                child_step = int(row.get("step_int"))
+            except Exception:
+                continue
+            parent_value = pd.to_numeric(row.get("lineage_step"), errors="coerce")
+            if pd.isna(parent_value):
+                continue
+            try:
+                parent_step = int(parent_value)
+            except Exception:
+                continue
+            parent_map[child_step] = parent_step
+
+        chain: list[int] = []
+        visited: set[int] = set()
+        current = target
+
+        while True:
+            if current in visited:
+                break
+            visited.add(current)
+            chain.append(current)
+
+            parent_step = parent_map.get(current)
+            if parent_step is None:
+                break
+            if parent_step <= 0:
+                chain.append(0)
+                break
+
+            current = parent_step
+
+        chain.reverse()
+
+        if not chain:
+            return "0"
+
+        if chain[0] != 0:
+            chain.insert(0, 0)
+
+        return " -> ".join(str(step) for step in chain)
+
+    @staticmethod
+    def _latest_llm_lineage_step(internal_history: pd.DataFrame | None) -> int | None:
+        """Return the lineage anchor for Track 1 exploitation.
+
+        Instead of blindly using the most recent LLM evaluation, walk the
+        lineage chain backwards and pick the ancestor that achieved the lowest
+        robustness. This keeps exploitation anchored on the strongest known
+        candidate even when recent tweaks fail to improve on their parent.
+        """
+
+        if internal_history is None or internal_history.empty:
+            return None
+
+        try:
+            generation_rows = internal_history[internal_history["type"] == "generation"].copy()
+        except KeyError:
+            return None
+
+        if generation_rows.empty:
+            return None
+
+        llm_rows = generation_rows[generation_rows.get("generator") == "LLM_as_Generator"]
+        if llm_rows.empty:
+            return None
+
+        last_llm = llm_rows.iloc[-1]
+
+        try:
+            last_step_val = pd.to_numeric(last_llm.get("step"), errors="coerce")
+        except Exception:
+            last_step_val = None
+        escape_cycle_active = bool(last_llm.get("escape_cycle_active"))
+        escape_cycle_needs_prompt = bool(last_llm.get("escape_cycle_needs_prompt"))
+
+        if (
+            escape_cycle_active
+            and not escape_cycle_needs_prompt
+            and last_step_val is not None
+            and not pd.isna(last_step_val)
+        ):
+            try:
+                last_step_int = int(last_step_val)
+            except (TypeError, ValueError):
+                last_step_int = None
+            if last_step_int is not None and last_step_int > 0:
+                return last_step_int
+
+        generation_rows["step_val"] = pd.to_numeric(generation_rows.get("step"), errors="coerce")
+        generation_rows.dropna(subset=["step_val"], inplace=True)
+        if generation_rows.empty:
+            return None
+
+        step_lookup: dict[int, pd.Series] = {}
+        for _, row in generation_rows.iterrows():
+            try:
+                step_int = int(row["step_val"])
+            except Exception:
+                continue
+            step_lookup[step_int] = row
+
+        def _robustness_value(row: pd.Series) -> float:
+            try:
+                value = pd.to_numeric(row.get("robustness"), errors="coerce")
+                if pd.isna(value):
+                    return float("inf")
+                return float(value)
+            except Exception:
+                return float("inf")
+
+        current_row = last_llm
+        try:
+            current_step = int(pd.to_numeric(current_row.get("step"), errors="coerce"))
+        except Exception:
+            return None
+
+        best_step = current_step
+        best_robustness = _robustness_value(current_row)
+
+        visited: set[int] = set()
+
+        while True:
+            if current_step in visited:
+                break
+            visited.add(current_step)
+
+            parent_value = pd.to_numeric(current_row.get("lineage_step"), errors="coerce")
+            if pd.isna(parent_value):
+                break
+
+            parent_step = int(parent_value)
+            if parent_step <= 0:
+                break
+
+            parent_row = step_lookup.get(parent_step)
+            if parent_row is None:
+                break
+
+            parent_robustness = _robustness_value(parent_row)
+            if parent_robustness < best_robustness:
+                best_robustness = parent_robustness
+                best_step = parent_step
+
+            current_row = parent_row
+            current_step = parent_step
+
+        return best_step
 
     def load_prompt_instruction_from_llm_as_generator_training_stage(self) -> str:
         instructions = self.templates.get("llm_as_generator_training_instructions_in_prompt_request") if (self.templates and isinstance(self.templates, dict)) else None

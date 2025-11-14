@@ -22,11 +22,10 @@ header: |
   
 
 exploitationTrack1: |
-  You are to continue exploiting the weak regions identified from the "History Block" without changing your hypothesis mentioned in previous reasons. Continuously focus on clusters/ranges/patterns associated with lower robustness with the help of "History Block" to guide your proposals. Favor local moves, make reasonable, directional edits along variables implicated by history; keep unrelated dimensions stable. Once patterns are clear, increase the step size for faster robustness minimization. Briefly cite the specific trial ids, patterns, or trends that support your proposal in your response's reason section. Do not speculate beyond the supplied "History Block".
+  You are request to only stick on the lineage chain {lineage_chain} with the help of "History Block" to guide your exploitation proposals. Analyze the inputs and evaluated robustness pattern on the lineage chain and make reasonable movements. Always set the JSON field 'lineage_step' to {lineage_step} so your proposal extends that chain. 
 
 exploitationTrack2: |
-  You are mandated to pivot to a measurably different hypothesis since the improvements have stagnated. Alter both the manipulated controls and the constraint boundary you attack, and briefly document the new hypothesis in your response's reason section for the clusters/ranges/patterns associated with lower robustness with the help of "History Block" and the Signal Temporal Logic (STL) requirement. Briefly cite the specific trial ids, patterns, or trends that support your proposal in your response's reason section. 
-
+  Stagnation Detected: The effort for exploitating the previous lineage chain {old_lineage_chain} lead to minor improvements or no improvement of lowering robustness. You are mandated to shift to lineage id {escape_lineage_step} in the 'History Block' for a fresh start. Consider new manipulations based on that inputs to avoide similar tries according to the 'History Block'. Use the lineage id {escape_lineage_step} as 'lineage_step' in your response.
 
 body: |
   ==== History Block ====
@@ -34,7 +33,7 @@ body: |
   ==== Exploitation Guidelines ====
   {exploitation_content}
   ==== Task Description ====
-  Propose {no_of_candidates} targeted, unevaluated test-input pair ({input_keys_string}) using "Exploitation Guidelines". Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. The total budget of evaluations is {total_executions}. So think carefully before you propose.
+  Propose {no_of_candidates} targeted, unevaluated test-input pair ({input_keys_string}) using "Exploitation Guidelines". Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. The unevaluated test-input pair should be wired with 'input', lineage trial id should be wired with 'lineage_step' and the reason why choose that lineage trial id should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, it should only refer to one of the trail id in the "History Block". The total budget of evaluations is {total_executions}. So think carefully before you propose.
 
 
 # llm_as_generator_training_instructions_in_prompt_request: |

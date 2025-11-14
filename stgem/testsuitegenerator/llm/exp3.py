@@ -75,6 +75,13 @@ class EXP3Controller:
         self.stagnation_force_random_enabled = True
         self.suggestion_interval = None
         self.step_count = 0
+        self.escape_cycle_active = False
+        self.escape_cycle_needs_prompt = False
+        self.escape_cycle_id = 0
+        self.escape_local_steps = 0
+        self.escape_local_patience = 2
+        self.escape_local_best_distance = math.inf
+        self.stagnation_base_active = False
 
     def initialize(self, owner) -> None:
         arm_names = list(getattr(owner, "exp3_arms", []) or [])
@@ -253,10 +260,42 @@ class EXP3Controller:
             getattr(owner, "exp3_stagnation_force_random", True)
         )
         self.step_count = 0
+        escape_patience_param = getattr(owner, "exp3_escape_local_patience", None)
+        if escape_patience_param is None:
+            escape_local_patience = max(1, self.stagnation_patience // 3 or 1)
+        else:
+            try:
+                escape_local_patience = max(1, int(escape_patience_param))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("EXP3 escape local patience must be an integer") from exc
+        self.escape_local_patience = escape_local_patience
+        self.escape_cycle_active = False
+        self.escape_cycle_needs_prompt = False
+        self.escape_cycle_id = 0
+        self.escape_local_steps = 0
+        self.escape_local_best_distance = math.inf
+        self.stagnation_base_active = False
 
     def select_generator(self, owner, random_generator, llm_generator):
         if self.weights is None or self.arm_names is None:
             raise RuntimeError("EXP3 state not initialised before selection.")
+
+        if self.escape_cycle_active and self.escape_cycle_needs_prompt:
+            try:
+                selected_index = self.arm_names.index("LLM_as_Generator")
+            except ValueError:
+                selected_index = 0
+            selected_label = self.arm_names[selected_index]
+            generator = self._lookup_generator(selected_label, random_generator, llm_generator)
+            if generator is None:
+                raise RuntimeError(
+                    f"EXP3 escape-cycle selected generator '{selected_label}' is not available."
+                )
+            self.stagnation_force_random = False
+            self.last_selected_index = selected_index
+            self.last_selected_label = selected_label
+            self.last_probability = 1.0
+            return generator, "escape_cycle_prompt"
 
         probabilities = self._compute_probabilities(owner)
         rng = get_selector_rng(owner.rng)
@@ -306,6 +345,46 @@ class EXP3Controller:
         self.last_selected_label = selected_label
         self.last_probability = selected_probability
         return generator, choosing_reason
+
+    def mark_escape_prompt_consumed(self) -> dict | None:
+        snapshot = None
+        if self.escape_cycle_active and self.escape_cycle_needs_prompt:
+            snapshot = {
+                "escape_cycle_needs_prompt": self.escape_cycle_needs_prompt,
+                "escape_local_steps": self.escape_local_steps,
+                "escape_local_best_distance": self.escape_local_best_distance,
+                "stagnation_active_flag": self.stagnation_active_flag,
+            }
+            self.escape_cycle_needs_prompt = False
+            self.escape_local_steps = 0
+            self.escape_local_best_distance = math.inf
+        self.stagnation_active_flag = self.escape_cycle_active and self.escape_cycle_needs_prompt
+        return snapshot
+
+    def restore_escape_prompt_needed(self) -> None:
+        """Roll back a prior consumption of the escape prompt when the LLM failed to respond.
+
+        This sets `escape_cycle_needs_prompt` back to True only when an escape cycle is active.
+        It avoids bumping the cycle id and leaves other counters intact.
+        """
+        if self.escape_cycle_active and not self.escape_cycle_needs_prompt:
+            self.escape_cycle_needs_prompt = True
+        # Recompute stagnation active flag
+        self.stagnation_active_flag = self.escape_cycle_active and self.escape_cycle_needs_prompt
+
+    def restore_escape_prompt_state(self, snapshot: dict | None) -> None:
+        if not snapshot:
+            return
+        self.escape_cycle_needs_prompt = snapshot.get(
+            "escape_cycle_needs_prompt", self.escape_cycle_needs_prompt
+        )
+        self.escape_local_steps = snapshot.get("escape_local_steps", self.escape_local_steps)
+        self.escape_local_best_distance = snapshot.get(
+            "escape_local_best_distance", self.escape_local_best_distance
+        )
+        self.stagnation_active_flag = snapshot.get(
+            "stagnation_active_flag", self.stagnation_active_flag
+        )
 
     def effective_epsilon(self, owner) -> float:
         base = float(self.epsilon)
@@ -567,6 +646,26 @@ class EXP3Controller:
         reference = max(global_scale, self.reward_distance_ref)
         return max(self.stagnation_min_tol, self.stagnation_tol_factor * reference)
 
+    def _restart_escape_cycle(self) -> None:
+        if self.escape_cycle_active and self.escape_cycle_needs_prompt:
+            return
+        self.escape_cycle_active = True
+        self.escape_cycle_needs_prompt = True
+        self.escape_cycle_id += 1
+        self.escape_local_steps = 0
+        self.escape_local_best_distance = math.inf
+        self.stagnation_steps = max(self.stagnation_steps, self.stagnation_patience)
+
+    def _complete_escape_cycle(self, *, success: bool) -> None:
+        self.escape_cycle_active = False
+        self.escape_cycle_needs_prompt = False
+        self.escape_local_steps = 0
+        self.escape_local_best_distance = math.inf
+        if success:
+            self.stagnation_steps = 0
+            self.stagnation_force_random = False
+            self.stagnation_base_active = False
+
     def _register_progress(
         self,
         distance: float,
@@ -593,15 +692,32 @@ class EXP3Controller:
         if llm_improved or global_improved:
             self.stagnation_steps = 0
             self.stagnation_force_random = False
+            if self.escape_cycle_active:
+                self._complete_escape_cycle(success=True)
         elif is_llm:
             self.stagnation_steps += 1
+            if self.escape_cycle_active and not self.escape_cycle_needs_prompt:
+                self.escape_local_steps += 1
+                if distance < self.escape_local_best_distance:
+                    self.escape_local_best_distance = distance
+                if self.escape_local_steps >= self.escape_local_patience:
+                    self._restart_escape_cycle()
 
         active = self.stagnation_steps >= self.stagnation_patience
-        if active and not self.stagnation_active_flag and self.stagnation_force_random_enabled:
-            self.stagnation_force_random = True
-        elif not active:
-            self.stagnation_force_random = False
-        self.stagnation_active_flag = active
+        self.stagnation_base_active = active
+        if active:
+            if not self.escape_cycle_active:
+                self._restart_escape_cycle()
+        elif self.escape_cycle_active and not self.escape_cycle_needs_prompt:
+            self._complete_escape_cycle(success=True)
+
+        if self.stagnation_force_random_enabled:
+            if self.escape_cycle_active and self.escape_cycle_needs_prompt:
+                self.stagnation_force_random = True
+            elif not self.stagnation_base_active:
+                self.stagnation_force_random = False
+
+        self.stagnation_active_flag = self.escape_cycle_active and self.escape_cycle_needs_prompt
 
     @staticmethod
     def _is_llm_label(label: str | None) -> bool:
@@ -618,6 +734,12 @@ class EXP3Controller:
             "patience": self.stagnation_patience,
             "active": self.stagnation_active_flag,
             "tolerance": self.stagnation_last_tolerance,
+            "escape_cycle_active": self.escape_cycle_active,
+            "escape_cycle_needs_prompt": self.escape_cycle_needs_prompt,
+            "escape_cycle_id": self.escape_cycle_id,
+            "escape_local_steps": self.escape_local_steps,
+            "escape_local_patience": self.escape_local_patience,
+            "base_active": self.stagnation_base_active,
         }
 
     def _shrink_target(self, owner) -> float:

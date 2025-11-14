@@ -51,10 +51,11 @@ class LLM_Client(LLMClientBase):
                 candidates[key] = result
 
             est_r = random.uniform(0, 1)
-            reason = "mock generation"
             response_obj["input"] = candidates
             response_obj["est_r"] = est_r
-            response_obj["reason"] = reason
+            response_obj["reason"] = "mock generation"
+            response_obj["lineage_step"] = random.randint(0, context.get("max_step", 0))
+
             response = json.dumps(response_obj, ensure_ascii=False)
 
             self._log_interaction(prompt_type, prompt, response_obj, context)

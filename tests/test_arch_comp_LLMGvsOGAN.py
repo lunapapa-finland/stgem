@@ -56,17 +56,22 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["AT", ]
     # target_requirements = [ "AT1", "AT2", "AT51", "AT52", "AT53", "AT54", "AT6ABC"] 
 
-    target_sut_names = ["AT"]
-    target_requirements = ["AT6ABC"]
+    # target_sut_names = ["PM"]
+    # target_requirements = ["PM"]
 
     # target_sut_names = ["SC"]
     # target_requirements = ["SC"]
 
-    # target_sut_names = ["AT"]
-    # target_requirements = ["AT1", "AT2", "AT51", "AT52", "AT53", "AT54",  "AT6ABC"]
+    target_sut_names = ["NN"]
+    target_requirements = ["NNB"]
 
-    execution_budget = 500
-    seeds = range(3,4)
+    execution_budget = 200
+    seeds = range(1,2)
+    identifiler = "default"  # provider_model_effort_randomsearch like openai_gpt-5_low_uniform or default for mock llm, 
+                                              # check api from chatgpt to get model names, e.g. gpt-5, gpt-5-mini, gpt-5-nano
+                                              # current supported reasoning effort levels: minimal, low, medium, high
+                                            
+
 
 
 
@@ -75,19 +80,19 @@ def test_arch_comp_LLMGvsOGAN():
             if benchmark in target_sut_names:   
                 for requirement in requirements[benchmark]:
                     if requirement in target_requirements:      
-                        results_dir = f"./Experiments/{generator_type}_Results/{benchmark}_{requirement}_results"
+                        results_dir = f"./Experiments/{generator_type}_Results/{benchmark}_{requirement}_{identifiler}_results"
                         if generator_type == "OGAN_as_Generator":
                             network_type = "dense" if benchmark == "F16" else "convolution"
-                            tsg_parameters = get_ogan_parameters(identifier="arch23_lhs", execution_budget=execution_budget, network_type=network_type) # by defaults the arch23 use 5% random search proportion
+                            tsg_parameters = get_ogan_parameters(identifier=identifiler, execution_budget=execution_budget, network_type=network_type) # by defaults the arch23 use 5% random search proportion
                             tsg_class = OGAN_TestSuiteGenerator
                         elif generator_type == "LLM_as_Generator":
                              # same initial random search proportion as OGAN
                              # change to openai_lhs for real LLM
                              # use mock_lhs for testing with mock LLM
-                            tsg_parameters = get_llm_parameters(identifier="openai", execution_budget=execution_budget)
+                            tsg_parameters = get_llm_parameters(identifier=identifiler, execution_budget=execution_budget)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
-                            tsg_parameters['check_point_id'] = 'ec816d62-cb6c-49a4-b48a-e94c3dec3931'  # to continue from a previous run, set to None to start fresh    
+                            # tsg_parameters['check_point_id'] = 'ec816d62-cb6c-49a4-b48a-e94c3dec3931'  # to continue from a previous run, set to None to start fresh    
                             tsg_class = LLM_TestSuiteGenerator
                         else:
                             raise ValueError(f"Unsupported generator_type: {generator_type}")

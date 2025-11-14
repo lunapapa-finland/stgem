@@ -1,6 +1,7 @@
 import time
 import os
 import json
+import ast
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 from stgem.limit import Limit
@@ -56,6 +57,13 @@ class LLM_as_Generator(TestGenerator):
         self.stl_equation: str | None = None
         self.output_resample_frequency: float | None = None
         self.test_duration: float = 0.0
+        # duplicate rejection tuning to discourage microscopic retries during stagnation
+        self.duplicate_close_atol: float = float(self.parameters.get("duplicate_close_atol", 1e-4))
+        self.duplicate_close_rtol: float = float(self.parameters.get("duplicate_close_rtol", 1e-6))
+        try:
+            self.duplicate_close_patience: int = int(self.parameters.get("duplicate_close_patience", 6))
+        except (TypeError, ValueError):
+            self.duplicate_close_patience = 6
 
         
 
@@ -71,9 +79,6 @@ class LLM_as_Generator(TestGenerator):
         output_resample_frequency: float | None = None,
     ):
 
-        # if training_patience is None:
-        #     raise ValueError("training_patience must be provided for LLM_as_Generator.")
-        
         # set up basic information
         self.sut = sut
         self.limit = limit
@@ -102,13 +107,6 @@ class LLM_as_Generator(TestGenerator):
             self.test_duration = max(test_duration, self.test_duration)
             
 
-            # for dim in range(1, feature.dimension + 1):
-            #     self.input_features[f"{feature.name}_{dim}"] = {
-            #         "range": "[-1 , 1]",  # here cannot use feature.range directly, since the requested candidates are normalized
-            #         "type": "float number",  # currently only real features are supported
-            #         "Synthethic Frequency": "1Hz",  # Piecewise constant features have 1Hz frequency
-            #         "Duration": feature._piece_durations[0]
-            #     }
         for feature in self.sut.new_ofv(): 
             if not isinstance(feature, Signal):
                 raise ValueError("Currently only Signal features are supported in LLM_as_Generator.")
@@ -126,14 +124,6 @@ class LLM_as_Generator(TestGenerator):
                                   limit=self.limit, robustness_threshold=self.robustness_threshold, mode=self.mode,
                                   training_patience=self.training_patience, stl_equation=self.stl_equation, output_resample_frequency=self.output_resample_frequency, test_duration=self.test_duration)
         self.client.setup(prompt_builder=self.prompt_builder, input_features=self.input_features, output_features=self.output_features)
-
-
-    # def set_warmup_number(self, init_no_of_random_search: int = None):
-    #     if init_no_of_random_search is not None:
-    #         self.prompt_builder.warmup_n = init_no_of_random_search
-    #     else:
-    #         raise ValueError("init_no_of_random_search should be either 0 or a positive integer.")
-
 
 
     def train_on_search_space(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None):
@@ -240,17 +230,70 @@ class LLM_as_Generator(TestGenerator):
 
         return v, estimate, performance
     
-    def _is_candidate_in_history(self, candidate_test, internal_history):
-        """Return True when history already evaluated this candidate."""
+    def _is_candidate_in_history(
+        self,
+        candidate_test,
+        internal_history,
+        *,
+        allow_close: bool = False,
+        atol: float | None = None,
+        rtol: float | None = None,
+    ) -> tuple[str | None, float | None, float | None]:
+        """Return duplicate status for the candidate.
+
+        Returns a tuple ``(status, used_atol, used_rtol)`` where ``status`` is
+        "exact" when the same point already exists, "close" when the point is
+        within the supplied tolerances, and ``None`` when the candidate is new.
+        ``used_atol`` / ``used_rtol`` surface the tolerances applied so the
+        caller can craft informative feedback for the LLM when a near-duplicate
+        is rejected.
+        """
         if internal_history is None or not isinstance(internal_history, pd.DataFrame):
-            return False
+            return None, None, None
         if internal_history.empty or "inputs" not in internal_history:
-            return False
+            return None, None, None
+
+        if allow_close:
+            atol = self.duplicate_close_atol if atol is None else float(atol)
+            rtol = self.duplicate_close_rtol if rtol is None else float(rtol)
+        else:
+            atol = None
+            rtol = None
 
         for inputs_dict in internal_history["inputs"]:
             if inputs_dict == candidate_test:
-                return True
-        return False
+                return "exact", atol, rtol
+            if allow_close and atol is not None and rtol is not None and self._inputs_allclose(inputs_dict, candidate_test, atol, rtol):
+                return "close", atol, rtol
+        return None, atol, rtol
+
+    @staticmethod
+    def _normalize_inputs_payload(inputs_payload):
+        if isinstance(inputs_payload, str):
+            try:
+                return ast.literal_eval(inputs_payload)
+            except (ValueError, SyntaxError):
+                return None
+        return inputs_payload
+
+    def _inputs_allclose(self, first_inputs, second_inputs, atol: float, rtol: float) -> bool:
+        first = self._normalize_inputs_payload(first_inputs)
+        second = self._normalize_inputs_payload(second_inputs)
+        if not isinstance(first, dict) or not isinstance(second, dict):
+            return False
+        if set(first.keys()) != set(second.keys()):
+            return False
+        for key in first:
+            try:
+                arr_first = np.asarray(first[key], dtype=float)
+                arr_second = np.asarray(second[key], dtype=float)
+            except (TypeError, ValueError):
+                return False
+            if arr_first.shape != arr_second.shape:
+                return False
+            if not np.allclose(arr_first, arr_second, atol=atol, rtol=rtol):
+                return False
+        return True
     
     def _validate_candidate_bounds(self, candidate_test):
 
@@ -299,13 +342,62 @@ class LLM_as_Generator(TestGenerator):
         candidate_test = None
         estimated_objective = 0.0
         reason = ""
+        fallback_attempt_count = 0
+        fallback_attempt_reason: str | None = None
+
+        escape_prompt_active = False
+        escape_lineage_target: int | None = None
+        required_lineage_parent: int | None = None
+        last_generation: pd.Series | None = None
+        if (
+            internal_history is not None
+            and isinstance(internal_history, pd.DataFrame)
+            and not internal_history.empty
+        ):
+            try:
+                generation_rows = internal_history[internal_history["type"] == "generation"]
+                if not generation_rows.empty:
+                    last_generation = generation_rows.iloc[-1]
+                    anchor_step = self.prompt_builder._latest_llm_lineage_step(internal_history)
+                    if anchor_step is not None:
+                        try:
+                            required_lineage_parent = int(anchor_step)
+                        except Exception:
+                            required_lineage_parent = None
+                    escape_prompt_active = bool(last_generation.get("escape_cycle_needs_prompt"))
+                    if escape_prompt_active:
+                        try:
+                            candidate_escape = self.prompt_builder._calculate_escape_lineage_step(internal_history)
+                        except Exception:
+                            candidate_escape = None
+                        if isinstance(candidate_escape, int) and candidate_escape > 0:
+                            escape_lineage_target = candidate_escape
+                            required_lineage_parent = candidate_escape
+            except Exception:
+                escape_prompt_active = False
+                escape_lineage_target = None
+                required_lineage_parent = None
+
+        allow_close_duplicates = False
+        if escape_prompt_active:
+            allow_close_duplicates = True
+        elif last_generation is not None:
+            streak_val = last_generation.get("no_improve_streak")
+            try:
+                if pd.notna(streak_val) and float(streak_val) >= float(self.duplicate_close_patience):
+                    allow_close_duplicates = True
+            except Exception:
+                allow_close_duplicates = allow_close_duplicates or False
 
         while True:
             ctx = {
                 "is_training": False,
                 "generator": self.__class__.__name__,
                 "dimension": len(self.input_features),
+                "max_step": len(internal_history) if internal_history is not None else 0,
                 "fallback_prompt": fallback_prompt,
+                "fallback_attempt_count": fallback_attempt_count,
+                "fallback_attempt_reason": fallback_attempt_reason,
             }
             # Clear fallback so we only append it again if we explicitly set one.
             fallback_prompt = None
@@ -315,14 +407,18 @@ class LLM_as_Generator(TestGenerator):
             except RuntimeError as exc:
                 logging.warning("LLM generation request failed: %s", exc)
                 fallback_prompt = (
-                    "\nAlert: your previous suggestion could not be processed. Re-evaluate the constraints and respond with a valid JSON payload containing 'input', 'est_r', and 'reason'."
+                    "\nAlert: there was a runtime error in the previous response. Let's start over. Re-evaluate the prompt and respond with a valid JSON payload according to schema."
                 )
+                fallback_attempt_reason = "client_runtime_error"
+                fallback_attempt_count += 1
                 continue
 
             if response is None:
                 fallback_prompt = (
-                    "\nAlert: your very last suggestion for critical test-input pairs is not valid, rethink and try again."
+                    "\nAlert: your previous response is empty. Let's start over. Re-evaluate the prompt and respond with a valid JSON payload according to schema."
                 )
+                fallback_attempt_reason = "empty_response"
+                fallback_attempt_count += 1
                 continue
 
             try:
@@ -330,17 +426,90 @@ class LLM_as_Generator(TestGenerator):
             except ValueError as exc:
                 logging.warning("Failed to parse generation response: %s", exc)
                 fallback_prompt = (
-                    "\nAlert: the last response was not valid JSON. Provide a JSON object with keys 'input', 'est_r', and 'reason'."
+                    "\nAlert: your previous response is not valid JSON. Let's start over. Re-evaluate the prompt and respond with a valid JSON payload according to schema."
                 )
+                fallback_attempt_reason = "invalid_json"
+                fallback_attempt_count += 1
                 continue
 
-            candidate_test, estimated_objective, reason = self._candidate_validation(next_obj)
+            candidate_test, estimated_objective, lineage_step, reason = self._candidate_validation(next_obj)
 
-            if self._is_candidate_in_history(candidate_test, internal_history):
+            has_history = (
+                internal_history is not None
+                and isinstance(internal_history, pd.DataFrame)
+                and not internal_history.empty
+            )
+            history_len = len(internal_history) if has_history else 0
+
+            if not has_history and lineage_step != 0:
                 fallback_prompt = (
-                    "\nAlert: your very last suggestion for critical test-input pairs "
-                    f"{candidate_test} has already been evaluated. Rethink and choose non-evaluated critical test-input pairs only."
+                    "\nAlert: with no prior evaluations in the history, you must set 'lineage_step' to 0. Revise your suggestion accordingly and respond with a valid JSON payload according to schema."
                 )
+                fallback_attempt_reason = "invalid_lineage_initial"
+                fallback_attempt_count += 1
+                continue
+
+            if has_history and lineage_step == 0:
+                fallback_prompt = (
+                    "\nAlert: lineage step 0 is reserved for the very first test. Provide a positive lineage step referencing an existing evaluation and respond with a valid JSON payload according to schema."
+                )
+                fallback_attempt_reason = "invalid_lineage_zero"
+                fallback_attempt_count += 1
+                continue
+
+            if has_history and lineage_step > history_len:
+                fallback_prompt = (
+                    "\nAlert: lineage step exceeds the number of available evaluations. Choose a lineage step between 1 and "
+                    f"{history_len} to reference an existing evaluation and respond with a valid JSON payload according to schema."
+                )
+                fallback_attempt_reason = "invalid_lineage_bounds"
+                fallback_attempt_count += 1
+                continue
+
+            if escape_prompt_active and escape_lineage_target is not None and lineage_step != escape_lineage_target:
+                fallback_prompt = (
+                    "\nAlert: the current escape cycle mandates lineage step "
+                    f"{escape_lineage_target}. Update your suggestion so it builds on that lineage and respond with a valid JSON payload according to schema."
+                )
+                fallback_attempt_reason = "escape_lineage_mismatch"
+                fallback_attempt_count += 1
+                continue
+
+            if (
+                has_history
+                and not escape_prompt_active
+                and required_lineage_parent is not None
+                and lineage_step != required_lineage_parent
+            ):
+                fallback_prompt = (
+                    "\nAlert: continue exploiting from the most recent LLM evaluation (trial "
+                    f"{required_lineage_parent}). Set 'lineage_step' to {required_lineage_parent} so"
+                    " your proposal extends that branch."
+                )
+                fallback_attempt_reason = "lineage_parent_mismatch"
+                fallback_attempt_count += 1
+                continue
+
+            duplicate_status, used_atol, used_rtol = self._is_candidate_in_history(
+                candidate_test,
+                internal_history,
+                allow_close=allow_close_duplicates,
+            )
+            if duplicate_status:
+                if duplicate_status == "close" and used_atol is not None and used_rtol is not None:
+                    fallback_prompt = (
+                        "\nAlert: your very last suggestion for critical test-input pairs "
+                        f"{candidate_test} is within the tolerated closeness of a prior test (atol={used_atol:g}, rtol={used_rtol:g}). "
+                        "Provide a meaningfully different proposal when the search is stagnating."
+                    )
+                    fallback_attempt_reason = "duplicate_close"
+                else:
+                    fallback_prompt = (
+                        "\nAlert: your very last suggestion for critical test-input pairs "
+                        f"{candidate_test} has already been evaluated. Rethink and choose non-evaluated critical test-input pairs only."
+                    )
+                    fallback_attempt_reason = "duplicate_exact"
+                fallback_attempt_count += 1
                 continue
 
             violating_keys = self._validate_candidate_bounds(candidate_test)
@@ -350,18 +519,30 @@ class LLM_as_Generator(TestGenerator):
                     f"{candidate_test} contains out-of-bound values for the following input features: {violating_keys}. "
                     "Please ensure all suggested values are within the specified bounds according to the input format."
                 )
+                fallback_attempt_reason = "bounds_violation"
+                fallback_attempt_count += 1
                 continue
 
             break
 
         performance["generation_time"] = time.perf_counter() - time_start
         performance["reason"] = reason
+        performance["lineage_step"] = lineage_step
+        performance["lineage_chain"] = self.prompt_builder._format_lineage_chain(
+            internal_history,
+            lineage_step,
+        )
+        blocked_steps = self.prompt_builder.get_escape_block_map()
+        if blocked_steps:
+            performance["pruned_steps"] = sorted(int(step) for step in blocked_steps)
 
         return candidate_test, estimated_objective, performance
 
 
-    def _candidate_validation(self, next_obj: dict) -> Tuple[np.array, float, str]:
+    def _candidate_validation(self, next_obj: dict) -> Tuple[np.array, float, str, dict[str, Any]]:
         if len(next_obj["input"]) != len(self.input_features):
             raise ValueError(f"LLM generated input dimension {len(next_obj['input'])} does not match expected dimension {len(self.input_features)}.")
+        if next_obj['lineage_step'] is None or not isinstance(next_obj['lineage_step'], int) or next_obj['lineage_step'] < 0:
+            raise ValueError("LLM response lineage 'step' must be a non-negative integer.")
 
-        return next_obj["input"], next_obj["est_r"], next_obj["reason"]
+        return next_obj["input"], next_obj["est_r"], next_obj["lineage_step"], next_obj["reason"]
