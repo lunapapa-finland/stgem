@@ -482,7 +482,7 @@ class LLM_as_Generator(TestGenerator):
                 and lineage_step != required_lineage_parent
             ):
                 fallback_prompt = (
-                    "\nAlert: continue exploiting from the most recent LLM evaluation (trial "
+                    "\nAlert: continue exploiting from the strongest known evaluation (trial "
                     f"{required_lineage_parent}). Set 'lineage_step' to {required_lineage_parent} so"
                     " your proposal extends that branch."
                 )

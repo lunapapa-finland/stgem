@@ -624,12 +624,12 @@ class PromptBuilder:
 
     @staticmethod
     def _latest_llm_lineage_step(internal_history: pd.DataFrame | None) -> int | None:
-        """Return the lineage anchor for Track 1 exploitation.
+        """Return the exploitation anchor for the next LLM proposal.
 
-        Instead of blindly using the most recent LLM evaluation, walk the
-        lineage chain backwards and pick the ancestor that achieved the lowest
-        robustness. This keeps exploitation anchored on the strongest known
-        candidate even when recent tweaks fail to improve on their parent.
+        The anchor normally follows the strongest ancestor within the current
+        LLM lineage. When a non-LLM evaluation (for example, a Random arm
+        rollout) discovers a better candidate, pivot to that step instead so
+        subsequent LLM refinements build on the globally best result.
         """
 
         if internal_history is None or internal_history.empty:
@@ -643,9 +643,58 @@ class PromptBuilder:
         if generation_rows.empty:
             return None
 
+        generation_rows["step_val"] = pd.to_numeric(generation_rows.get("step"), errors="coerce")
+        generation_rows.dropna(subset=["step_val"], inplace=True)
+        if generation_rows.empty:
+            return None
+
+        try:
+            generation_rows["step_int"] = generation_rows["step_val"].astype(int)
+        except Exception:
+            generation_rows["step_int"] = generation_rows["step_val"]
+
+        generation_rows["robustness_val"] = pd.to_numeric(
+            generation_rows.get("robustness"), errors="coerce"
+        )
+        generation_rows["robustness_val"] = generation_rows["robustness_val"].replace({np.nan: np.inf})
+
+        def _robustness_value(row: pd.Series) -> float:
+            try:
+                value = pd.to_numeric(row.get("robustness_val"), errors="coerce")
+                if pd.isna(value):
+                    return float("inf")
+                return float(value)
+            except Exception:
+                return float("inf")
+
+        overall_best_step: int | None = None
+        overall_best_robustness: float = float("inf")
+        try:
+            best_idx = generation_rows["robustness_val"].astype(float).idxmin()
+        except Exception:
+            best_idx = None
+        if best_idx is not None:
+            overall_row = generation_rows.loc[best_idx]
+            overall_best_robustness = _robustness_value(overall_row)
+            if np.isfinite(overall_best_robustness):
+                try:
+                    candidate_step = int(pd.to_numeric(overall_row.get("step_int"), errors="coerce"))
+                except Exception:
+                    candidate_step = None
+                if candidate_step is not None and candidate_step > 0:
+                    overall_best_step = candidate_step
+
+        step_lookup: dict[int, pd.Series] = {}
+        for _, row in generation_rows.iterrows():
+            try:
+                step_int = int(pd.to_numeric(row.get("step_int"), errors="coerce"))
+            except Exception:
+                continue
+            step_lookup[step_int] = row
+
         llm_rows = generation_rows[generation_rows.get("generator") == "LLM_as_Generator"]
         if llm_rows.empty:
-            return None
+            return overall_best_step
 
         last_llm = llm_rows.iloc[-1]
 
@@ -669,34 +718,14 @@ class PromptBuilder:
             if last_step_int is not None and last_step_int > 0:
                 return last_step_int
 
-        generation_rows["step_val"] = pd.to_numeric(generation_rows.get("step"), errors="coerce")
-        generation_rows.dropna(subset=["step_val"], inplace=True)
-        if generation_rows.empty:
-            return None
-
-        step_lookup: dict[int, pd.Series] = {}
-        for _, row in generation_rows.iterrows():
-            try:
-                step_int = int(row["step_val"])
-            except Exception:
-                continue
-            step_lookup[step_int] = row
-
-        def _robustness_value(row: pd.Series) -> float:
-            try:
-                value = pd.to_numeric(row.get("robustness"), errors="coerce")
-                if pd.isna(value):
-                    return float("inf")
-                return float(value)
-            except Exception:
-                return float("inf")
+        try:
+            current_step = int(pd.to_numeric(last_llm.get("step"), errors="coerce"))
+        except Exception:
+            current_step = None
+        if current_step is None:
+            return overall_best_step
 
         current_row = last_llm
-        try:
-            current_step = int(pd.to_numeric(current_row.get("step"), errors="coerce"))
-        except Exception:
-            return None
-
         best_step = current_step
         best_robustness = _robustness_value(current_row)
 
@@ -726,6 +755,18 @@ class PromptBuilder:
 
             current_row = parent_row
             current_step = parent_step
+
+        if (
+            overall_best_step is not None
+            and overall_best_step > 0
+            and overall_best_step != best_step
+            and np.isfinite(overall_best_robustness)
+            and (
+                not np.isfinite(best_robustness)
+                or overall_best_robustness < best_robustness - 1e-12
+            )
+        ):
+            return overall_best_step
 
         return best_step
 
