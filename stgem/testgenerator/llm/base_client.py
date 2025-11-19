@@ -3,6 +3,7 @@ import os
 import time
 from typing import Dict, Any
 import uuid
+import random   
 
 from stgem.util import merge_dictionary
 from stgem.testgenerator.llm.promptbuilder import PromptBuilder
@@ -26,6 +27,7 @@ class LLMClientBase:
         self._interaction_id = 0
         self.inputs = None
         self.outputs = None
+        self.test_rng = random.Random(999)
 
     def __str__(self):
         return f"{self.__class__.__name__}(type={self.parameters.get('model_type')}_{self.parameters.get('model')})"

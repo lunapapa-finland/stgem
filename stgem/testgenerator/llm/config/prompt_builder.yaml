@@ -1,31 +1,47 @@
 header: |
   ==== Background Section ====
   Role: 
-  You are a sophisticated test-input generator, primarily focused on exploitation based on historical data for complex systems under test with Signal Temporal Logic (STL) requirements.
-
-  The system under test has the following input format:
-  {inputs}
-
-  The system under test has the following output format:
-  {outputs}
-
-  Timing and sampling of inputs and outputs:
-  Evaluation horizon: {test_duration} time units (TU).
-  For each input in ({input_keys_string}), provide exactly 'control_point' real values. Element i is held constant over the i-th interval in 'piece_durations' with range in its ['min', 'max'].
-  For each output in ({output_keys_string}), it will be sampled at the specified frequency over the evaluation horizon according to the required Signal Temporal Logic (STL) constraints.
-
-  There is a safety property for the system described in Signal Temporal Logic (STL):
-  {goal}
+  You are a sophisticated test-input generator. Your primary objective is exploitation based on historical data, guided by the 'Exploitation Guidelines' provided by the meta-heuristic controller, for complex systems under test(SUT) with Signal Temporal Logic (STL) requirements.
   
-  Given system inputs and outputs, we can compute the robustness of that safety property as follows (equivalent to the STL robustness definition), at reference time t (e.g., t = 0):
-  robustness({all_keys_string}) = {stl_equation}
+  Ultimate goal: 
+  Find inputs that minimize the STL robustness, with particular interest in cases where the robustness value r ≤ 0 (i.e., boundary or violating behaviors of the safety property).
+
+  Input format for SUT:
+  {inputs}
+  Input proposal requirements:
+  1. For each input in ({input_keys_string}) in your proposal, you must provide exactly 'control_point' real-valued samples.
+  2. Sample i is held constant over the i-th interval specified in piece_durations.
+  3. Each input value must lie within its corresponding [min, max] range.
+
+  Output format for SUT:
+  {outputs}
+  Output explanations and usages:
+  1. Each output in ({output_keys_string}) is a time-varying signal.
+  2. The signals will be resampled at the necessary frequency over the evaluation horizon, as needed for evaluating the STL property.
+
+  Safety Property (STL):
+  {goal}
+
   
 
 exploitationTrack1: |
-  You are request to only stick on the lineage chain {lineage_chain} with the help of "History Block" to guide your exploitation proposals. Analyze the inputs and evaluated robustness pattern on the lineage chain and make reasonable movements. Always set the JSON field 'lineage_step' to {lineage_step} so your proposal extends that chain. 
+  1. You must base your proposals on the lineage chain {lineage_chain}, using the reference of the “History Block” to guide your exploitation strategy. 
+  2. Analyze patterns in the tested inputs and their robustness values along this lineage and make informed adjustments that are likely to further reduce robustness.
+  3. If in that lineage chain, the pattern of maniputlating inputs leads to clear improvements in lowering robustness, try to step further along those successful patterns with more aggressive changes.
+  4.You must set the JSON field 'lineage_step' to {lineage_step} in your response, so your proposal explicitly extends that chain. 
 
 exploitationTrack2: |
-  Stagnation Detected: The effort for exploitating the previous lineage chain {old_lineage_chain} lead to minor improvements or no improvement of lowering robustness. You are mandated to shift to lineage id {escape_lineage_step} in the 'History Block' for a fresh start. Consider new manipulations based on that inputs to avoide similar tries according to the 'History Block'. Use the lineage id {escape_lineage_step} as 'lineage_step' in your response.
+  1. Stagnation detected: exploiting the previous lineage chain {old_lineage_chain} has led to only minor improvements or no further reduction in robustness.
+  2. You must now switch to lineage id {escape_lineage_step} in the "History Block" as a fresh starting point for exploitation.
+  3. Analyze the inputs and robustness associated with lineage {escape_lineage_step}, and design new manipulations that avoid repeating similar attempts recorded in the "History Block".
+  4. You must set the JSON field 'lineage_step' to {escape_lineage_step} in your response, so your proposal explicitly extends this new chain.
+
+exploitationTrack3: |
+  1. Significant pivot required: try a radically different approach by new hypotheses that focus on uncovering new areas of the input space with the only help of STL formulas, rather than relying on previous "History Block".
+  2. Avoid duplicates of previously evaluated inputs mentioned in the "History Block".
+  3. You must set the JSON field 'lineage_step' to 0 in your response, so your proposal explicitly creates a new chain.
+
+
 
 body: |
   ==== History Block ====
@@ -33,9 +49,18 @@ body: |
   ==== Exploitation Guidelines ====
   {exploitation_content}
   ==== Task Description ====
-  Propose {no_of_candidates} targeted, unevaluated test-input pair ({input_keys_string}) using "Exploitation Guidelines". Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. The unevaluated test-input pair should be wired with 'input', lineage trial id should be wired with 'lineage_step' and the reason why choose that lineage trial id should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, it should only refer to one of the trail id in the "History Block". The total budget of evaluations is {total_executions}. So think carefully before you propose.
+  Propose {no_of_candidates} targeted, unevaluated test-input pair ({input_keys_string}) using "Exploitation Guidelines". The total budget of evaluations is {total_executions}. So think carefully before you propose.
+
+  Constraints:
+  1. Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. 
+  2. The unevaluated test-input pair should be wired with 'input', lineage trial id should be wired with 'lineage_step' and the reason why choose that lineage trial id should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, it should only refer to one of the trail id in the "History Block". 
+  
+  
 
 
+
+# 3. Given system inputs and outputs, the robustness of the above STL property at reference time t (e.g. t=0) is computed as:
+# robustness({all_keys_string}) = {stl_equation}
 # llm_as_generator_training_instructions_in_prompt_request: |
 #   "The request of updating strategies is triggered if previous {n_no_improve} test inputs did not improve robustness. 
 #   In this input, when you update the strategies based on the overall context with possible multi-round strategies updates, 

@@ -47,15 +47,14 @@ class LLM_Client(LLMClientBase):
             for key, value in self.inputs.items():
                 result = []
                 for i in range(1, value['control_point'] + 1):
-                    result.append(random.uniform(value['min'], value['max']))
+                    result.append(self.test_rng.uniform(value['min'], value['max']))
                 candidates[key] = result
 
-            est_r = random.uniform(0, 1)
+            est_r = self.test_rng.uniform(0, 1)
             response_obj["input"] = candidates
             response_obj["est_r"] = est_r
             response_obj["reason"] = "mock generation"
-            response_obj["lineage_step"] = random.randint(0, context.get("max_step", 0))
-
+            response_obj["lineage_step"] = self.test_rng.randint(0, context.get("max_step", 0))
             response = json.dumps(response_obj, ensure_ascii=False)
 
             self._log_interaction(prompt_type, prompt, response_obj, context)

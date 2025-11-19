@@ -658,10 +658,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # Prompt: escape-anchor selection weights (PromptBuilder fallbacks use these defaults)
         "escape_rank_weight": 1.0,
         "escape_descendant_weight": 0.2,
-        "escape_recency_weight": -0.05,
+        "escape_recency_weight": 0,
         "escape_random_bonus": -2.0,
-        "escape_random_tolerance": 0.02,
-        "escape_similarity_threshold": 0.05,
+        "escape_random_tolerance": 0.01,
+        "escape_similarity_threshold": 0.02,
         "escape_similarity_penalty": 1.0,
         "escape_best_distance_weight": -0.5,
     }
@@ -724,9 +724,17 @@ def get_LLM_parameters(identifier, execution_budget=None):
                         # RANGE: 0.90–1.0 typical (1.0 disables decay).
                         # EFFECT: Values <1 slowly forget old preferences so exploration can rebound after plateaus.
 
-        "exp3_stagnation_patience": 20,  # PURPOSE: steps without meaningful gains before triggering stagnation handling.
+        "exp3_stagnation_patience": 12,  # PURPOSE: steps without meaningful gains before triggering stagnation handling.
                 # RANGE: 4–30 typical.
                 # EFFECT: Longer patience waits for progress; shorter reacts quicker to slowdowns.
+
+        "exp3_stagnation_patience_min": 6,  # PURPOSE: lower bound the controller enforces when auto-tuning patience.
+            # RANGE: 1–10 typical.
+            # EFFECT: Prevents auto-patching from collapsing patience below workable levels.
+
+        "exp3_stagnation_patience_max": 45,  # PURPOSE: upper bound the controller enforces when auto-tuning patience.
+            # RANGE: 20–60 typical.
+            # EFFECT: Caps stagnation patience so auto-patching cannot drift into very slow reaction times.
 
         "exp3_stagnation_tol_factor": 0.005,  # PURPOSE: fraction of global scale defining what counts as meaningful progress.
                 # RANGE: 0.0–0.1 typical.
@@ -756,9 +764,45 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # RANGE: ≥10 integers.
         # EFFECT: Larger buffers smooth global scale estimates; smaller keeps the controller responsive to shifts.
 
-        "exp3_escape_local_patience": 6,  # PURPOSE: number of LLM exploitation steps allowed within an escape cycle before re-triggering Track 2.
+        "exp3_escape_local_patience": None,  # PURPOSE: number of LLM exploitation steps allowed within an escape cycle before re-triggering Track 2.
         # RANGE: 1–10 typical; use ≈ stagnation_patience / 3 for balance.
         # EFFECT: Higher patience lets escape exploration linger longer on a branch; lower restarts Track 2 more aggressively.
+
+        "exp3_escape_local_patience_min": 2,  # PURPOSE: minimum escape patience permitted when auto-tuning.
+        # RANGE: 1–4 typical.
+        # EFFECT: Guarantees the controller keeps at least a couple of exploit steps before re-triggering escapes.
+
+        "exp3_escape_local_patience_max": 15,  # PURPOSE: maximum escape patience permitted when auto-tuning.
+        # RANGE: 8–30 typical.
+        # EFFECT: Prevents escape cycles from becoming excessively long after repeated boosts.
+
+        "exp3_escape_autotune_failure_window": 3,  # PURPOSE: recent cycles tracked for failure-rate analysis.
+        # RANGE: 1–5 typical.
+        # EFFECT: Smaller window reacts to current behaviour; larger averages across more history.
+
+        "exp3_escape_autotune_success_window": 3,  # PURPOSE: recent cycles tracked for success-rate analysis.
+        # RANGE: 1–5 typical.
+        # EFFECT: Align with failure window to balance responsiveness and stability.
+
+        "exp3_escape_autotune_success_threshold": 2,  # PURPOSE: minimum successes in the success window before boosting patience is considered safe.
+        # RANGE: 1–window typical.
+        # EFFECT: Higher threshold requires more consistent wins before patience increases.
+
+        "exp3_lineage_plateau_enabled": True,  # PURPOSE: enable guard that cools down lineages repeatedly tweaking only the last segment without gains.
+        # RANGE: {True, False}.
+        # EFFECT: When False, controller behaves as before with no lineage-level cooldowns.
+
+        "exp3_lineage_plateau_delta": 1e-3,  # PURPOSE: minimum robustness improvement required to reset the lineage cooldown counter.
+        # RANGE: ≥0. Smaller tolerates micro gains; larger demands clearer progress.
+
+        "exp3_lineage_plateau_limit": 5,  # PURPOSE: consecutive non-improving attempts allowed for the same lineage pattern before forcing an escape.
+        # RANGE: integer ≥0 (0 disables the guard even if enabled).
+
+        "exp3_lineage_plateau_precision": 3,  # PURPOSE: decimal places used when grouping lineage prefixes (e.g., first/mid plateaus) into the same pattern.
+        # RANGE: integer ≥0. Lower values widen the grouping; higher values require closer matches.
+
+        "exp3_lineage_plateau_cooldown_steps": 3,  # PURPOSE: optional cooldown window after a guard trigger before the same pattern is counted again.
+        # RANGE: integer ≥0 (0 = no cooldown).
 
         "exp3_window_shrink_target": "auto",  # PURPOSE: distance-to-τ cutoff for near-threshold mode (number or "auto").
                         # RANGE: float > 0 for fixed cutoff, or "auto" to infer from observed robustness scale.
@@ -791,6 +835,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "exp3_suggestion_interval": 100,  # PURPOSE: emit EXP3 tuning metrics/suggestions every N steps (None disables).
                         # RANGE: None or positive int (e.g., 100).
                         # EFFECT: When set, controller logs data-driven parameter advice without mutating state.
+
+        "exp3_auto_patch_threshold": 0.50,  # PURPOSE: relative change required before auto-applying controller suggestions.
+            # RANGE: ≥0.0 floats (e.g., 0.5 = 50% change).
+            # EFFECT: Larger values reduce automatic adjustments; 0 disables auto-patching entirely.
 
         # ── MINROBUSTNESS: simple distance-annealed selector (used if generator_selection_strategy="MINROBUSTNESS") ──
         "selector_epsilon_floor": 0.05,  # PURPOSE: hard minimum probability to pick Random when close to τ.

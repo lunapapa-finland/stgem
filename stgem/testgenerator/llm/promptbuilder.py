@@ -1,4 +1,5 @@
 from typing import Dict, Any, List, Tuple
+import ast
 import os
 import yaml
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
@@ -45,6 +46,13 @@ class PromptBuilder:
         self.escape_similarity_threshold = self._to_float(self.parameters.get("escape_similarity_threshold"), 0.05)
         self.escape_similarity_penalty = self._to_float(self.parameters.get("escape_similarity_penalty"), 1.0)
         self.escape_best_distance_weight = self._to_float(self.parameters.get("escape_best_distance_weight"), -0.5)
+        self.escape_no_improve_weight = self._to_float(self.parameters.get("escape_no_improve_weight"), 0.05)
+        self.escape_retry_penalty = self._to_float(self.parameters.get("escape_retry_penalty"), 1.0)
+        raw_random_override = self.parameters.get("escape_random_override", True)
+        if isinstance(raw_random_override, str):
+            self.escape_random_override = raw_random_override.strip().lower() not in {"0", "false", "no"}
+        else:
+            self.escape_random_override = bool(raw_random_override)
         # cache last escape-pruned steps so downstream loggers can annotate history
         self._last_escape_blocked_steps: set[int] = set()
 
@@ -217,7 +225,7 @@ class PromptBuilder:
                 if resampled_outputs_str is not None:
                     line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
                 else:
-                    line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: 'Too large to Present, skipping'\n Robustness: {robustness_str}\n Reason: {reason_str}"
+                    line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
                 last_generation_row = row
             elif row['type'] == 'training':
                 strategies_str = str(row['strategies']) 
@@ -268,6 +276,33 @@ class PromptBuilder:
 
         history["robustness_val"] = pd.to_numeric(history.get("robustness"), errors="coerce")
         history["robustness_val"] = history["robustness_val"].replace({np.nan: np.inf})
+
+        def _parse_inputs(value: Any) -> Dict[str, np.ndarray] | None:
+            if isinstance(value, dict):
+                source = value
+            elif isinstance(value, str):
+                try:
+                    parsed = ast.literal_eval(value)
+                except Exception:
+                    return None
+                if not isinstance(parsed, dict):
+                    return None
+                source = parsed
+            else:
+                return None
+            parsed_inputs: Dict[str, np.ndarray] = {}
+            for key, raw_val in source.items():
+                try:
+                    arr = np.asarray(raw_val, dtype=float)
+                except Exception:
+                    return None
+                if arr.ndim == 0:
+                    arr = arr.reshape(1)
+                parsed_inputs[str(key)] = np.asarray(arr, dtype=float)
+            return parsed_inputs if parsed_inputs else None
+
+        history["parsed_inputs"] = history.get("inputs").apply(_parse_inputs)
+        history["no_improve_val"] = pd.to_numeric(history.get("no_improve_streak"), errors="coerce").fillna(0.0)
 
         blocked_steps: set[int] = set()
         current_cycle_id = None
@@ -332,6 +367,17 @@ class PromptBuilder:
                         except Exception:
                             continue
 
+        escape_fail_counts: dict[int, int] = {}
+        if {"choosing_reason", "lineage_step"}.issubset(history.columns):
+            for _, row in history.iterrows():
+                if str(row.get("choosing_reason", "")) == "escape_cycle_prompt":
+                    try:
+                        lineage_key = int(pd.to_numeric(row.get("lineage_step"), errors="coerce"))
+                    except Exception:
+                        continue
+                    if lineage_key > 0:
+                        escape_fail_counts[lineage_key] = escape_fail_counts.get(lineage_key, 0) + 1
+
         self._last_escape_blocked_steps = set(blocked_steps)
 
         lineage_series = history.get("lineage_step")
@@ -358,7 +404,57 @@ class PromptBuilder:
         best_llm = llm_rows["robustness_val"].min() if not llm_rows.empty else np.inf
         stalled_row = llm_rows.iloc[-1] if not llm_rows.empty else history.iloc[-1]
         stalled_step = int(stalled_row["step_val"]) if "step_val" in stalled_row else None
-        stalled_inputs = stalled_row.get("inputs")
+        stalled_inputs = stalled_row.get("parsed_inputs")
+
+        def mean_abs_distance(candidate: Dict[str, np.ndarray] | None, reference: Dict[str, np.ndarray] | None) -> float:
+            if not isinstance(candidate, dict) or not isinstance(reference, dict):
+                return float("inf")
+            diffs: List[float] = []
+            keys = self.input_keys if getattr(self, "input_keys", None) else candidate.keys()
+            for key in keys:
+                cand_arr = candidate.get(key)
+                ref_arr = reference.get(key)
+                if cand_arr is None or ref_arr is None:
+                    continue
+                if not isinstance(cand_arr, np.ndarray):
+                    try:
+                        cand_arr = np.asarray(cand_arr, dtype=float)
+                    except Exception:
+                        continue
+                if not isinstance(ref_arr, np.ndarray):
+                    try:
+                        ref_arr = np.asarray(ref_arr, dtype=float)
+                    except Exception:
+                        continue
+                if cand_arr.shape != ref_arr.shape or cand_arr.size == 0:
+                    continue
+                diffs.append(float(np.mean(np.abs(cand_arr - ref_arr))))
+            if not diffs:
+                return float("inf")
+            return float(np.mean(diffs))
+
+        history["mean_abs_diff"] = history["parsed_inputs"].apply(lambda cand: mean_abs_distance(cand, stalled_inputs))
+
+        if self.escape_random_override and np.isfinite(best_llm):
+            try:
+                random_mask = (history.get("generator") == "Random") & (
+                    history["robustness_val"] <= best_llm - self.escape_random_tolerance
+                )
+            except Exception:
+                random_mask = pd.Series(False, index=history.index)
+            random_candidates = history[random_mask]
+            if not random_candidates.empty:
+                try:
+                    random_idx = random_candidates["robustness_val"].astype(float).idxmin()
+                    random_override_row = history.loc[random_idx]
+                    random_override_step = int(random_override_row.get("step_val", 0))
+                except Exception:
+                    random_override_step = None
+                else:
+                    if random_override_step > 0:
+                        blocked_steps.discard(random_override_step)
+                        self._last_escape_blocked_steps = set(blocked_steps)
+                        return random_override_step
 
         if not blocked_steps and stalled_step is not None:
             enqueue_with_descendants(stalled_step)
@@ -372,29 +468,12 @@ class PromptBuilder:
         else:
             history["escape_blocked"] = False
 
-        def similarity_penalty(candidate_inputs: Any) -> float:
-            if not isinstance(candidate_inputs, dict) or not isinstance(stalled_inputs, dict):
+        def _similarity_penalty(mean_diff: float) -> float:
+            if not np.isfinite(mean_diff):
                 return 0.0
-            diffs: List[float] = []
-            keys = self.input_keys if hasattr(self, "input_keys") else candidate_inputs.keys()
-            for key in keys:
-                cand_val = candidate_inputs.get(key)
-                stalled_val = stalled_inputs.get(key)
-                if cand_val is None or stalled_val is None:
-                    continue
-                try:
-                    cand_arr = np.asarray(cand_val, dtype=float)
-                    stalled_arr = np.asarray(stalled_val, dtype=float)
-                except Exception:
-                    continue
-                if cand_arr.shape != stalled_arr.shape or cand_arr.size == 0:
-                    continue
-                diffs.append(float(np.mean(np.abs(cand_arr - stalled_arr))))
-            if not diffs:
-                return 0.0
-            mean_diff = float(np.mean(diffs))
-            if mean_diff <= max(self.escape_similarity_threshold, 0.0):
-                span = max(self.escape_similarity_threshold, 1e-9)
+            threshold = max(self.escape_similarity_threshold, 0.0)
+            if mean_diff <= threshold:
+                span = max(threshold, 1e-9)
                 return self.escape_similarity_penalty * (1.0 - min(mean_diff / span, 1.0))
             return 0.0
 
@@ -411,14 +490,16 @@ class PromptBuilder:
                     score += self.escape_random_bonus
             if stalled_step is not None and int(row.get("step_val", -1)) == stalled_step:
                 score += self.escape_similarity_penalty
-            if np.isfinite(best_llm) and np.isfinite(robustness_val):
-                try:
-                    distance_delta = abs(float(robustness_val) - float(best_llm))
-                except Exception:
-                    distance_delta = 0.0
-                if distance_delta:
-                    score += self.escape_best_distance_weight * distance_delta
-            score += similarity_penalty(row.get("inputs"))
+            retry_count = escape_fail_counts.get(int(row.get("step_val", 0)), 0)
+            try:
+                lineage_retry_key = int(pd.to_numeric(row.get("lineage_step"), errors="coerce"))
+            except Exception:
+                lineage_retry_key = 0
+            if lineage_retry_key > 0:
+                retry_count = max(retry_count, escape_fail_counts.get(lineage_retry_key, 0))
+            score += self.escape_retry_penalty * float(retry_count)
+            score += self.escape_no_improve_weight * float(row.get("no_improve_val", 0.0))
+            score += _similarity_penalty(float(row.get("mean_abs_diff", np.inf)))
             return float(score)
 
         history["escape_score"] = history.apply(compute_score, axis=1)
@@ -429,8 +510,23 @@ class PromptBuilder:
         else:
             filtered_history = history
 
-        filtered_history = filtered_history.sort_values(by=["escape_score", "step_val"], ignore_index=False)
-        best_row = filtered_history.iloc[0]
+        diversity_threshold = max(self.escape_similarity_threshold, 0.0)
+        target_history = filtered_history
+        try:
+            diversity_mask = filtered_history["mean_abs_diff"] > diversity_threshold
+        except Exception:
+            diversity_mask = pd.Series(False, index=filtered_history.index)
+        if diversity_mask.any():
+            target_history = filtered_history[diversity_mask]
+        else:
+            random_subset = filtered_history[filtered_history.get("generator") == "Random"]
+            if not random_subset.empty:
+                target_history = random_subset
+
+        if target_history.empty:
+            target_history = filtered_history
+        target_history = target_history.sort_values(by=["escape_score", "step_val"], ignore_index=False)
+        best_row = target_history.iloc[0]
 
         try:
             best_step = int(best_row.get("step_val", 0))

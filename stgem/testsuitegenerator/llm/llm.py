@@ -686,6 +686,8 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         patience = state.get("patience")
         active = state.get("active")
         tolerance = state.get("tolerance")
+        reward_ref = state.get("reward_distance_ref")
+        tolerance_floor = state.get("tolerance_floor")
         escape_active = state.get("escape_cycle_active")
         escape_needs_prompt = state.get("escape_cycle_needs_prompt")
         escape_cycle_id = state.get("escape_cycle_id")
@@ -705,6 +707,16 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 self.internal_results.at[idx, "stagnation_patience"] = patience
         if tolerance is not None:
             self.internal_results.at[idx, "stagnation_tolerance"] = float(tolerance)
+        if reward_ref is not None:
+            try:
+                self.internal_results.at[idx, "reward_distance_ref"] = float(reward_ref)
+            except (TypeError, ValueError):
+                self.internal_results.at[idx, "reward_distance_ref"] = reward_ref
+        if tolerance_floor is not None:
+            try:
+                self.internal_results.at[idx, "stagnation_tolerance_floor"] = float(tolerance_floor)
+            except (TypeError, ValueError):
+                self.internal_results.at[idx, "stagnation_tolerance_floor"] = tolerance_floor
         if active is not None:
             self.internal_results.at[idx, "stagnation_active"] = bool(active)
         if escape_active is not None:
@@ -786,6 +798,16 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                 self.exp3.stagnation_last_tolerance = None
         else:
             self.exp3.stagnation_last_tolerance = None
+
+        reward_ref_value = last_row.get("reward_distance_ref")
+        if pd.notna(reward_ref_value):
+            try:
+                value = max(float(reward_ref_value), 1e-9)
+            except (TypeError, ValueError):
+                value = None
+            if value is not None:
+                setattr(self, "exp3_reward_distance_ref", value)
+                self.exp3.reward_distance_ref = value
 
         active_value = last_row.get("stagnation_active")
         if pd.notna(active_value):

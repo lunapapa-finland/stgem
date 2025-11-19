@@ -35,6 +35,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import os
 import math
+import csv
 
 ALLOWED = {
     "llm_interactions.jsonl": "interactions",
@@ -72,13 +73,18 @@ def _hierarchy_layout(graph: nx.DiGraph) -> Dict[Any, tuple[float, float]]:
             levels.setdefault(0, []).append(node)
 
     positions: Dict[Any, tuple[float, float]] = {}
+    max_row_span = 8.0
     for depth in sorted(levels.keys()):
         nodes_at_depth = list(dict.fromkeys(sorted(levels[depth])))
         count = len(nodes_at_depth)
         if count == 0:
             continue
-        spacing = 1.6
-        offsets = [spacing * (idx - (count - 1) / 2) for idx in range(count)]
+        if count == 1:
+            offsets = [0.0]
+        else:
+            step = max_row_span / max(count - 1, 1)
+            spacing = min(1.6, step)
+            offsets = [spacing * (idx - (count - 1) / 2) for idx in range(count)]
         for node, x in zip(nodes_at_depth, offsets):
             positions[node] = (x, -float(depth))
     return positions
@@ -129,6 +135,153 @@ def _coerce_node_level(raw_level: Any, chain: Any) -> int | None:
                 level_val = 1
             return level_val
     return None
+
+
+def _compute_cycle_summary(df: pd.DataFrame) -> pd.DataFrame:
+    required_cols = {"escape_cycle_id", "step", "robustness", "generator", "choosing_reason"}
+    if not required_cols.issubset(df.columns):
+        return pd.DataFrame()
+
+    work = df.sort_values("step").reset_index(drop=True).copy()
+    work["best_so_far"] = work["robustness"].cummin()
+    work["best_prior"] = work["best_so_far"].shift(1)
+    if not work.empty:
+        work.loc[0, "best_prior"] = work.loc[0, "best_so_far"]
+
+    rows: List[Dict[str, Any]] = []
+    for cycle_id, group in work.groupby("escape_cycle_id"):
+        group = group.reset_index(drop=True)
+        start_step = group.loc[0, "step"]
+        end_step = group.loc[group.index[-1], "step"]
+        steps = int(group["step"].nunique())
+        llm_count = int((group["generator"] == "LLM_as_Generator").sum())
+        random_count = int((group["generator"] == "Random").sum())
+        prompt_count = int((group["choosing_reason"] == "escape_cycle_prompt").sum())
+        prompt_needed = bool(group.get("escape_cycle_needs_prompt", pd.Series(dtype=bool)).any())
+
+        start_best_prior = float(group.loc[0, "best_prior"])
+        end_best = float(group.loc[group.index[-1], "best_so_far"])
+        delta_best = max(start_best_prior - end_best, 0.0)
+        delta_per_step = delta_best / steps if steps else 0.0
+        delta_per_prompt = delta_best / prompt_count if prompt_count else 0.0
+
+        improvements = int((group["robustness"] == group["best_so_far"]).sum())
+        first_improvement_idx = (
+            group["robustness"].eq(group["best_so_far"]) & (group["best_so_far"] < start_best_prior)
+        )
+        if first_improvement_idx.any():
+            first_improvement_step = int(group.loc[first_improvement_idx.idxmax(), "step"])
+            steps_to_first_improvement = first_improvement_step - start_step
+        else:
+            first_improvement_step = None
+            steps_to_first_improvement = None
+
+        rows.append(
+            {
+                "cycle": int(cycle_id),
+                "start_step": int(start_step),
+                "end_step": int(end_step),
+                "steps": steps,
+                "llm_calls": llm_count,
+                "random_calls": random_count,
+                "prompt_count": prompt_count,
+                "prompt_needed": prompt_needed,
+                "improvements": improvements,
+                "start_best_prior": start_best_prior,
+                "end_best": end_best,
+                "delta_best": delta_best,
+                "delta_best_per_step": delta_per_step,
+                "delta_best_per_prompt": delta_per_prompt,
+                "first_improvement_step": first_improvement_step,
+                "steps_to_first_improvement": steps_to_first_improvement,
+            }
+        )
+
+    return pd.DataFrame(rows).sort_values("cycle").reset_index(drop=True)
+
+
+def _write_efficiency_reports(folder: Path, stem: str, df: pd.DataFrame) -> None:
+    if df.empty:
+        return
+
+    cycle_summary = _compute_cycle_summary(df)
+    if not cycle_summary.empty:
+        cycle_path = folder / f"{stem}_cycle_summary.csv"
+        cycle_summary.to_csv(cycle_path, index=False)
+
+    work = df.sort_values("step").reset_index(drop=True).copy()
+    work["best_so_far"] = work["robustness"].cummin()
+    auc = float(work["best_so_far"].sum())
+    improvements = work[work["robustness"].eq(work["best_so_far"])]
+    improvements_by_generator = (
+        improvements.groupby("generator")["step"].count().rename("count").to_dict()
+    )
+    last_best = float(work["best_so_far"].iloc[-1]) if not work.empty else float("nan")
+
+    top_cycles = cycle_summary.nlargest(5, "delta_best")[
+        ["cycle", "delta_best", "steps", "prompt_count"]
+    ] if not cycle_summary.empty else pd.DataFrame()
+
+    report_lines = [
+        f"total_steps: {len(work)}",
+        f"final_best: {last_best:.6g}",
+        f"area_under_best_curve: {auc:.6g}",
+        "improvements_by_generator:",
+    ]
+    for generator, count in sorted(improvements_by_generator.items()):
+        report_lines.append(f"  - {generator}: {count}")
+
+    if not cycle_summary.empty:
+        total_prompts = int(cycle_summary["prompt_count"].sum())
+        total_delta = float(cycle_summary["delta_best"].sum())
+        report_lines.append(f"total_escape_prompts: {total_prompts}")
+        report_lines.append(f"total_delta_from_escapes: {total_delta:.6g}")
+        report_lines.append("top_cycles_by_delta:")
+        for _, row in top_cycles.iterrows():
+            report_lines.append(
+                f"  - cycle {int(row['cycle'])}: Δ {row['delta_best']:.6g} over {int(row['steps'])} steps (prompts {int(row['prompt_count'])})"
+            )
+
+    report_path = folder / f"{stem}_efficiency.txt"
+    report_path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
+
+
+def _plot_best_curve(folder: Path, stem: str, df: pd.DataFrame) -> None:
+    required = {"step", "robustness", "generator", "choosing_reason"}
+    if not required.issubset(df.columns):
+        return
+
+    work = df.sort_values("step").reset_index(drop=True).copy()
+    work["best_so_far"] = work["robustness"].cummin()
+
+    if work.empty:
+        return
+
+    fig, ax = plt.subplots(figsize=(11, 5))
+    ax.step(work["step"], work["best_so_far"], where="post", label="best_so_far", linewidth=1.4, color="#1f77b4")
+
+    improvements = work[work["robustness"].eq(work["best_so_far"])]
+    random_hits = improvements[improvements["generator"] == "Random"]
+    llm_hits = improvements[improvements["generator"] == "LLM_as_Generator"]
+    prompts = work[work["choosing_reason"] == "escape_cycle_prompt"]
+
+    if not llm_hits.empty:
+        ax.scatter(llm_hits["step"], llm_hits["best_so_far"], s=24, marker="o", color="#ff7f0e", label="LLM improvement")
+    if not random_hits.empty:
+        ax.scatter(random_hits["step"], random_hits["best_so_far"], s=36, marker="x", color="#d62728", label="Random improvement")
+    if not prompts.empty:
+        ax.scatter(prompts["step"], prompts["best_so_far"], s=60, marker="^", color="#2ca02c", label="Escape prompt")
+
+    ax.set_xlabel("step")
+    ax.set_ylabel("best_so_far robustness")
+    ax.set_yscale("log")
+    ax.set_title("Best robustness over time")
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    plot_path = folder / f"{stem}_best_curve.png"
+    fig.savefig(plot_path)
+    plt.close(fig)
 
 
 def normalize_plain_text(s: str) -> str:
@@ -481,7 +634,15 @@ def parse_exp3_suggestions(in_path: Path, out_dir: Path) -> int:
             diff_text = render_exp3_diff(previous, rec)
         text_block = record_to_plain_text_exp3(rec, in_path, diff_text=diff_text)
         step_val = rec.get("step")
-        component = _sanitize_component(step_val, f"line{rec.get('_line_no', count + 1)}", "step_")
+        kind_val = rec.get("kind")
+        if kind_val:
+            if step_val is None or step_val == "":
+                base_identifier = str(kind_val)
+            else:
+                base_identifier = f"{step_val}_{kind_val}"
+        else:
+            base_identifier = step_val
+        component = _sanitize_component(base_identifier, f"line{rec.get('_line_no', count + 1)}", "step_")
         filename = f"{in_path.stem}_{component}.txt"
         target_path = out_dir / filename
         suffix = 1
@@ -579,6 +740,8 @@ def main(argv=None) -> int:
                 plt.figure(figsize=(10,5))
                 for name, sub in df.groupby("generator"):
                     plt.scatter(sub["step"], sub["robustness"], s=18, label=name)
+                
+                plt.yscale("log")  # <-- log scale for robustness
 
                 plt.xlabel("Index")
                 plt.ylabel("robustness")
@@ -594,6 +757,7 @@ def main(argv=None) -> int:
                     graph = nx.DiGraph()
                     parent_map: Dict[int, int] = {}
 
+                    # ---- build graph ----
                     for _, row in df.iterrows():
                         step_val = row.get("step")
                         lineage_val = row.get("lineage_step")
@@ -631,6 +795,36 @@ def main(argv=None) -> int:
                         graph.add_edge(lineage_int, step_int)
 
                     if graph.number_of_nodes() > 0:
+                        depth_cache: Dict[int, int] = {}
+
+                        def _node_depth(node: int) -> int:
+                            if node in depth_cache:
+                                return depth_cache[node]
+                            parent = parent_map.get(node)
+                            if parent is None or parent == node:
+                                depth_cache[node] = 0
+                            else:
+                                depth_cache[node] = _node_depth(int(parent)) + 1
+                            return depth_cache[node]
+
+                        # helper: sample at most max_labels nodes but keep order
+                        def _sample_nodes_ordered(nodes: list[int], max_labels: int) -> list[int]:
+                            n = len(nodes)
+                            if n <= max_labels:
+                                return list(nodes)
+                            step = float(n) / float(max_labels)
+                            indices: list[int] = []
+                            pos = 0.0
+                            for _ in range(max_labels):
+                                idx = int(pos)
+                                if idx >= n:
+                                    idx = n - 1
+                                if not indices or idx != indices[-1]:
+                                    indices.append(idx)
+                                pos += step
+                            return [nodes[i] for i in indices]
+
+                        # ---- compute critical path (best robustness) ----
                         critical_nodes: set[int] = set()
                         best_node = None
                         best_val = None
@@ -654,14 +848,20 @@ def main(argv=None) -> int:
                             if child in parent_map
                         }
 
-                        pos = _hierarchy_layout(graph)
+                        # =====================================================================
+                        # PLOT 1: full tree as points + critical path + right-hand columns
+                        # =====================================================================
+                        pos_full = _hierarchy_layout(graph)
+
+                        # mild vertical compression
+                        for n, (x, y) in pos_full.items():
+                            pos_full[n] = (x, y * 0.6)
+
+                        fig, ax = plt.subplots(figsize=(15, 8))
 
                         root_nodes = {
                             node for node, indeg in graph.in_degree() if indeg == 0
                         }
-
-                        plt.figure(figsize=(12, 6))
-
                         neutral_nodes = [
                             node
                             for node in graph.nodes
@@ -673,67 +873,156 @@ def main(argv=None) -> int:
                             for node in root_nodes
                             if node not in critical_nodes
                         ]
-                        if root_only_nodes:
-                            nx.draw_networkx_nodes(
-                                graph,
-                                pos,
-                                nodelist=root_only_nodes,
-                                node_size=90,
-                                node_color="#fcd34d",
-                            )
+
+                        # tiny neutral points
                         if neutral_nodes:
                             nx.draw_networkx_nodes(
                                 graph,
-                                pos,
+                                pos_full,
                                 nodelist=neutral_nodes,
-                                node_size=70,
+                                node_size=10,
                                 node_color="#cbd3d9",
+                                ax=ax,
                             )
-                        nx.draw_networkx_nodes(
-                            graph,
-                            pos,
-                            nodelist=list(critical_nodes),
-                            node_size=160,
-                            node_color="#ec6a5c",
-                        )
+                        # restart / root points
+                        if root_only_nodes:
+                            nx.draw_networkx_nodes(
+                                graph,
+                                pos_full,
+                                nodelist=root_only_nodes,
+                                node_size=14,
+                                node_color="#fcd34d",
+                                ax=ax,
+                            )
+                        # critical path points
+                        if critical_nodes:
+                            nx.draw_networkx_nodes(
+                                graph,
+                                pos_full,
+                                nodelist=list(critical_nodes),
+                                node_size=40,
+                                node_color="#ec6a5c",
+                                ax=ax,
+                            )
 
                         other_edges = [edge for edge in graph.edges if edge not in path_edges]
-                        nx.draw_networkx_edges(
-                            graph,
-                            pos,
-                            edgelist=other_edges,
-                            arrows=True,
-                            arrowstyle="->",
-                            alpha=0.2,
-                            width=0.8,
-                        )
-                        nx.draw_networkx_edges(
-                            graph,
-                            pos,
-                            edgelist=list(path_edges),
-                            arrows=True,
-                            arrowstyle="->",
-                            alpha=0.85,
-                            width=1.8,
-                            edge_color="#ec6a5c",
-                        )
+                        if other_edges:
+                            nx.draw_networkx_edges(
+                                graph,
+                                pos_full,
+                                edgelist=other_edges,
+                                arrows=True,
+                                arrowstyle="->",
+                                alpha=0.2,
+                                width=0.6,
+                                ax=ax,
+                            )
+                        if path_edges:
+                            nx.draw_networkx_edges(
+                                graph,
+                                pos_full,
+                                edgelist=list(path_edges),
+                                arrows=True,
+                                arrowstyle="->",
+                                alpha=0.9,
+                                width=1.5,
+                                edge_color="#ec6a5c",
+                                ax=ax,
+                            )
 
-                        label_map = {}
+                        # Gather per-depth statistics for CSV export
+                        xs = [x for x, _ in pos_full.values()]
+                        if xs:
+                            min_x = min(xs)
+                            max_x = max(xs)
+                        else:
+                            min_x = max_x = 0.0
+
+                        depth_stats: Dict[int, Dict[str, Any]] = {}
+                        for node in graph.nodes:
+                            depth = _node_depth(int(node))
+                            info = depth_stats.setdefault(depth, {"nodes": [], "critical": None, "siblings": set()})
+                            info["nodes"].append(node)
+                            if node in critical_nodes:
+                                info["critical"] = node
+
                         for node in critical_nodes:
-                            parts: List[str] = [str(node)]
-                            formatted = _format_robustness(graph.nodes[node].get("robustness"))
-                            if formatted is not None:
-                                parts.append(f"r={formatted}")
-                            label_map[node] = "\n".join(parts)
+                            parent = parent_map.get(node)
+                            if parent is None:
+                                continue
+                            depth = _node_depth(int(node))
+                            siblings_local = [succ for succ in graph.successors(parent) if succ != node]
+                            depth_stats.setdefault(
+                                depth,
+                                {"nodes": [], "critical": None, "siblings": set()},
+                            )["siblings"].update(siblings_local)
 
-                        if label_map:
-                            nx.draw_networkx_labels(graph, pos, labels=label_map, font_size=8)
+                        sorted_depths = sorted(depth_stats.keys())
+                        depth_rows: List[Dict[str, Any]] = []
+                        for depth in sorted_depths:
+                            info = depth_stats[depth]
+                            nodes_at_depth = info.get("nodes", [])
+                            critical_node = info.get("critical")
+                            robustness_val = None
+                            if critical_node is not None:
+                                robustness_val = _numeric_robustness(
+                                    graph.nodes[int(critical_node)].get("robustness")
+                                )
+                            siblings_set = {int(sib) for sib in info.get("siblings", set())}
+                            siblings_count = len(siblings_set)
+                            depth_count = len(nodes_at_depth)
+                            if depth_count > 0 and critical_node is not None:
+                                coverage_val = (1 + siblings_count) / depth_count
+                            else:
+                                coverage_val = 0.0
+                            depth_rows.append(
+                                {
+                                    "depth": depth,
+                                    "depth_node_count": depth_count,
+                                    "critical_node": int(critical_node) if critical_node is not None else None,
+                                    "critical_robustness": robustness_val,
+                                    "sibling_count": siblings_count,
+                                    "coverage_ratio": round(coverage_val, 4),
+                                }
+                            )
 
-                        plt.title("Lineage Relationships (critical path highlighted)")
-                        plt.axis("off")
-                        plt.tight_layout()
-                        plt.savefig(os.path.join(folder, f"{p.stem}_lineage.png"))
-                        plt.close()
+                        if depth_rows:
+                            csv_path = os.path.join(folder, f"{p.stem}_depth_stats.csv")
+                            with open(csv_path, "w", newline="") as csvfile:
+                                fieldnames = [
+                                    "depth",
+                                    "depth_node_count",
+                                    "critical_node",
+                                    "critical_robustness",
+                                    "sibling_count",
+                                    "coverage_ratio",
+                                ]
+                                writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+                                writer.writeheader()
+                                writer.writerows(depth_rows)
+
+                        ys = [y for _, y in pos_full.values()]
+                        if ys:
+                            min_y = min(ys) - 0.5
+                            max_y = max(ys) + 0.5
+                        else:
+                            min_y = -1.0
+                            max_y = 1.0
+
+                        ax.set_xlim(min_x - 0.5, max_x + 0.5)
+                        ax.set_ylim(min_y, max_y)
+
+                        ax.set_title(
+                            "Lineage relationships (full tree, critical path highlighted)"
+                        )
+                        ax.axis("off")
+                        fig.tight_layout()
+                        fig.savefig(os.path.join(folder, f"{p.stem}_lineage.png"))
+                        plt.close(fig)
+
+                _write_efficiency_reports(folder, p.stem, df)
+                _plot_best_curve(folder, p.stem, df)
+
 
     jsonl_files = list(folder.glob("*.jsonl"))
     if not jsonl_files:
