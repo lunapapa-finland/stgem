@@ -23,26 +23,6 @@ header: |
   {goal}
 
   
-
-exploitationTrack1: |
-  1. You must base your proposals on the lineage chain {lineage_chain}, using the reference of the “History Block” to guide your exploitation strategy. 
-  2. Analyze patterns in the tested inputs and their robustness values along this lineage and make informed adjustments that are likely to further reduce robustness.
-  3. If in that lineage chain, the pattern of maniputlating inputs leads to clear improvements in lowering robustness, try to step further along those successful patterns with more aggressive changes.
-  4.You must set the JSON field 'lineage_step' to {lineage_step} in your response, so your proposal explicitly extends that chain. 
-
-exploitationTrack2: |
-  1. Stagnation detected: exploiting the previous lineage chain {old_lineage_chain} has led to only minor improvements or no further reduction in robustness.
-  2. You must now switch to lineage id {escape_lineage_step} in the "History Block" as a fresh starting point for exploitation.
-  3. Analyze the inputs and robustness associated with lineage {escape_lineage_step}, and design new manipulations that avoid repeating similar attempts recorded in the "History Block".
-  4. You must set the JSON field 'lineage_step' to {escape_lineage_step} in your response, so your proposal explicitly extends this new chain.
-
-exploitationTrack3: |
-  1. Significant pivot required: try a radically different approach by new hypotheses that focus on uncovering new areas of the input space with the only help of STL formulas, rather than relying on previous "History Block".
-  2. Avoid duplicates of previously evaluated inputs mentioned in the "History Block".
-  3. You must set the JSON field 'lineage_step' to 0 in your response, so your proposal explicitly creates a new chain.
-
-
-
 body: |
   ==== History Block ====
   {history_block} 
@@ -53,44 +33,24 @@ body: |
 
   Constraints:
   1. Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. 
-  2. The unevaluated test-input pair should be wired with 'input', lineage trial id should be wired with 'lineage_step' and the reason why choose that lineage trial id should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, it should only refer to one of the trail id in the "History Block". 
+  2. The unevaluated test-input pair should be wired with 'input', lineage trial id should be wired with 'lineage_step' and the reason why choose test-input pair should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, refer to the "Exploitation Guidelines" for setting 'lineage_step'.
   
   
 
+exploitationTrack1: |
+  1. You must base your proposals on the lineage chain {lineage_chain}, using the reference of the “History Block” to guide your exploitation strategy. 
+  2. Analyze patterns in the tested inputs pair and their robustness values along this lineage and make informed adjustments that are likely to further reduce robustness.
+  3. If in that lineage chain, the pattern of maniputlating inputs leads to clear improvements in lowering robustness, try to step further along those successful patterns with more aggressive changes.
+  4.You must set the JSON field 'lineage_step' to {lineage_step} in your response, so your proposal explicitly extends that chain. 
 
+exploitationTrack2: |
+  1. Stagnation detected: exploiting the previous lineage chain {old_lineage_chain} has led to only minor improvements or no further reduction in robustness.
+  2. You must now switch to guided lineage id {escape_lineage_step} in the "History Block" as a fresh starting point for exploitation.
+  3. Analyze the inputs and robustness associated with the guided lineage id {escape_lineage_step} and its lineage chain, and design new manipulations that avoid repeating similar attempts recorded in the "History Block".
+  4. You must set the JSON field 'lineage_step' to {escape_lineage_step} in your response, so your proposal explicitly extends this new chain.
 
-# 3. Given system inputs and outputs, the robustness of the above STL property at reference time t (e.g. t=0) is computed as:
-# robustness({all_keys_string}) = {stl_equation}
-# llm_as_generator_training_instructions_in_prompt_request: |
-#   "The request of updating strategies is triggered if previous {n_no_improve} test inputs did not improve robustness. 
-#   In this input, when you update the strategies based on the overall context with possible multi-round strategies updates, 
-#   you have to think about how to make the next {n_no_improve} test inputs more diverse and more likely to find critical tests."
+exploitationTrack3: |
+  You have two choices of exploiting the input space, and there is no proirity between them, decision is made by you:
+  1. Try a radically different approach by new hypotheses that focus on uncovering new areas of the input space with the only help of STL formulas, rather than relying on previous "History Block". If you opt to take this route, you must set the JSON field 'lineage_step' to 0 in your response.
+  2. Review the entire "History Block" and identify the single most promising lineage step, one that serves as a strong anchor point with the highest potential to further decrease global robustness. Select this lineage step as the foundation for exploitation. If you opt to take this route, you must set the JSON field 'lineage_step' to the corresponding step id in your response.
 
-# llm_as_generator_training_instructions: |
-#   "Given all the information in the History Block,
-#   your task is to propose improved searching strategies that will be used as part of the independent prompt for LLM to generate the next new test input.
-#   Note the strategies will be frozen and used to guide the LLM to generate in total {number_of_candidates} test inputs in independent calls.
-#   If no critical test input is found in these {number_of_candidates} test inputs, you will be asked to update the strategies again based on all history of test inputs and search strategies so far."
-
-#   Return ONLY: the updated any size n of free-form strategies JSON object with required schema;
-#   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
-
-# llm_as_generator_generation_instructions: |
-#   Your task is to propose exactly {number_of_candidates} new vector of test inputs that could be the critical test based on History Block and mainly focus on exploitation of area near {lowest_robustness_area} which has the lowest robustness {lowest_robustness} so far.
-#   Return ONLY: a valid JSON object with required schema;
-#   Restriction: Ensure the JSON is strictly valid and parsable (no trailing text or explanations outside the JSON object).
-
-
-
-
-# Logic/Process Notes: 
-#    - For llmgenerator, the process should be:
-#       1. initial random search based on the total propotion
-#       2. Train first time, given the header, free-form policy prompt(initial empty strategies), and all history of inputs and real robustness so far; Ask for a series of search strategies, controlled by versions locallly in JSONL file.
-#       3. freeze the responsed strategies for next 'generator_update_frequency' iterations to ask LLM for next candidate per request(in totol, there will be 'generator_update_frequency' iterations). In each request, we provide the header, generation prompt, best k inputs and real robustness pairs so far(Recalculated before each request); Ask for {number_of_candidates} next input vector, estimated robustness and the reason(limited to 20 words, should be configuable in parameters.py) from LLM. Then it will be exectued and evaluated by the TSG in current code structure and recorded in search space automatically.
-#       4. After 'generator_update_frequency' iterations, we will do step 2 again, but this time, we provide the header, free-form policy prompt(with history of strategies given be LLM before, controlled by versions in JSONL file.), and all history of inputs and real robustness so far; Ask for free-form strategies updates. then repeat step 3 and 4 until budget is used up.
-#    - For llmpolicyupdater, the process should be:
-#       1. initial random search based on the total propotion
-#       2. Train first time, given the header, fixed-rules based policy prompt(initial not empty, with rules and default values), and all history of inputs and real robustness so far; Ask for a value twisting of each rules only based on the given history of inputs and real robustness(I know the initial pairs are not generated by local sampler based on fixed rule based policies, but it does not matter, LLM can give suggestions to change rule value or not based on its evaluations), controlled by versions locallly in JSONL file.
-#       3. freeze the responsed rule values for next 'generator_update_frequency' iterations to ask local sampler for next candidate per iteration which in total, is 'generator_update_frequency' iterations. In each iteration, sampler will use the fixed rules to generate next candidate input; Then it will be exectued and evaluated by the TSG in current code structure and recorded in search space automatically.
-#       4. After 'generator_update_frequency' iterations, we will do step 2 again, but this time, we provide the header, fixed-rules based policy prompt(with history of rule values given be LLM before, controlled by versions in JSONL file.), and all history of inputs and real robustness so far; Ask for a value twisting of each rule's value only based on the given history of inputs and real robustness; then repeat step 3 and 4 until budget is used up.

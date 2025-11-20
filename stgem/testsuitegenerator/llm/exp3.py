@@ -1,13 +1,23 @@
 import ast
 import json
 import math
-import os
 import random
 import statistics
 from collections import deque
-from typing import Optional
+from pathlib import Path
+from typing import Any, Callable, Optional
 
 from stgem import logging
+from stgem.testsuitegenerator.llm.escape import EscapeCycleManager
+from .constants import (
+    LINEAGE_ARM_LABEL,
+    SEMANTICS_ARM_LABEL,
+    DEFAULT_ARM_LABEL,
+    is_lineage_arm_label,
+    is_llm_arm_label,
+    is_random_arm_label,
+    is_semantics_arm_label,
+)
 
 
 def get_selector_rng(rng_manager) -> random.Random:
@@ -70,29 +80,20 @@ class EXP3Controller:
         self.stagnation_epsilon_boost = 0.25
         self.stagnation_reward_scale = 0.2
         self.stagnation_llm_best_distance = math.inf
-        self.stagnation_force_random = False
+        # Flag set when the next draw must select the random arm.
+        self.pending_force_random = False
         self.stagnation_active_flag = False
         self.stagnation_last_tolerance = None
-        self.stagnation_force_random_enabled = True
+        # Runtime copy of exp3_stagnation_force_random; allows quick ablations.
+        self.force_random_when_stagnating = True
         self.stagnation_patience_min = 5
         self.stagnation_patience_max = 30
         self.suggestion_interval = None
         self.step_count = 0
-        self.escape_cycle_active = False
-        self.escape_cycle_needs_prompt = False
-        self.escape_cycle_id = 0
-        self.escape_local_steps = 0
-        self.escape_local_patience = 2
-        self.escape_local_patience_min = 1
-        self.escape_local_patience_max = 20
-        self.escape_local_best_distance = math.inf
+        self.arm_resolver: Callable[[str], Any] | None = None
         self.stagnation_base_active = False
         self.auto_patch_threshold = 0.5
-        self.escape_cycle_records = []
-        self.current_escape_cycle_record = None
-        self.escape_failure_window = 3
-        self.escape_success_window = 3
-        self.escape_success_threshold = 2
+        self.escape = EscapeCycleManager()
         self.lineage_plateau_records = {}
         self.lineage_plateau_delta = 1e-3
         self.lineage_plateau_limit = 5
@@ -105,6 +106,8 @@ class EXP3Controller:
         if not arm_names:
             raise ValueError("EXP3 configuration requires at least one arm.")
         arm_count = len(arm_names)
+
+        self.arm_resolver = getattr(owner, "resolve_arm", None)
 
         weights = list(getattr(owner, "exp3_weight", []) or [])
         if not weights:
@@ -287,42 +290,15 @@ class EXP3Controller:
         self.global_best_distance = math.inf
         self.stagnation_steps = 0
         self.stagnation_llm_best_distance = math.inf
-        self.stagnation_force_random = False
+        self.pending_force_random = False
         self.stagnation_active_flag = False
         self.stagnation_last_tolerance = None
-        self.stagnation_force_random_enabled = bool(
+        self.force_random_when_stagnating = bool(
             getattr(owner, "exp3_stagnation_force_random", True)
         )
         self.step_count = 0
-        self.escape_local_patience_min = max(1, int(getattr(owner, "exp3_escape_local_patience_min", 1)))
-        default_escape_cap = max(self.stagnation_patience // 2, 3)
-        self.escape_local_patience_max = max(
-            self.escape_local_patience_min,
-            int(getattr(owner, "exp3_escape_local_patience_max", default_escape_cap)),
-        )
-
-        escape_patience_param = getattr(owner, "exp3_escape_local_patience", None)
-        if escape_patience_param is None:
-            escape_local_patience = max(1, self.stagnation_patience // 3 or 1)
-        else:
-            try:
-                escape_local_patience = max(1, int(escape_patience_param))
-            except (TypeError, ValueError) as exc:
-                raise ValueError("EXP3 escape local patience must be an integer") from exc
-        self.escape_local_patience = max(
-            self.escape_local_patience_min,
-            min(escape_local_patience, self.escape_local_patience_max),
-        )
-        self.escape_cycle_active = False
-        self.escape_cycle_needs_prompt = False
-        self.escape_cycle_id = 0
-        self.escape_local_steps = 0
-        self.escape_local_best_distance = math.inf
+        self.escape.configure(owner, stagnation_patience=self.stagnation_patience)
         self.stagnation_base_active = False
-
-        self.escape_failure_window = max(1, int(getattr(owner, "exp3_escape_autotune_failure_window", 3)))
-        self.escape_success_window = max(1, int(getattr(owner, "exp3_escape_autotune_success_window", 3)))
-        self.escape_success_threshold = max(1, int(getattr(owner, "exp3_escape_autotune_success_threshold", 2)))
 
         self.lineage_plateau_records = {}
         try:
@@ -373,49 +349,61 @@ class EXP3Controller:
         if self.weights is None or self.arm_names is None:
             raise RuntimeError("EXP3 state not initialised before selection.")
 
-        if self.escape_cycle_active and self.escape_cycle_needs_prompt:
-            try:
-                selected_index = self.arm_names.index("LLM_as_Generator")
-            except ValueError:
-                selected_index = 0
+        if self.escape.active and self.escape.needs_prompt:
+            llm_index = self._primary_llm_index()
+            if llm_index is None:
+                llm_index = 0
+            selected_index = llm_index
             selected_label = self.arm_names[selected_index]
             generator = self._lookup_generator(selected_label, random_generator, llm_generator)
             if generator is None:
                 raise RuntimeError(
                     f"EXP3 escape-cycle selected generator '{selected_label}' is not available."
                 )
-            self.stagnation_force_random = False
+            self.pending_force_random = False
             self.last_selected_index = selected_index
             self.last_selected_label = selected_label
             self.last_probability = 1.0
-            self._record_escape_cycle_selection(label=selected_label, reason="escape_cycle_prompt")
+            self.escape.record_selection(
+                label=selected_label,
+                reason="escape_cycle_prompt",
+                step_count=self.step_count,
+                global_best_distance=self.global_best_distance,
+                last_tolerance=self.stagnation_last_tolerance,
+            )
             return generator, "escape_cycle_prompt"
 
         probabilities = self._compute_probabilities(owner)
         rng = get_selector_rng(owner.rng)
 
-        if self.stagnation_force_random_enabled and self.stagnation_force_random:
-            try:
-                selected_index = self.arm_names.index("RandomGenerator")
-            except ValueError:
-                selected_index = 0
+        if self.force_random_when_stagnating and self.pending_force_random:
+            random_index = self._random_arm_index()
+            if random_index is None:
+                random_index = 0
+            selected_index = random_index
             selected_label = self.arm_names[selected_index]
             generator = self._lookup_generator(selected_label, random_generator, llm_generator)
             if generator is None:
                 raise RuntimeError(f"EXP3 selected generator '{selected_label}' is not available.")
-            self.stagnation_force_random = False
+            self.pending_force_random = False
             self.last_selected_index = selected_index
             self.last_selected_label = selected_label
             self.last_probability = 1.0
-            self._record_escape_cycle_selection(label=selected_label, reason="force_random_stagnation")
+            self.escape.record_selection(
+                label=selected_label,
+                reason="force_random_stagnation",
+                step_count=self.step_count,
+                global_best_distance=self.global_best_distance,
+                last_tolerance=self.stagnation_last_tolerance,
+            )
             return generator, "force_random_stagnation"
 
         eps = self.effective_epsilon(owner)
         if eps > 0.0 and rng.random() < eps:
-            try:
-                selected_index = self.arm_names.index("RandomGenerator")
-            except ValueError:
-                selected_index = 0
+            random_index = self._random_arm_index()
+            if random_index is None:
+                random_index = 0
+            selected_index = random_index
             choosing_reason = "epsilon_explore_random"
             p_mix = eps + (1.0 - eps) * probabilities[selected_index]
         else:
@@ -439,21 +427,19 @@ class EXP3Controller:
         self.last_selected_index = selected_index
         self.last_selected_label = selected_label
         self.last_probability = selected_probability
-        self._record_escape_cycle_selection(label=selected_label, reason=choosing_reason)
+        self.escape.record_selection(
+            label=selected_label,
+            reason=choosing_reason,
+            step_count=self.step_count,
+            global_best_distance=self.global_best_distance,
+            last_tolerance=self.stagnation_last_tolerance,
+        )
         return generator, choosing_reason
 
     def mark_escape_prompt_consumed(self) -> dict | None:
-        snapshot = None
-        if self.escape_cycle_active and self.escape_cycle_needs_prompt:
-            snapshot = {
-                "escape_cycle_needs_prompt": self.escape_cycle_needs_prompt,
-                "escape_local_steps": self.escape_local_steps,
-                "escape_local_best_distance": self.escape_local_best_distance,
-                "stagnation_active_flag": self.stagnation_active_flag,
-            }
-            self.escape_cycle_needs_prompt = False
-            self.escape_local_steps = 0
-            self.escape_local_best_distance = math.inf
+        snapshot = self.escape.mark_prompt_consumed()
+        if snapshot is not None:
+            snapshot["stagnation_active_flag"] = self.stagnation_active_flag
         self._refresh_stagnation_flag()
         return snapshot
 
@@ -463,20 +449,13 @@ class EXP3Controller:
         This sets `escape_cycle_needs_prompt` back to True only when an escape cycle is active.
         It avoids bumping the cycle id and leaves other counters intact.
         """
-        if self.escape_cycle_active and not self.escape_cycle_needs_prompt:
-            self.escape_cycle_needs_prompt = True
+        self.escape.restore_prompt_needed()
         self._refresh_stagnation_flag()
 
     def restore_escape_prompt_state(self, snapshot: dict | None) -> None:
         if not snapshot:
             return
-        self.escape_cycle_needs_prompt = snapshot.get(
-            "escape_cycle_needs_prompt", self.escape_cycle_needs_prompt
-        )
-        self.escape_local_steps = snapshot.get("escape_local_steps", self.escape_local_steps)
-        self.escape_local_best_distance = snapshot.get(
-            "escape_local_best_distance", self.escape_local_best_distance
-        )
+        self.escape.restore_prompt_state(snapshot)
         self.stagnation_active_flag = snapshot.get(
             "stagnation_active_flag", self.stagnation_active_flag
         )
@@ -535,8 +514,13 @@ class EXP3Controller:
         if not math.isfinite(global_best):
             global_best = distance
 
-        if self.escape_cycle_active:
-            self._record_escape_cycle_observation(distance, tolerance, significant)
+        if self.escape.active:
+            self.escape.record_observation(
+                step_count=self.step_count,
+                distance=distance,
+                tolerance=tolerance,
+                significant=significant,
+            )
 
         quality = max(
             0.0,
@@ -564,7 +548,7 @@ class EXP3Controller:
         )
         self.global_best_distance = min(self.global_best_distance, distance)
 
-        if self._is_llm_label(self.last_selected_label):
+        if self._is_lineage_label(self.last_selected_label):
             self._update_lineage_plateau_guard(owner, step_result, robustness)
 
         if self._stagnation_active():
@@ -631,12 +615,15 @@ class EXP3Controller:
             if shrink_target is not None and distance < shrink_target:
                 prior_llm_bias = float(getattr(owner, "exp3_prior_llm_bias", 0.7))
                 prior = [0.0 for _ in base]
-                try:
-                    idx_random = self.arm_names.index("RandomGenerator")
-                    idx_llm = self.arm_names.index("LLM_as_Generator")
-                except ValueError:
-                    idx_random, idx_llm = 0, len(base) - 1
-                if len(base) == 2:
+                idx_random = self._random_arm_index()
+                idx_llm = self._primary_llm_index()
+                if idx_random is None:
+                    idx_random = 0
+                if idx_llm is None:
+                    idx_llm = len(base) - 1
+                if len(base) <= 1:
+                    prior[idx_llm] = 1.0
+                elif len(base) == 2:
                     prior[idx_random] = 1.0 - prior_llm_bias
                     prior[idx_llm] = prior_llm_bias
                 else:
@@ -734,186 +721,69 @@ class EXP3Controller:
         return sum(history[-window_size:]) / window_size
 
     def _lookup_generator(self, label: str, random_generator, llm_generator):
+        if callable(self.arm_resolver):
+            try:
+                resolved = self.arm_resolver(label)
+            except Exception as exc:  # pylint: disable=broad-except
+                logging.debug("Arm resolver failed for '%s': %s", label, exc)
+            else:
+                if resolved is not None:
+                    return resolved
+
         candidate_map = {
             "randomgenerator": random_generator,
+            "random": random_generator,
             "llm_as_generator": llm_generator,
+            LINEAGE_ARM_LABEL.lower(): llm_generator,
+            SEMANTICS_ARM_LABEL.lower(): llm_generator,
+            DEFAULT_ARM_LABEL.lower(): llm_generator,
         }
         generator = candidate_map.get(label.lower())
         if generator is None:
             raise ValueError(f"EXP3 generator lookup failed for label '{label}'.")
         return generator
 
-    def _start_escape_cycle_record(self) -> None:
-        self.current_escape_cycle_record = {
-            "id": self.escape_cycle_id,
-            "start_step": self.step_count,
-            "start_global_best": self.global_best_distance,
-            "start_tolerance": self.stagnation_last_tolerance,
-            "llm_attempts": 0,
-            "random_draws": 0,
-            "prompt_requests": 0,
-            "steps": 0,
-            "best_distance": math.inf,
-            "best_step_offset": None,
-            "first_step_significant": False,
-            "significant_steps": 0,
-        }
+    def _primary_llm_index(self) -> int | None:
+        if not self.arm_names:
+            return None
+        for preferred in (LINEAGE_ARM_LABEL, DEFAULT_ARM_LABEL, SEMANTICS_ARM_LABEL):
+            if preferred in self.arm_names:
+                return self.arm_names.index(preferred)
+        for idx, name in enumerate(self.arm_names):
+            if is_llm_arm_label(name):
+                return idx
+        return None
 
-    def _finalize_escape_cycle_record(self, *, success: bool, reason: str) -> None:
-        record = self.current_escape_cycle_record
-        if not record:
-            return
-        record["end_step"] = self.step_count
-        record["duration"] = max(0, self.step_count - record.get("start_step", self.step_count))
-        record["success"] = bool(success)
-        record["reason"] = reason
-        record["completed"] = True
-        best_distance = record.get("best_distance", math.inf)
-        record["best_distance"] = self._finite_or_none(best_distance)
-        baseline = record.get("start_global_best")
-        if record["best_distance"] is not None and baseline is not None and math.isfinite(baseline):
-            record["best_delta"] = self._finite_or_none(baseline - best_distance)
-        else:
-            record["best_delta"] = None
-        self.escape_cycle_records.append(record)
-        if len(self.escape_cycle_records) > 50:
-            self.escape_cycle_records = self.escape_cycle_records[-50:]
-        self.current_escape_cycle_record = None
-
-    def _record_escape_cycle_selection(self, *, label: str, reason: str) -> None:
-        if not self.escape_cycle_active:
-            return
-        if self.current_escape_cycle_record is None:
-            self._start_escape_cycle_record()
-        record = self.current_escape_cycle_record
-        if record is None:
-            return
-        if reason == "escape_cycle_prompt":
-            record["prompt_requests"] = record.get("prompt_requests", 0) + 1
-        lowered = (label or "").lower()
-        if lowered == "llm_as_generator":
-            record["llm_attempts"] = record.get("llm_attempts", 0) + 1
-        elif lowered == "randomgenerator":
-            record["random_draws"] = record.get("random_draws", 0) + 1
-
-    def _record_escape_cycle_observation(self, distance: float, tolerance: float, significant: bool) -> None:
-        if not self.escape_cycle_active:
-            return
-        if self.current_escape_cycle_record is None:
-            self._start_escape_cycle_record()
-        record = self.current_escape_cycle_record
-        if record is None:
-            return
-        record["steps"] = record.get("steps", 0) + 1
-        if significant:
-            record["significant_steps"] = record.get("significant_steps", 0) + 1
-            if record["steps"] == 1:
-                record["first_step_significant"] = True
-        if math.isfinite(distance):
-            best_distance = record.get("best_distance", math.inf)
-            if distance < best_distance:
-                record["best_distance"] = distance
-                record["best_step_offset"] = record["steps"]
-        record["last_distance"] = distance
-        record["last_tolerance"] = tolerance
-
-    def _count_consecutive_cycle_failures(self) -> int:
-        count = 0
-        for record in reversed(self.escape_cycle_records):
-            if record.get("success"):
-                break
-            count += 1
-        return count
-
-    def _escape_cycle_metrics(self) -> dict:
-        total_records = len(self.escape_cycle_records)
-        active_record = self.current_escape_cycle_record or {}
-        if total_records == 0 and not active_record:
-            return {}
-
-        metrics = {
-            "count": total_records,
-            "active": self.escape_cycle_active,
-            "failure_window": self.escape_failure_window,
-            "success_window": self.escape_success_window,
-            "consecutive_failures": self._count_consecutive_cycle_failures(),
-        }
-
-        window = max(self.escape_failure_window, self.escape_success_window)
-        recent_cycles = self.escape_cycle_records[-window:] if window > 0 else []
-        metrics["recent"] = len(recent_cycles)
-        recent_successes = [rec for rec in recent_cycles if rec.get("success")]
-        metrics["recent_successes"] = len(recent_successes)
-        metrics["recent_failures"] = len(recent_cycles) - metrics["recent_successes"]
-        metrics["first_step_successes_recent"] = sum(
-            1 for rec in recent_successes if rec.get("first_step_significant")
-        )
-
-        failure_window_cycles = (
-            self.escape_cycle_records[-self.escape_failure_window :]
-            if self.escape_failure_window > 0
-            else []
-        )
-        metrics["failure_window_count"] = len(failure_window_cycles)
-        metrics["failures_in_window"] = sum(
-            1 for rec in failure_window_cycles if not rec.get("success")
-        )
-
-        success_window_cycles = (
-            self.escape_cycle_records[-self.escape_success_window :]
-            if self.escape_success_window > 0
-            else []
-        )
-        metrics["success_window_count"] = len(success_window_cycles)
-        metrics["successes_window"] = sum(
-            1 for rec in success_window_cycles if rec.get("success")
-        )
-        metrics["first_step_successes_window"] = sum(
-            1
-            for rec in success_window_cycles
-            if rec.get("success") and rec.get("first_step_significant")
-        )
-
-        if recent_cycles:
-            durations = [rec.get("duration") for rec in recent_cycles if rec.get("duration") is not None]
-            if durations:
-                metrics["avg_duration_recent"] = sum(durations) / len(durations)
-
-        if active_record:
-            metrics["active_steps"] = active_record.get("steps", 0)
-            metrics["active_llm_attempts"] = active_record.get("llm_attempts", 0)
-
-        return metrics
+    def _random_arm_index(self) -> int | None:
+        if not self.arm_names:
+            return None
+        for idx, name in enumerate(self.arm_names):
+            if is_random_arm_label(name):
+                return idx
+        return None
 
     def _stagnation_tolerance(self, global_scale: float) -> float:
         reference = max(global_scale, self.reward_distance_ref)
         return max(self.stagnation_min_tol, self.stagnation_tol_factor * reference)
 
     def _restart_escape_cycle(self) -> None:
-        if self.escape_cycle_active and self.escape_cycle_needs_prompt:
+        started = self.escape.start_cycle(
+            step_count=self.step_count,
+            global_best_distance=self.global_best_distance,
+            last_tolerance=self.stagnation_last_tolerance,
+        )
+        if not started:
             return
-        if self.escape_cycle_active:
-            self._finalize_escape_cycle_record(success=False, reason="restart")
-        self.escape_cycle_active = True
-        self.escape_cycle_needs_prompt = True
-        self.escape_cycle_id += 1
-        self.escape_local_steps = 0
-        self.escape_local_best_distance = math.inf
         self.stagnation_steps = max(self.stagnation_steps, self.stagnation_patience)
         self.stagnation_base_active = self.stagnation_steps >= self.stagnation_patience
-        self._start_escape_cycle_record()
         self._refresh_stagnation_flag()
 
     def _complete_escape_cycle(self, *, success: bool) -> None:
-        self.escape_cycle_active = False
-        self.escape_cycle_needs_prompt = False
-        self.escape_local_steps = 0
-        self.escape_local_best_distance = math.inf
+        self.escape.complete_cycle(step_count=self.step_count, success=success)
         if success:
             self.stagnation_steps = 0
-            self.stagnation_force_random = False
+            self.pending_force_random = False
             self.stagnation_base_active = False
-        self._finalize_escape_cycle_record(success=success, reason="success" if success else "closed")
         self._refresh_stagnation_flag()
 
     def _register_progress(
@@ -924,48 +794,47 @@ class EXP3Controller:
         previous_global_best: float,
     ) -> None:
         global_improved = distance + tolerance < previous_global_best
-        is_llm = self._is_llm_label(arm_label)
+        is_lineage = self._is_lineage_label(arm_label)
+        is_semantics = self._is_semantics_label(arm_label)
 
-        llm_improved = False
-        if is_llm:
-            llm_improved = distance + tolerance < self.stagnation_llm_best_distance
-            if llm_improved:
+        lineage_improved = False
+        if is_lineage:
+            lineage_improved = distance + tolerance < self.stagnation_llm_best_distance
+            if lineage_improved:
                 self.stagnation_llm_best_distance = distance
 
-        if global_improved and not llm_improved:
-            # Sync LLM baseline to the new global minimum when another arm finds it.
+        if global_improved and not lineage_improved and not is_semantics:
+            # Sync lineage baseline to the new global minimum when a non-semantics arm finds it.
             self.stagnation_llm_best_distance = min(
                 distance,
                 self.stagnation_llm_best_distance,
             )
 
-        if llm_improved or global_improved:
+        if lineage_improved or global_improved:
             self.stagnation_steps = 0
-            self.stagnation_force_random = False
-            if self.escape_cycle_active:
+            self.pending_force_random = False
+            if self.escape.active:
                 self._complete_escape_cycle(success=True)
-        elif is_llm:
+        elif is_lineage:
             self.stagnation_steps += 1
-            if self.escape_cycle_active and not self.escape_cycle_needs_prompt:
-                self.escape_local_steps += 1
-                if distance < self.escape_local_best_distance:
-                    self.escape_local_best_distance = distance
-                if self.escape_local_steps >= self.escape_local_patience:
+            if self.escape.active and not self.escape.needs_prompt:
+                self.escape.increment_local_progress(distance)
+                if self.escape.local_steps >= self.escape.local_patience:
                     self._restart_escape_cycle()
 
         active = self.stagnation_steps >= self.stagnation_patience
         self.stagnation_base_active = active
         if active:
-            if not self.escape_cycle_active:
+            if not self.escape.active:
                 self._restart_escape_cycle()
-        elif self.escape_cycle_active and not self.escape_cycle_needs_prompt:
+        elif self.escape.active and not self.escape.needs_prompt:
             self._complete_escape_cycle(success=True)
 
-        if self.stagnation_force_random_enabled:
-            if self.escape_cycle_active and self.escape_cycle_needs_prompt:
-                self.stagnation_force_random = True
+        if self.force_random_when_stagnating:
+            if self.escape.active and self.escape.needs_prompt:
+                self.pending_force_random = True
             elif not self.stagnation_base_active:
-                self.stagnation_force_random = False
+                self.pending_force_random = False
 
         self._refresh_stagnation_flag()
 
@@ -973,10 +842,16 @@ class EXP3Controller:
         self.stagnation_active_flag = bool(self.stagnation_base_active)
 
     @staticmethod
+    def _is_lineage_label(label: str | None) -> bool:
+        return is_lineage_arm_label(label)
+
+    @staticmethod
+    def _is_semantics_label(label: str | None) -> bool:
+        return is_semantics_arm_label(label)
+
+    @staticmethod
     def _is_llm_label(label: str | None) -> bool:
-        if label is None:
-            return False
-        return label.lower() == "llm_as_generator"
+        return is_llm_arm_label(label)
 
     def _update_lineage_plateau_guard(self, owner, step_result: dict, robustness: float) -> None:
         if not self.lineage_plateau_enabled or self.lineage_plateau_limit <= 0:
@@ -1060,7 +935,7 @@ class EXP3Controller:
             return None
 
         generator_label = step_result.get("generator")
-        if generator_label and not self._is_llm_label(generator_label):
+        if generator_label and not self._is_lineage_label(generator_label):
             return None
 
         ref_values = None
@@ -1125,11 +1000,11 @@ class EXP3Controller:
             "tolerance": self.stagnation_last_tolerance,
             "reward_distance_ref": self.reward_distance_ref,
             "tolerance_floor": self.stagnation_min_tol,
-            "escape_cycle_active": self.escape_cycle_active,
-            "escape_cycle_needs_prompt": self.escape_cycle_needs_prompt,
-            "escape_cycle_id": self.escape_cycle_id,
-            "escape_local_steps": self.escape_local_steps,
-            "escape_local_patience": self.escape_local_patience,
+            "escape_cycle_active": self.escape.active,
+            "escape_cycle_needs_prompt": self.escape.needs_prompt,
+            "escape_cycle_id": self.escape.cycle_id,
+            "escape_local_steps": self.escape.local_steps,
+            "escape_local_patience": self.escape.local_patience,
             "base_active": self.stagnation_base_active,
         }
 
@@ -1194,8 +1069,8 @@ class EXP3Controller:
         suggestion_path = self._suggestion_file_path(owner)
         if suggestion_path is not None:
             try:
-                os.makedirs(os.path.dirname(suggestion_path), exist_ok=True)
-                with open(suggestion_path, "a", encoding="utf-8") as handle:
+                suggestion_path.parent.mkdir(parents=True, exist_ok=True)
+                with suggestion_path.open("a", encoding="utf-8") as handle:
                     handle.write(payload_json)
                     handle.write("\n")
             except OSError:
@@ -1203,10 +1078,10 @@ class EXP3Controller:
 
         self._apply_suggestions(owner, suggestions)
 
-    def _suggestion_file_path(self, owner) -> Optional[str]:
+    def _suggestion_file_path(self, owner) -> Optional[Path]:
         cached = getattr(owner, "exp3_suggestion_file", None)
         if cached:
-            return cached
+            return Path(cached)
 
         run_path = None
         try:
@@ -1221,12 +1096,12 @@ class EXP3Controller:
         if not run_path:
             return None
 
-        base_dir = os.path.dirname(run_path)
-        if not base_dir:
+        base_dir = Path(run_path).parent
+        if not str(base_dir):
             return None
 
-        suggestion_path = os.path.join(base_dir, "exp3_suggestions.jsonl")
-        setattr(owner, "exp3_suggestion_file", suggestion_path)
+        suggestion_path = base_dir / "exp3_suggestions.jsonl"
+        setattr(owner, "exp3_suggestion_file", str(suggestion_path))
         return suggestion_path
 
     def _apply_suggestions(self, owner, suggestions: list[dict]) -> None:
@@ -1329,23 +1204,16 @@ class EXP3Controller:
         )
         setattr(owner, "exp3_stagnation_patience", clamped)
         self.stagnation_patience = clamped
-        if self.escape_local_patience > clamped:
+        if self.escape.local_patience > clamped:
             adjusted_local = max(
-                self.escape_local_patience_min,
-                min(clamped, self.escape_local_patience_max),
+                self.escape.local_patience_min,
+                min(clamped, self.escape.local_patience_max),
             )
-            self.escape_local_patience = adjusted_local
+            self.escape.local_patience = adjusted_local
             setattr(owner, "exp3_escape_local_patience", adjusted_local)
 
     def _apply_escape_local_patience(self, owner, value: float) -> None:
-        try:
-            candidate = int(round(float(value)))
-        except (TypeError, ValueError):
-            return
-        max_allowed = min(self.escape_local_patience_max, self.stagnation_patience)
-        clamped = max(self.escape_local_patience_min, min(candidate, max_allowed))
-        setattr(owner, "exp3_escape_local_patience", clamped)
-        self.escape_local_patience = clamped
+        self.escape.apply_local_patience(owner, value, stagnation_patience=self.stagnation_patience)
 
     def _collect_suggestion_metrics(self, owner) -> dict:
         history = self.distance_history
@@ -1410,7 +1278,7 @@ class EXP3Controller:
             "arm_stats": stats_snapshot,
         }
 
-        escape_metrics = self._escape_cycle_metrics()
+        escape_metrics = self.escape.metrics()
         if escape_metrics:
             metrics["escape_cycles"] = escape_metrics
 
@@ -1451,17 +1319,16 @@ class EXP3Controller:
 
         probabilities = metrics["weights"].get("probabilities", {})
         stats_snapshot = metrics.get("arm_stats", {})
-        try:
-            idx_random = self.arm_names.index("RandomGenerator")
-            idx_llm = self.arm_names.index("LLM_as_Generator")
-        except ValueError:
-            idx_random = idx_llm = None
+        idx_random = self._random_arm_index()
+        idx_llm = self._primary_llm_index()
+        random_label = self.arm_names[idx_random] if idx_random is not None else None
+        llm_label = self.arm_names[idx_llm] if idx_llm is not None else None
 
-        if idx_random is not None and idx_llm is not None:
-            prob_random = probabilities.get("RandomGenerator")
-            prob_llm = probabilities.get("LLM_as_Generator")
-            best_random = stats_snapshot.get("RandomGenerator", {}).get("best")
-            best_llm = stats_snapshot.get("LLM_as_Generator", {}).get("best")
+        if random_label is not None and llm_label is not None:
+            prob_random = probabilities.get(random_label)
+            prob_llm = probabilities.get(llm_label)
+            best_random = stats_snapshot.get(random_label, {}).get("best")
+            best_llm = stats_snapshot.get(llm_label, {}).get("best")
 
             if (
                 prob_random is not None
@@ -1508,7 +1375,7 @@ class EXP3Controller:
         if escape_metrics:
             consecutive_failures = escape_metrics.get("consecutive_failures", 0)
             failures_in_window = escape_metrics.get("failures_in_window", 0)
-            failure_window = max(1, self.escape_failure_window)
+            failure_window = max(1, self.escape.failure_window)
             if (
                 consecutive_failures >= failure_window
                 or failures_in_window >= failure_window
@@ -1535,19 +1402,19 @@ class EXP3Controller:
             successes_window = escape_metrics.get("successes_window", 0)
             first_step_successes = escape_metrics.get("first_step_successes_window", 0)
             if (
-                successes_window >= self.escape_success_threshold
-                and first_step_successes >= self.escape_success_threshold
-                and self.escape_local_patience > self.escape_local_patience_min
+                successes_window >= self.escape.success_threshold
+                and first_step_successes >= self.escape.success_threshold
+                and self.escape.local_patience > self.escape.local_patience_min
             ):
                 suggested_local = max(
-                    self.escape_local_patience_min,
-                    self.escape_local_patience - 1,
+                    self.escape.local_patience_min,
+                    self.escape.local_patience - 1,
                 )
-                if suggested_local < self.escape_local_patience:
+                if suggested_local < self.escape.local_patience:
                     suggestions.append(
                         {
                             "parameter": "exp3_escape_local_patience",
-                            "current": self.escape_local_patience,
+                            "current": self.escape.local_patience,
                             "suggested": suggested_local,
                             "reason": (
                                 "Escape cycles resolve on first step; tightening local patience"

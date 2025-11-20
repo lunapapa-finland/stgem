@@ -28,7 +28,7 @@ from pathlib import Path
 from datetime import datetime
 import re
 import sys
-from typing import Iterable, Dict, Any, List
+from typing import Any, Dict, Iterable, List, Tuple
 from datetime import timezone
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -46,6 +46,7 @@ ALLOWED = {
 
 CONTROL_CHARS_RE = re.compile('[\u0000-\u0008\u000b-\u000c\u000e-\u001f]')
 
+from stgem.testsuitegenerator.llm.constants import is_llm_arm_label, is_random_arm_label
 
 def _hierarchy_layout(graph: nx.DiGraph) -> Dict[Any, tuple[float, float]]:
     if graph.number_of_nodes() == 0:
@@ -154,8 +155,8 @@ def _compute_cycle_summary(df: pd.DataFrame) -> pd.DataFrame:
         start_step = group.loc[0, "step"]
         end_step = group.loc[group.index[-1], "step"]
         steps = int(group["step"].nunique())
-        llm_count = int((group["generator"] == "LLM_as_Generator").sum())
-        random_count = int((group["generator"] == "Random").sum())
+        llm_count = int(group["generator"].map(is_llm_arm_label).sum())
+        random_count = int(group["generator"].map(is_random_arm_label).sum())
         prompt_count = int((group["choosing_reason"] == "escape_cycle_prompt").sum())
         prompt_needed = bool(group.get("escape_cycle_needs_prompt", pd.Series(dtype=bool)).any())
 
@@ -262,7 +263,7 @@ def _plot_best_curve(folder: Path, stem: str, df: pd.DataFrame) -> None:
 
     improvements = work[work["robustness"].eq(work["best_so_far"])]
     random_hits = improvements[improvements["generator"] == "Random"]
-    llm_hits = improvements[improvements["generator"] == "LLM_as_Generator"]
+    llm_hits = improvements[improvements["generator"].map(is_llm_arm_label)]
     prompts = work[work["choosing_reason"] == "escape_cycle_prompt"]
 
     if not llm_hits.empty:
@@ -668,6 +669,8 @@ def render_exp3_diff(prev_rec: Dict[str, Any], curr_rec: Dict[str, Any]) -> str 
         ('global_best_distance', ['global_best_distance']),
         ('weights.probabilities.RandomGenerator', ['weights', 'probabilities', 'RandomGenerator']),
         ('weights.probabilities.LLM_as_Generator', ['weights', 'probabilities', 'LLM_as_Generator']),
+        ('weights.probabilities.LLM_as_Generator_Lineage', ['weights', 'probabilities', 'LLM_as_Generator_Lineage']),
+        ('weights.probabilities.LLM_as_Generator_Semantics', ['weights', 'probabilities', 'LLM_as_Generator_Semantics']),
         ('stagnation.steps', ['stagnation', 'steps']),
     ]
 
@@ -773,11 +776,16 @@ def main(argv=None) -> int:
                         chain_text = _normalize_chain(row.get("lineage_chain"))
                         node_level = _coerce_node_level(row.get("node_level"), chain_text)
 
+                        generator_label = row.get("generator")
+                        if isinstance(generator_label, str):
+                            generator_label = generator_label.strip()
+
                         graph.add_node(
                             step_int,
                             robustness=row.get("robustness"),
                             node_level=node_level,
                             lineage_chain=chain_text,
+                            generator=generator_label,
                         )
 
                         if pd.isna(lineage_val):
@@ -859,49 +867,61 @@ def main(argv=None) -> int:
 
                         fig, ax = plt.subplots(figsize=(15, 8))
 
-                        root_nodes = {
-                            node for node, indeg in graph.in_degree() if indeg == 0
+                        base_node_size = 42
+                        generator_order = list(
+                            dict.fromkeys(
+                                data.get("generator")
+                                for _, data in graph.nodes(data=True)
+                                if data.get("generator")
+                            )
+                        )
+                        palette_name = "tab10" if len(generator_order) <= 10 else "tab20"
+                        cmap_size = max(len(generator_order), 1)
+                        try:
+                            palette = plt.colormaps[palette_name].resampled(cmap_size)
+                        except AttributeError:
+                            palette = plt.cm.get_cmap(palette_name, cmap_size)
+                        generator_colors = {
+                            label: palette(idx)
+                            for idx, label in enumerate(generator_order)
                         }
-                        neutral_nodes = [
-                            node
-                            for node in graph.nodes
-                            if node not in critical_nodes
-                            and node not in root_nodes
-                        ]
-                        root_only_nodes = [
-                            node
-                            for node in root_nodes
-                            if node not in critical_nodes
-                        ]
 
-                        # tiny neutral points
-                        if neutral_nodes:
+                        drawn_labels: set[str] = set()
+                        for label in generator_order:
+                            nodes_for_label = [
+                                node
+                                for node, data in graph.nodes(data=True)
+                                if data.get("generator") == label
+                            ]
+                            if not nodes_for_label:
+                                continue
+                            legend_label = label if label not in drawn_labels else None
                             nx.draw_networkx_nodes(
                                 graph,
                                 pos_full,
-                                nodelist=neutral_nodes,
-                                node_size=10,
+                                nodelist=nodes_for_label,
+                                node_size=base_node_size,
+                                node_color=[generator_colors[label]],
+                                edgecolors="#f0f3f6",
+                                linewidths=0.6,
+                                label=legend_label,
+                                ax=ax,
+                            )
+                            drawn_labels.add(label)
+
+                        unknown_nodes = [
+                            node for node, data in graph.nodes(data=True) if not data.get("generator")
+                        ]
+                        if unknown_nodes:
+                            nx.draw_networkx_nodes(
+                                graph,
+                                pos_full,
+                                nodelist=unknown_nodes,
+                                node_size=base_node_size,
                                 node_color="#cbd3d9",
-                                ax=ax,
-                            )
-                        # restart / root points
-                        if root_only_nodes:
-                            nx.draw_networkx_nodes(
-                                graph,
-                                pos_full,
-                                nodelist=root_only_nodes,
-                                node_size=14,
-                                node_color="#fcd34d",
-                                ax=ax,
-                            )
-                        # critical path points
-                        if critical_nodes:
-                            nx.draw_networkx_nodes(
-                                graph,
-                                pos_full,
-                                nodelist=list(critical_nodes),
-                                node_size=40,
-                                node_color="#ec6a5c",
+                                edgecolors="#f0f3f6",
+                                linewidths=0.6,
+                                label="Unknown",
                                 ax=ax,
                             )
 
@@ -918,15 +938,16 @@ def main(argv=None) -> int:
                                 ax=ax,
                             )
                         if path_edges:
+                            # Emphasize the critical path so it stands out visually.
                             nx.draw_networkx_edges(
                                 graph,
                                 pos_full,
                                 edgelist=list(path_edges),
                                 arrows=True,
                                 arrowstyle="->",
-                                alpha=0.9,
-                                width=1.5,
-                                edge_color="#ec6a5c",
+                                alpha=1.0,
+                                width=3.0,
+                                edge_color="#d62728",
                                 ax=ax,
                             )
 
@@ -1011,6 +1032,10 @@ def main(argv=None) -> int:
 
                         ax.set_xlim(min_x - 0.5, max_x + 0.5)
                         ax.set_ylim(min_y, max_y)
+
+                        handles, labels = ax.get_legend_handles_labels()
+                        if handles:
+                            ax.legend(loc="upper right", title="Generator")
 
                         ax.set_title(
                             "Lineage relationships (full tree, critical path highlighted)"

@@ -62,15 +62,15 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["SC"]
     # target_requirements = ["SC"]
 
-    target_sut_names = ["PM", "SC"]
-    target_requirements = ["PM", "SC"]
+    target_sut_names = ["NN"]
+    target_requirements = ["NNB"]
 
     execution_budget = 200
     seeds = range(1,2)
-    identifiler = "openai_gpt-5_low_uniform"  # provider_model_effort_randomsearch like openai_gpt-5_low_uniform or default for mock llm, 
-                                              # check api from chatgpt to get model names, e.g. gpt-5, gpt-5-mini, gpt-5-nano
-                                              # current supported reasoning effort levels: minimal, low, medium, high
-                                            
+    identifiler = "openai_gpt-5_low_rsl_uniform" 
+    #  default_<token>_<RandomSearchMethod> → mock LLM with arm token combination, RandomSearchMethod must be uniform.
+    #  openai_<model>_<effort>_<token>_<RandomSearchMethod> → Real(openai) LLM with arm token combination, RandomSearchMethod must be uniform.
+                                           
 
 
 

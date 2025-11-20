@@ -5,11 +5,11 @@ This document summarises the control heuristics used by `LLM_TestSuiteGenerator`
 ## 1. End-to-End Flow
 
 1. **Initialisation**
-   - The generator wires up a random arm (`RandomGenerator`) and an LLM-driven arm (`LLM_as_Generator` or `LLM_as_Policy_Updater`).
+   - The generator wires up a random arm (`RandomGenerator`) and the LLM-driven arm (`LLM_as_Generator`).
    - EXP3 controller parameters (arms, weights, step history, stagnation thresholds, suggestion cadence) are read from `parameters`/defaults (`stgem/testsuitegenerator/parameters.py`).
 2. **Per-step loop** (`LLM_TestSuiteGenerator.step`)
    - EXP3 selects the arm and tracks why (`choosing_reason`).
-   - Optional LLM training happens in "strict" mode when patience is exceeded.
+   - No dedicated training phase is executed; the LLM arm operates purely in generating mode.
    - The chosen generator produces an input feature vector and metadata (reason, lineage, pruning info).
    - The SUT executes the test case, robustness is computed, and bookkeeping/logging is appended to `internal_results` as a generation record.
 3. **Per-step finalisation** (`LLM_TestSuiteGenerator.finalize_step`)

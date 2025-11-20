@@ -1,13 +1,15 @@
+from __future__ import annotations
+
 import importlib
+import json
 import os
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
 from stgem.testgenerator.llm.openai_response_parser import OpenAIResponseParser
-
-import json
 
 
 class OpenAIClient(LLMClientBase):
@@ -16,16 +18,15 @@ class OpenAIClient(LLMClientBase):
     def __init__(self, parameters: dict | None = None):
         super().__init__(parameters=parameters)
         self._parser = OpenAIResponseParser()
+        self._client: Any | None = None
 
     def _ensure_client(self):
-        if getattr(self, "_client", None) is not None:
+        if self._client is not None:
             return self._client
 
         try:
             openai_mod = importlib.import_module("openai")
-            OpenAI = getattr(openai_mod, "OpenAI", None)
-            if OpenAI is None:
-                raise RuntimeError("Detected old openai SDK. Please install openai>=1.0.0")
+            openai_cls = getattr(openai_mod, "OpenAI")
         except Exception as exc:  # pragma: no cover - guard rails for missing dependency
             raise RuntimeError(
                 "OpenAI SDK not available. Install with 'pip install openai>=1.0.0'."
@@ -38,26 +39,21 @@ class OpenAIClient(LLMClientBase):
             )
 
         base_url = self.parameters.get("base_url") or getattr(self, "base_url", None)
-        OpenAI = getattr(openai_mod, "OpenAI")
+        client_kwargs = {"api_key": api_key}
         if base_url:
-            self._client = OpenAI(api_key=api_key, base_url=base_url)
-        else:
-            self._client = OpenAI(api_key=api_key)
+            client_kwargs["base_url"] = base_url
+        self._client = openai_cls(**client_kwargs)
         return self._client
 
-    def _response_model(self, prompt_type: str) -> type[BaseModel]:
-        return self._parser.response_model(prompt_type, getattr(self, "inputs", None))
+    def _response_model(self) -> type[BaseModel]:
+        return self._parser.response_model("generation", getattr(self, "inputs", None))
 
-    def _update_kwargs_with_reasoning(self, kwargs: Dict[str, Any], prompt_type: str) -> None:
+    def _update_kwargs_with_reasoning(self, kwargs: dict[str, Any]) -> None:
         temperature = getattr(self, "llm_temperature", None)
         model_name = kwargs.get("model", "")
         reasoning_models = ("gpt-5", "o1", "o3")
         if any(model_name.startswith(prefix) for prefix in reasoning_models):
-            reasoning_config = None
-            if prompt_type == "training":
-                reasoning_config = getattr(self, "training_reasoning", None)
-            else:
-                reasoning_config = getattr(self, "generating_reasoning", None)
+            reasoning_config = getattr(self, "generating_reasoning", None)
             if reasoning_config is None:
                 reasoning_config = getattr(self, "reasoning", None)
             if reasoning_config is not None:
@@ -68,7 +64,16 @@ class OpenAIClient(LLMClientBase):
             except (TypeError, ValueError):
                 pass
 
-    def send_request(self, prompt: str, context: Dict[str, Any] | None = None) -> Optional[str]:
+    def _schema_output_path(self) -> Path | None:
+        log_path = self.parameters.get("log_jsonl_path")
+        if not log_path:
+            return None
+        try:
+            return Path(log_path).parent / "schema_to_llm.json"
+        except TypeError:
+            return None
+
+    def send_request(self, prompt: str, context: dict[str, Any] | None = None) -> str | None:
         client = self._ensure_client()
         if context is None:
             raise ValueError("Context must be provided.")
@@ -76,14 +81,14 @@ class OpenAIClient(LLMClientBase):
         if context.get("fallback_prompt") is not None:
             prompt += context["fallback_prompt"]
 
-        prompt_type = "training" if context.get("is_training") else "generation"
+        prompt_type = "generation"
         prompt_instructions = context.get("prompt_instructions", "")
 
         model_name = getattr(self, "model", None)
         if not model_name:
             raise ValueError("Model name must be specified in client parameters.")
 
-        kwargs: Dict[str, Any] = {
+        kwargs: dict[str, Any] = {
             "instructions": prompt_instructions,
             "model": model_name,
             "input": prompt,
@@ -94,12 +99,18 @@ class OpenAIClient(LLMClientBase):
         if max_output_tokens is not None:
             kwargs["max_output_tokens"] = max_output_tokens
 
-        self._update_kwargs_with_reasoning(kwargs, prompt_type)
-        response_format: type[BaseModel] = self._response_model(prompt_type)
-        pydantic_schema = os.path.join(os.path.dirname(self.parameters.get('log_jsonl_path')), 'schema_to_llm.json')
-        schema_str = json.dumps(response_format.model_json_schema(), indent=2)
-        with open(pydantic_schema, 'w') as f:
-            f.write(schema_str)
+        self._update_kwargs_with_reasoning(kwargs)
+        response_format: type[BaseModel] = self._response_model()
+        schema_path = self._schema_output_path()
+        if schema_path is not None:
+            try:
+                schema_path.parent.mkdir(parents=True, exist_ok=True)
+                schema_path.write_text(
+                    json.dumps(response_format.model_json_schema(), indent=2),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
         try:
             resp = client.responses.parse(text_format=response_format, **kwargs)
         except Exception as exc:

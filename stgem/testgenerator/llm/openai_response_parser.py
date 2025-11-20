@@ -1,6 +1,7 @@
 import json
+from collections.abc import Iterable
 from functools import lru_cache
-from typing import Any, ClassVar, Dict, Iterable, Optional, Tuple
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, conlist, create_model, model_validator
 
@@ -8,10 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, conlist, cre
 class Strategy(BaseModel):
     model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
 
-    index: Optional[int] = Field(default=None, ge=0)
+    index: int | None = Field(default=None, ge=0)
     strategy: str = Field(..., min_length=1)
-    title: Optional[str] = None
-    rationale: Optional[str] = None
+    title: str | None = None
+    rationale: str | None = None
 
 
 class Strategies(BaseModel):
@@ -48,7 +49,11 @@ class OpenAIResponseParser:
 
     _REFUSAL_STATUSES = {"failed", "refused", "cancelled", "canceled"}
 
-    def response_model(self, prompt_type: str, inputs: Optional[Dict[str, Dict[str, Any]]] = None) -> type[BaseModel]:
+    def response_model(
+        self,
+        prompt_type: str,
+        inputs: dict[str, dict[str, Any]] | None = None,
+    ) -> type[BaseModel]:
         if prompt_type == "training":
             return Strategies
         return self._candidate_model_for_inputs(inputs)
@@ -68,7 +73,10 @@ class OpenAIResponseParser:
         return candidate_cls
 
     @classmethod
-    def _candidate_model_for_inputs(cls, inputs: Optional[Dict[str, Dict[str, Any]]]) -> type[BaseModel]:
+    def _candidate_model_for_inputs(
+        cls,
+        inputs: dict[str, dict[str, Any]] | None,
+    ) -> type[BaseModel]:
         if not inputs:
             raise ValueError("Input specifications must be provided to determine candidate model.")
 
@@ -100,7 +108,7 @@ class OpenAIResponseParser:
             )
 
         # === BUILD order-preserving key ===
-        key: Tuple[Tuple[str, int], ...] = tuple(
+        key: tuple[tuple[str, int], ...] = tuple(
             (name, control_points[name]) for name in inputs.keys()
         )
 
@@ -109,7 +117,9 @@ class OpenAIResponseParser:
 
     @staticmethod
     @lru_cache(maxsize=32)
-    def _candidate_model_for_inputs_cached(key: Tuple[Tuple[str, int], ...]) -> type[BaseModel]:
+    def _candidate_model_for_inputs_cached(
+        key: tuple[tuple[str, int], ...]
+    ) -> type[BaseModel]:
         class _Strict(BaseModel):
             model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
 
@@ -137,7 +147,7 @@ class OpenAIResponseParser:
         return candidate_for_inputs
 
     @staticmethod
-    def _as_dict(resp: Any) -> Dict[str, Any]:
+    def _as_dict(resp: Any) -> dict[str, Any]:
         if isinstance(resp, dict):
             return resp
         if hasattr(resp, "to_dict"):
@@ -149,7 +159,7 @@ class OpenAIResponseParser:
         raise TypeError(f"Unsupported response type: {type(resp).__name__}")
 
     @staticmethod
-    def _first_non_empty(items: Iterable[Any]) -> Optional[Any]:
+    def _first_non_empty(items: Iterable[Any]) -> Any | None:
         for item in items or []:
             if item not in (None, "", [], {}):
                 return item
@@ -197,7 +207,7 @@ class OpenAIResponseParser:
             return parsed
         return None
 
-    def _extract_text(self, resp: Any) -> Optional[str]:
+    def _extract_text(self, resp: Any) -> str | None:
         if hasattr(resp, "output_text"):
             text = getattr(resp, "output_text")
             if isinstance(text, str) and text.strip():
@@ -221,7 +231,11 @@ class OpenAIResponseParser:
         except Exception:
             return None
 
-    def _extract_response_metadata(self, resp: Any, text_override: Optional[str] = None) -> Dict[str, Any]:
+    def _extract_response_metadata(
+        self,
+        resp: Any,
+        text_override: str | None = None,
+    ) -> dict[str, Any]:
         text = text_override if text_override is not None else (self._extract_text(resp) or "")
         data = self._as_dict(resp)
         metadata = {
@@ -244,7 +258,7 @@ class OpenAIResponseParser:
             cleaned["raw_text"] = text
         return cleaned
 
-    def _detect_refusal(self, data: Dict[str, Any]) -> Optional[str]:
+    def _detect_refusal(self, data: dict[str, Any]) -> str | None:
         status = str(data.get("status", "")).lower()
         if status in self._REFUSAL_STATUSES:
             return str(data.get("error") or data.get("status_details") or status)
@@ -270,10 +284,10 @@ class OpenAIResponseParser:
                         return str(refusal)
         return None
 
-    def _normalize_training_payload(self, payload: Any) -> Dict[str, str]:
+    def _normalize_training_payload(self, payload: Any) -> dict[str, str]:
         strategies: list[Strategy] = []
 
-        def coerce_strategy(item: Any) -> Optional[Strategy]:
+        def coerce_strategy(item: Any) -> Strategy | None:
             if item is None:
                 return None
             if isinstance(item, Strategy):
@@ -314,7 +328,7 @@ class OpenAIResponseParser:
         if not strategies:
             raise RuntimeError("LLM response did not include any training strategies.")
 
-        normalized: Dict[str, str] = {}
+        normalized: dict[str, str] = {}
         used_keys: set[str] = set()
         for idx, strat in enumerate(strategies, start=1):
             key_idx = strat.index if strat.index and strat.index > 0 else idx
@@ -326,7 +340,11 @@ class OpenAIResponseParser:
             used_keys.add(key)
         return normalized
 
-    def _coerce_candidate(self, payload: Any, expected_dimension: Optional[int] = None) -> Optional[Candidate]:
+    def _coerce_candidate(
+        self,
+        payload: Any,
+        expected_dimension: int | None = None,
+    ) -> Candidate | None:
         model_cls: type[Candidate] = (
             self._candidate_model_for_dimension(expected_dimension)
             if expected_dimension is not None
@@ -365,8 +383,8 @@ class OpenAIResponseParser:
     def _normalize_generation_payload(
         self,
         payload: Any,
-        inputs: Optional[Dict[str, Dict[str, Any]]],
-    ) -> Optional[Dict[str, Any]]:
+        inputs: dict[str, dict[str, Any]] | None,
+    ) -> dict[str, Any] | None:
         expected_dimension = len(inputs) if inputs else None
         candidate = self._coerce_candidate(payload, expected_dimension)
         if candidate is None:
@@ -389,9 +407,9 @@ class OpenAIResponseParser:
         self,
         resp: Any,
         prompt_type: str,
-        inputs: Optional[Dict[str, Dict[str, Any]]] = None,
-    ) -> Tuple[Optional[str], Dict[str, Any], Optional[str]]:
-        metadata: Dict[str, Any] = {}
+        inputs: dict[str, dict[str, Any]] | None = None,
+    ) -> tuple[str | None, dict[str, Any], str | None]:
+        metadata: dict[str, Any] = {}
         try:
             data = self._as_dict(resp)
         except Exception as exc:

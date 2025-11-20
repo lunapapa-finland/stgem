@@ -1,67 +1,101 @@
-import time
-import os
-import json
+from __future__ import annotations
+
 import ast
-from typing import List, Dict, Any, Tuple, Optional
+import time
+from typing import Any
+
 import numpy as np
-from stgem.limit import Limit
-from stgem.search import SearchSpace
-from stgem.monitor.stl import STLRobustness as Goal
-from stgem.sut import SystemUnderTest
+import pandas as pd
 
 from stgem import logging
-from stgem.search import SearchSpace
-from stgem.testgenerator.llm.factory import make_client
-
-from stgem.testgenerator import TestGenerator
-from stgem.testsuitegenerator.parameters import get_LLM_parameters
-from stgem.testgenerator.llm.promptbuilder import PromptBuilder
-from stgem.testgenerator.llm.policyrules import PolicyRules
-from stgem.testgenerator.llm.default_client import LLM_Client
-import random
-import pandas as pd
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
+from stgem.limit import Limit
+from stgem.monitor.stl import STLRobustness as Goal
+from stgem.search import SearchSpace
+from stgem.sut import SystemUnderTest
+from stgem.testgenerator import TestGenerator
+from stgem.testgenerator.llm.factory import make_client
+from stgem.testgenerator.llm.promptbuilder import PromptBuilder
+from stgem.testsuitegenerator.llm.configuration import PromptParameters
+from stgem.testsuitegenerator.llm.constants import (
+    LINEAGE_ARM_LABEL,
+    SEMANTICS_ARM_LABEL,
+    LINEAGE_PROMPT_TRACK,
+    SEMANTICS_PROMPT_TRACK,
+    is_llm_arm_label,
+)
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 
 class LLM_as_Generator(TestGenerator):
     # The default parameters will be fetched via the function get_parameters.
     default_parameters = {}
-    def __init__(self, 
-                 generator_parameters: Dict[str, Any] = None,
-                 client_parameters: Dict[str, Any] = None,
-                 prompt_parameters: Dict[str, Any] = None):
+    def __init__(
+        self,
+        generator_parameters: dict[str, Any] | None = None,
+        client_parameters: dict[str, Any] | None = None,
+        prompt_parameters: dict[str, Any] | PromptParameters | None = None,
+    ):
         if generator_parameters is None:
-            generator_parameters = get_LLM_parameters("default")["generator_parameters"]
+            defaults = get_LLM_parameters("default")
+            generator_parameters = defaults["generator_parameters"]
+            client_parameters = client_parameters or defaults.get("client_parameters")
+            prompt_parameters = prompt_parameters or defaults.get("prompt_parameters")
+
         super().__init__(parameters=generator_parameters)
 
-        self.client_parameters = client_parameters
-        self.prompt_parameters = prompt_parameters
+        self.client_parameters = dict(client_parameters or {})
+
+        escape_policy = dict(self.parameters.get("escape_policy", {}))
+        duplicate_filter_cfg = dict(self.parameters.get("duplicate_filter", {}))
+
+        if isinstance(prompt_parameters, PromptParameters):
+            self.prompt_config = prompt_parameters
+            prompt_payload = prompt_parameters.to_dict()
+        else:
+            prompt_parameters = prompt_parameters or {}
+            self.prompt_config = PromptParameters.from_dict(prompt_parameters)
+            prompt_payload = self.prompt_config.to_dict()
+
+        prompt_escape_policy = dict(prompt_payload.pop("escape_policy", {}) or {})
+        if prompt_escape_policy:
+            for key, value in prompt_escape_policy.items():
+                escape_policy.setdefault(key, value)
+
+        if escape_policy:
+            prompt_payload["escape_policy"] = dict(escape_policy)
+
+        self.escape_policy = escape_policy
+        self.duplicate_filter = duplicate_filter_cfg
+        self.prompt_parameters = prompt_payload
+
         self.mode = "llm_as_generator"
+        self.arm_label = LINEAGE_ARM_LABEL
+        self.active_arm_label = self.arm_label
 
         self.prompt_builder = PromptBuilder(parameters=self.prompt_parameters)
         # Instantiate client via factory (supports default/openai/etc.) or use injected client
         self.client = make_client(self.client_parameters)
 
-        self.input_features: Dict[str, Dict[str, Any]] = {}
-        self.output_features: Dict[str, Dict[str, Any]] = {}
-        self.limit : Optional[Limit] = None
-        self.sut : Optional[SystemUnderTest] = None
-        self.goal : Optional[Goal] = None
-        self.goal_str : str = None
-        self.limit_str : str = None
+        self.input_features: dict[str, dict[str, Any]] = {}
+        self.output_features: dict[str, dict[str, Any]] = {}
+        self.limit: Limit | None = None
+        self.sut: SystemUnderTest | None = None
+        self.goal: Goal | None = None
+        self.goal_str: str | None = None
         self.robustness_threshold: float = 0.0
-        self.search_space : Optional[SearchSpace] = None
-        self.policy_rules = None
-        self.training_patience: int = None
-        self.n_no_improve: int = None
+        self.search_space: SearchSpace | None = None
+        self.training_patience: int | None = None
+        self.n_no_improve: int | None = None
         self.stl_equation: str | None = None
         self.output_resample_frequency: float | None = None
         self.test_duration: float = 0.0
         # duplicate rejection tuning to discourage microscopic retries during stagnation
-        self.duplicate_close_atol: float = float(self.parameters.get("duplicate_close_atol", 1e-4))
-        self.duplicate_close_rtol: float = float(self.parameters.get("duplicate_close_rtol", 1e-6))
+        self.duplicate_close_atol = float(self.duplicate_filter.get("atol", 1e-4))
+        self.duplicate_close_rtol = float(self.duplicate_filter.get("rtol", 1e-6))
+        patience_value = self.duplicate_filter.get("patience", 6)
         try:
-            self.duplicate_close_patience: int = int(self.parameters.get("duplicate_close_patience", 6))
+            self.duplicate_close_patience = int(patience_value)
         except (TypeError, ValueError):
             self.duplicate_close_patience = 6
 
@@ -94,141 +128,90 @@ class LLM_as_Generator(TestGenerator):
         for feature in self.sut.new_ifv():
             if not isinstance(feature, PiecewiseConstantSignal):
                 raise ValueError("Currently only PiecewiseConstantSignal features are supported in LLM_as_Generator.")
-            else:
-                self.input_features[feature.name] = {
-                    "type": feature.__class__.__name__, 
-                    "min": float(feature._min_value),
-                    "max": float(feature._max_value),
-                    "control_point": feature._N_control_points,
-                    "duration": sum(feature._piece_durations),
-                    "piece_durations": feature._piece_durations,
-                }
-            test_duration = sum(feature._piece_durations)
-            self.test_duration = max(test_duration, self.test_duration)
-            
 
-        for feature in self.sut.new_ofv(): 
+            piece_durations = feature._piece_durations
+            total_duration = sum(piece_durations)
+            self.input_features[feature.name] = {
+                "type": feature.__class__.__name__,
+                "min": float(feature._min_value),
+                "max": float(feature._max_value),
+                "control_point": feature._N_control_points,
+                "duration": total_duration,
+                "piece_durations": piece_durations,
+            }
+            self.test_duration = max(total_duration, self.test_duration)
+
+        for feature in self.sut.new_ofv():
             if not isinstance(feature, Signal):
                 raise ValueError("Currently only Signal features are supported in LLM_as_Generator.")
-            else:
-                self.output_features[feature.name] = {
-                    "type": feature.__class__.__name__, 
-                    "min": feature._min_value,
-                    "max": feature._max_value,
-                    # "resampling_frequency_in_hz": self.output_resample_frequency
-                }
-            
+
+            self.output_features[feature.name] = {
+                "type": feature.__class__.__name__,
+                "min": feature._min_value,
+                "max": feature._max_value,
+            }
 
         # set up prompt builder and client
-        self.prompt_builder.setup(inputs=self.input_features, outputs=self.output_features, goal=self.goal_str, 
-                                  limit=self.limit, robustness_threshold=self.robustness_threshold, mode=self.mode,
-                                  training_patience=self.training_patience, stl_equation=self.stl_equation, output_resample_frequency=self.output_resample_frequency, test_duration=self.test_duration)
-        self.client.setup(prompt_builder=self.prompt_builder, input_features=self.input_features, output_features=self.output_features)
+        self.prompt_builder.setup(
+            inputs=self.input_features,
+            outputs=self.output_features,
+            goal=self.goal_str,
+            limit=self.limit,
+            robustness_threshold=self.robustness_threshold,
+            mode=self.mode,
+            training_patience=self.training_patience,
+            stl_equation=self.stl_equation,
+            output_resample_frequency=self.output_resample_frequency,
+            test_duration=self.test_duration,
+        )
+        self.client.setup(
+            prompt_builder=self.prompt_builder,
+            input_features=self.input_features,
+            output_features=self.output_features,
+        )
 
 
     def train_on_search_space(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None):
-        return self.train(internal_history=internal_history, remaining=remaining)
+            raise NotImplementedError("No training is needed for LLM_as_Generator")
 
     def train(self, internal_history: pd.DataFrame | None = None, remaining: float = 1.0):
 
-        performance = {}
-        time_start = time.perf_counter()
-        logging.debug("Training the LLM model...")
+            raise NotImplementedError("No training is needed for LLM_as_Generator")
 
-        # Read prior strategies from version log if available (last few entries)
-        try:
-            log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
-        except Exception:
-            pass
+    def set_active_arm_label(self, label: str | None) -> None:
+        if label is None:
+            self.active_arm_label = self.arm_label
+            return
+        cleaned = str(label).strip()
+        if is_llm_arm_label(cleaned):
+            self.active_arm_label = cleaned
+        else:
+            self.active_arm_label = self.arm_label
 
-        training_prompt = self.prompt_builder.build_llm_as_generator_training_prompt(internal_history=internal_history, log_path=log_path)
-        prompt_instructions = self.prompt_builder.load_prompt_instruction_from_llm_as_generator_training_stage()
+    def _prompt_track_for_active_arm(self) -> str:
+        if str(self.active_arm_label).strip().lower() == SEMANTICS_ARM_LABEL.lower():
+            return SEMANTICS_PROMPT_TRACK
+        return LINEAGE_PROMPT_TRACK
 
-        fallback_prompt = None
-        strat_obj = None
+    def generate_next(
+        self,
+        remaining: float = 1.0,
+        internal_history: pd.DataFrame | None = None,
+        *,
+        prompt_track: str | None = None,
+    ) -> tuple[FeatureVector, float, dict[str, Any]]:
+        assert self.search_space is not None and self.search_space.input_vector
+        effective_track = (prompt_track or self._prompt_track_for_active_arm()).strip().lower()
+        nv, estimate, performance = self._generate_next(
+            remaining=remaining,
+            internal_history=internal_history,
+            prompt_track=effective_track,
+        )
 
-        while True:
-            context = {
-                "is_training": True,
-                "generator": self.__class__.__name__,
-                "prompt_instructions": prompt_instructions,
-                "fallback_prompt": fallback_prompt,
-            }
-            # Reset fallback so we only reuse it when we explicitly set a new one below.
-            fallback_prompt = None
-            try:
-                response = self.client.send_request(training_prompt, context=context)
-            except RuntimeError as exc:
-                logging.warning("LLM training request failed: %s", exc)
-                fallback_prompt = (
-                    "\nAlert: your previous strategy update could not be processed. "
-                    "Review the constraints and provide a valid JSON object containing updated strategies."
-                )
-                continue
+        feature_vector = self.search_space.new_ifv()
+        feature_vector.set(list(nv.values()))
 
-            if response is None:
-                fallback_prompt = (
-                    "\nAlert: your previous strategy update was not valid. "
-                    "Respond with a JSON object where each key is of the form 'strategyN' and the value is the suggested strategy text."
-                )
-                continue
-
-            try:
-                strat_obj = self.client.parse_search_strategy_response(response)
-            except ValueError as exc:
-                logging.warning("Failed to parse strategy response: %s", exc)
-                fallback_prompt = (
-                    "\nAlert: the last response was not valid JSON. Provide a JSON object with keys like 'strategy1', 'strategy2', ..."
-                )
-                continue
-            break
-
-        self.prompt_builder.searching_strategy = json.dumps(strat_obj, ensure_ascii=False)
-
-
-        # Version log the strategy change
-        try:
-            # Use client-resolved per-run path for strategy versioning logs
-            log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
-            if log_path:
-                # Ensure directory exists
-                try:
-                    import os
-                    dname = os.path.dirname(log_path)
-                    if dname and not os.path.exists(dname):
-                        os.makedirs(dname, exist_ok=True)
-                except Exception:
-                    pass
-                rec = {
-                    "ts": time.time(),
-                    "run_id": getattr(self.client, "parameters", {}).get("run_id"),
-                    "event": "strategy_update",
-                    # Store as dict when available to make JSONL parsing robust
-                    "strategy": strat_obj if isinstance(strat_obj, dict) else self.prompt_builder.searching_strategy,
-                    "history_size": len(internal_history),
-                }
-                with open(log_path, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        except Exception:
-            pass
-
-        performance["training_time"] = time.perf_counter() - time_start
-        performance["strategies"] = self.prompt_builder.searching_strategy
-
-        return performance
-
-    def generate_next(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[FeatureVector, float]:
-        assert self.search_space.input_vector
-        nv, estimate, performance = self._generate_next(remaining=remaining, internal_history=internal_history)
-
-        v = self.search_space.new_ifv()
-
-        nested_nv = []
-        for key, value in nv.items():
-            nested_nv.append(value)
-        v.set(nested_nv)
-
-        return v, estimate, performance
+        return feature_vector, estimate, performance
     
     def _is_candidate_in_history(
         self,
@@ -327,79 +310,120 @@ class LLM_as_Generator(TestGenerator):
         return violating_keys
 
 
-    def _generate_next(self, remaining: float = 1.0, internal_history: pd.DataFrame | None = None) -> tuple[np.array, float]:
-
+    def _client_parameter(self, key: str, default: Any | None = None) -> Any | None:
         try:
-            log_path = (self.client.parameters.get("strategy_version_log_full_path") if hasattr(self, "client") and hasattr(self.client, "parameters") else None)
+            parameters = getattr(self.client, "parameters", {})
         except Exception:
-            pass
+            return default
+        return parameters.get(key, default)
 
-        performance = {}
-        time_start = time.perf_counter()
-        logging.debug("Asking LLM for next output...")
-        generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt(internal_history=internal_history, log_path=log_path)
-        fallback_prompt = None
-        candidate_test = None
-        estimated_objective = 0.0
-        reason = ""
-        fallback_attempt_count = 0
-        fallback_attempt_reason: str | None = None
+    def _analyze_generation_history(
+        self,
+        internal_history: pd.DataFrame | None,
+    ) -> tuple[bool, int | None, int | None, pd.Series | None]:
+        if not isinstance(internal_history, pd.DataFrame) or internal_history.empty:
+            return False, None, None, None
 
         escape_prompt_active = False
         escape_lineage_target: int | None = None
         required_lineage_parent: int | None = None
         last_generation: pd.Series | None = None
-        if (
-            internal_history is not None
-            and isinstance(internal_history, pd.DataFrame)
-            and not internal_history.empty
-        ):
-            try:
-                generation_rows = internal_history[internal_history["type"] == "generation"]
-                if not generation_rows.empty:
-                    last_generation = generation_rows.iloc[-1]
-                    anchor_step = self.prompt_builder._latest_llm_lineage_step(internal_history)
-                    if anchor_step is not None:
-                        try:
-                            required_lineage_parent = int(anchor_step)
-                        except Exception:
-                            required_lineage_parent = None
-                    escape_prompt_active = bool(last_generation.get("escape_cycle_needs_prompt"))
-                    if escape_prompt_active:
-                        try:
-                            candidate_escape = self.prompt_builder._calculate_escape_lineage_step(internal_history)
-                        except Exception:
-                            candidate_escape = None
-                        if isinstance(candidate_escape, int) and candidate_escape > 0:
-                            escape_lineage_target = candidate_escape
-                            required_lineage_parent = candidate_escape
-            except Exception:
-                escape_prompt_active = False
-                escape_lineage_target = None
-                required_lineage_parent = None
 
-        allow_close_duplicates = False
+        try:
+            generation_rows = internal_history[internal_history["type"] == "generation"]
+            if generation_rows.empty:
+                return False, None, None, None
+
+            last_generation = generation_rows.iloc[-1]
+            anchor_step = self.prompt_builder._latest_llm_lineage_step(internal_history)
+            if anchor_step is not None:
+                try:
+                    required_lineage_parent = int(anchor_step)
+                except Exception:
+                    required_lineage_parent = None
+
+            escape_prompt_active = bool(last_generation.get("escape_cycle_needs_prompt"))
+            if escape_prompt_active:
+                try:
+                    candidate_escape = self.prompt_builder._calculate_escape_lineage_step(internal_history)
+                except Exception:
+                    candidate_escape = None
+                if isinstance(candidate_escape, int) and candidate_escape > 0:
+                    escape_lineage_target = candidate_escape
+                    required_lineage_parent = candidate_escape
+
+            return escape_prompt_active, escape_lineage_target, required_lineage_parent, last_generation
+        except Exception:
+            return False, None, None, None
+
+    def _should_allow_close_duplicates(
+        self,
+        escape_prompt_active: bool,
+        last_generation: pd.Series | None,
+    ) -> bool:
         if escape_prompt_active:
-            allow_close_duplicates = True
-        elif last_generation is not None:
-            streak_val = last_generation.get("no_improve_streak")
-            try:
-                if pd.notna(streak_val) and float(streak_val) >= float(self.duplicate_close_patience):
-                    allow_close_duplicates = True
-            except Exception:
-                allow_close_duplicates = allow_close_duplicates or False
+            return True
+        if last_generation is None:
+            return False
+
+        streak_val = last_generation.get("no_improve_streak")
+        try:
+            return pd.notna(streak_val) and float(streak_val) >= float(self.duplicate_close_patience)
+        except Exception:
+            return False
+
+
+    def _generate_next(
+        self,
+        remaining: float = 1.0,
+        internal_history: pd.DataFrame | None = None,
+        *,
+        prompt_track: str,
+    ) -> tuple[dict[str, Any], float, dict[str, Any]]:
+
+        prompt_track = (prompt_track or LINEAGE_PROMPT_TRACK).strip().lower()
+        semantics_mode = prompt_track == SEMANTICS_PROMPT_TRACK
+
+        performance: dict[str, Any] = {}
+        time_start = time.perf_counter()
+        logging.debug("Asking LLM for next output...")
+        generate_next_prompt = self.prompt_builder.build_llm_as_generator_generation_prompt(
+            internal_history=internal_history,
+            prompt_track=prompt_track,
+        )
+
+        fallback_prompt = None
+        fallback_attempt_count = 0
+        fallback_attempt_reason: str | None = None
+        candidate_test: dict[str, Any] | None = None
+        estimated_objective = 0.0
+        reason: Any = ""
+        lineage_step = 0
+
+        (
+            escape_prompt_active,
+            escape_lineage_target,
+            required_lineage_parent,
+            last_generation,
+        ) = self._analyze_generation_history(internal_history)
+        if semantics_mode:
+            escape_prompt_active = False
+            escape_lineage_target = None
+            required_lineage_parent = None
+        allow_close_duplicates = self._should_allow_close_duplicates(escape_prompt_active, last_generation)
+
+        has_history = isinstance(internal_history, pd.DataFrame) and not internal_history.empty
+        history_len = len(internal_history) if has_history else 0
 
         while True:
             ctx = {
-                "is_training": False,
                 "generator": self.__class__.__name__,
                 "dimension": len(self.input_features),
-                "max_step": len(internal_history) if internal_history is not None else 0,
+                "max_step": history_len,
                 "fallback_prompt": fallback_prompt,
                 "fallback_attempt_count": fallback_attempt_count,
                 "fallback_attempt_reason": fallback_attempt_reason,
             }
-            # Clear fallback so we only append it again if we explicitly set one.
             fallback_prompt = None
 
             try:
@@ -434,13 +458,6 @@ class LLM_as_Generator(TestGenerator):
 
             candidate_test, estimated_objective, lineage_step, reason = self._candidate_validation(next_obj)
 
-            has_history = (
-                internal_history is not None
-                and isinstance(internal_history, pd.DataFrame)
-                and not internal_history.empty
-            )
-            history_len = len(internal_history) if has_history else 0
-
             if not has_history and lineage_step != 0:
                 fallback_prompt = (
                     "\nAlert: with no prior evaluations in the history, you must set 'lineage_step' to 0. Revise your suggestion accordingly and respond with a valid JSON payload according to schema."
@@ -449,7 +466,7 @@ class LLM_as_Generator(TestGenerator):
                 fallback_attempt_count += 1
                 continue
 
-            if has_history and lineage_step == 0:
+            if not semantics_mode and has_history and lineage_step == 0:
                 fallback_prompt = (
                     "\nAlert: lineage step 0 is reserved for the very first test. Provide a positive lineage step referencing an existing evaluation and respond with a valid JSON payload according to schema."
                 )
@@ -466,7 +483,12 @@ class LLM_as_Generator(TestGenerator):
                 fallback_attempt_count += 1
                 continue
 
-            if escape_prompt_active and escape_lineage_target is not None and lineage_step != escape_lineage_target:
+            if (
+                not semantics_mode
+                and escape_prompt_active
+                and escape_lineage_target is not None
+                and lineage_step != escape_lineage_target
+            ):
                 fallback_prompt = (
                     "\nAlert: the current escape cycle mandates lineage step "
                     f"{escape_lineage_target}. Update your suggestion so it builds on that lineage and respond with a valid JSON payload according to schema."
@@ -476,7 +498,8 @@ class LLM_as_Generator(TestGenerator):
                 continue
 
             if (
-                has_history
+                not semantics_mode
+                and has_history
                 and not escape_prompt_active
                 and required_lineage_parent is not None
                 and lineage_step != required_lineage_parent
@@ -536,10 +559,18 @@ class LLM_as_Generator(TestGenerator):
         if blocked_steps:
             performance["pruned_steps"] = sorted(int(step) for step in blocked_steps)
 
+        if candidate_test is None:
+            raise RuntimeError("LLM generator failed to produce a candidate test input.")
+
+        if semantics_mode:
+            performance["prompt_track"] = SEMANTICS_PROMPT_TRACK
+        else:
+            performance["prompt_track"] = LINEAGE_PROMPT_TRACK
+
         return candidate_test, estimated_objective, performance
 
 
-    def _candidate_validation(self, next_obj: dict) -> Tuple[np.array, float, str, dict[str, Any]]:
+    def _candidate_validation(self, next_obj: dict) -> tuple[dict[str, Any], float, int, Any]:
         if len(next_obj["input"]) != len(self.input_features):
             raise ValueError(f"LLM generated input dimension {len(next_obj['input'])} does not match expected dimension {len(self.input_features)}.")
         if next_obj['lineage_step'] is None or not isinstance(next_obj['lineage_step'], int) or next_obj['lineage_step'] < 0:

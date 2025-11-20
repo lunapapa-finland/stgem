@@ -569,48 +569,104 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
 
 
 def get_LLM_parameters(identifier, execution_budget=None):
+    """Return preset LLM-based generator parameters.
+
+    Supported identifier formats:
+        * default_<token>_<RandomSearchMethod> → mock LLM with arm token combination, RandomSearchMethod must be uniform.
+        * openai_<model>_<effort>_<token>_<RandomSearchMethod> → Real(openai) LLM with arm token combination, RandomSearchMethod must be uniform.
+
+    Tokens map to arms as follows:
+        rsl: Random + Lineage + Semantics
+        r:   Random only
+        s:   Semantics only
+        l:   Lineage only
+        rs:  Random + Semantics
+        rl:  Random + Lineage
+        sl:  Semantics + Lineage
+
+    A ValueError is raised if the identifier deviates from these patterns.
+    """
 
     if execution_budget is None:
         execution_budget = 1000 # Default budget
     elif execution_budget is not None and execution_budget < 1:
         raise ValueError("The execution budget must be positive.")
 
-    # Parse identifier
-    if "_" in identifier:
-        identifier_list = identifier.split("_")
-        if identifier_list[-1] in ["uniform"]:
-            random_search = identifier_list[-1]
-            model_info = identifier_list[:-1]
-            random_search = random_search.lower()
-        else:
-            raise ValueError("Last part of identifier currently must be 'uniform'.")
-    elif identifier == "default":
-        model_info = None
-        random_search = "uniform"
-    else: 
+    # Parse identifier and collect arm token/random-search settings.
+    allowed_tokens = {"rsl", "s", "l", "r", "rs", "rl", "sl"}
+    allowed_tokens_display = ", ".join(sorted(allowed_tokens))
+    model_info: list[str] | None = None
+    random_search = None
+    arm_token = None
+
+    ident_lower = identifier.lower()
+    if ident_lower.startswith("default_"):
+        parts = identifier.split("_")
+        if len(parts) != 3:
+            raise ValueError(
+                "Expected identifier 'default_<token>_<RandomSearchMethod>' with exactly three segments."
+            )
+        _, token, search_method = parts
+        token_lower = token.lower()
+        search_lower = search_method.lower()
+        if token_lower not in allowed_tokens:
+            raise ValueError(
+                f"Unknown EXP3 arm token '{token}'. Allowed tokens: {allowed_tokens_display}."
+            )
+        if search_lower != "uniform":
+            raise ValueError(
+                "Only 'uniform' is supported for RandomSearchMethod in default identifiers."
+            )
+        arm_token = token_lower
+        random_search = search_lower
+    elif ident_lower.startswith("openai_"):
+        parts = identifier.split("_")
+        if len(parts) != 5:
+            raise ValueError(
+                "Expected identifier 'openai_<model>_<effort>_<token>_uniform' with exactly five segments."
+            )
+        _, model, effort, token, search_method = parts
+        token_lower = token.lower()
+        search_lower = search_method.lower()
+        if token_lower not in allowed_tokens:
+            raise ValueError(
+                f"Unknown EXP3 arm token '{token}'. Allowed tokens: {allowed_tokens_display}."
+            )
+        if search_lower != "uniform":
+            raise ValueError("Only 'uniform' is supported as the random-search method.")
+        model_info = ["openai", model, effort]
+        arm_token = token_lower
+        random_search = search_lower
+    else:
         raise ValueError("identifier is in wrong format.")
     
 
-
-    # lhs_samples = int(random_search_proportion * execution_budget) + 1 # +1 to ensure at least one sample
-
-    # --- Generator parameters (local policy / sampler knobs) ---
+    # --- Generator parameters (local sampler knobs) ---
     generator_parameters = {
-        # LLM Generation Mode, strict means the there will be two phases for training and generating, relaxed means there will be only one phase for both training and generating.
-        "llm_generation_configuration":{
-            "mode": "relaxed", # or "relaxed"
-            "strict": {
-                "training_patience": 10, # in strict mode, with the min robustness going down, the probability of using LLM as generator goes up,
-                                        # but with consecutive training_patience times of no improvement in regards to min robustness, the LLM is asked to update the generation policy.
-            },
-            "relaxed": {
-                 # in relaxed mode, there is only one phase for both training and generating, and reasoning attached to each test is will be recorded and send back to LLM per iteration.
-            },
+        # LLM generation mode (only "generating" is supported).
+        "llm_generation_configuration": {
+            "mode": "generating",
         },
         # Duplicate filter: numeric closeness guard triggered on stagnation/escape.
-        "duplicate_close_atol": 1e-4,
-        "duplicate_close_rtol": 1e-6,
-        "duplicate_close_patience": 6,
+        "duplicate_filter": {
+            "atol": 1e-4,
+            "rtol": 1e-6,
+            "patience": 6,
+        },
+        # Escape policy: weights and heuristics that steer lineage exploration.
+        "escape_policy": {
+            "escape_rank_weight": 1.0,
+            "escape_descendant_weight": 0.2,
+            "escape_recency_weight": 0.0,
+            "escape_random_bonus": -2.0,
+            "escape_random_tolerance": 0.01,
+            "escape_similarity_threshold": 0.02,
+            "escape_similarity_penalty": 1.0,
+            "escape_best_distance_weight": -0.5,
+            "escape_no_improve_weight": 0.05,
+            "escape_retry_penalty": 1.0,
+            "escape_random_override": True,
+        },
     }
 
     # --- Client parameters (LLM API communication & logging) ---
@@ -628,9 +684,6 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "top_p": 0.0,
         "frequency_penalty": 0.0,
         "presence_penalty": 0.0,
-        "training_reasoning": {
-            "effort": "medium"
-        },
         "generating_reasoning": {
             "effort": "low"
         },
@@ -639,14 +692,10 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "log_base_dir": "./runs",
         # Logging: interactions log filename (inside the run_id directory by default)
         "interaction_log_filename": "llm_interactions.jsonl",
-        # Logging: version filenames (resolved to full paths with run_id at setup time)
-        "strategy_version_log_filename": "llm_strategy_versions.jsonl",
         # Logging: organize logs under <log_base_dir>/<run_id>/ by default
         "use_uuid_subdir": True,
         # Logging: supply a fixed run_id (UUID string) or leave None to auto-generate
         "run_id": None,
-        # Client/API: for reasoning with a vector of inputs
-        "reason_words_limit": 20,
     }
 
     # --- Prompt parameters (prompt building & constraint summaries) ---
@@ -655,15 +704,6 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "yaml_path": "./stgem/testgenerator/llm/config/prompt_builder.yaml",
         # Prompt: cap the number of words the model may use in the 'reason' field per candidate
         "reason_words_limit": 20,
-        # Prompt: escape-anchor selection weights (PromptBuilder fallbacks use these defaults)
-        "escape_rank_weight": 1.0,
-        "escape_descendant_weight": 0.2,
-        "escape_recency_weight": 0,
-        "escape_random_bonus": -2.0,
-        "escape_random_tolerance": 0.01,
-        "escape_similarity_threshold": 0.02,
-        "escape_similarity_penalty": 1.0,
-        "escape_best_distance_weight": -0.5,
     }
 
     
@@ -680,6 +720,63 @@ def get_LLM_parameters(identifier, execution_budget=None):
         })
     else:
         pass
+    allowed_arm_sets = {
+        "rsl": {
+            "RandomGenerator": True,
+            "LLM_as_Generator_Lineage": True,
+            "LLM_as_Generator_Semantics": True,
+        },
+        "r": {
+            "RandomGenerator": True,
+            "LLM_as_Generator_Lineage": False,
+            "LLM_as_Generator_Semantics": False,
+        },
+        "s": {
+            "RandomGenerator": False,
+            "LLM_as_Generator_Lineage": False,
+            "LLM_as_Generator_Semantics": True,
+        },
+        "l": {
+            "RandomGenerator": False,
+            "LLM_as_Generator_Lineage": True,
+            "LLM_as_Generator_Semantics": False,
+        },
+        "rs": {
+            "RandomGenerator": True,
+            "LLM_as_Generator_Lineage": False,
+            "LLM_as_Generator_Semantics": True,
+        },
+        "rl": {
+            "RandomGenerator": True,
+            "LLM_as_Generator_Lineage": True,
+            "LLM_as_Generator_Semantics": False,
+        },
+        "sl": {
+            "RandomGenerator": False,
+            "LLM_as_Generator_Lineage": True,
+            "LLM_as_Generator_Semantics": True,
+        },
+    }
+
+    if arm_token not in allowed_arm_sets:
+        allowed_list = ", ".join(sorted(allowed_arm_sets))
+        raise ValueError(
+            f"Unknown EXP3 arm token '{arm_token}'. Allowed values: {allowed_list}."
+        )
+
+    arm_enabled = allowed_arm_sets[arm_token].copy()
+
+    exp3_arm_defaults = [
+        ("RandomGenerator", 1.0),
+        ("LLM_as_Generator_Lineage", 1.0),
+        ("LLM_as_Generator_Semantics", 1.0),
+    ]
+    exp3_arms: list[str] = []
+    exp3_weights: list[float] = []
+    for label, weight in exp3_arm_defaults:
+        if arm_enabled.get(label, False):
+            exp3_arms.append(label)
+            exp3_weights.append(weight)
 
 
     # --- TSG-level parameters (orchestration & training cadence) ---
@@ -688,17 +785,13 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # TSG: 
         "execution_budget": execution_budget,
         "random_search": random_search,
-        "generator_type": "LLM_as_Generator",  # or "LLM_as_Policy_Updater"
+        "generator_type": "LLM_as_Generator",  # Only generating mode is supported.
         "generator_selection_strategy": "EXP3", # "EXP3" or "MINROBUSTNESS"
 
         # ── EXP3: balance LLM vs Random via multi-armed bandit ──
-        "exp3_arms": ["RandomGenerator", "LLM_as_Generator"],  # PURPOSE: define arm order.
-                                                            # RANGE: list[str], keep "RandomGenerator" and "LLM_as_Generator".
-                                                            # EFFECT: All EXP3 arrays (weights, priors) MUST follow this order.
-
-        "exp3_weight": [1.0, 1.0],  # PURPOSE: initial arm weights (order must match exp3_arms → [Random, LLM]).
-                                    # RANGE: positive floats; e.g., [1.0,1.0] or slight tilt like [1.0,1.2].
-                                    # EFFECT: Higher initial LLM weight biases early selection to LLM; neutral = equal start.
+        "exp3_arms": exp3_arms,  # PURPOSE: define arm order (identifier flags can ablate arms, e.g. '_nosemantics').
+                                  # RANGE: list[str], ensure any custom arm order matches exp3_weight.
+        "exp3_weight": exp3_weights,  # PURPOSE: initial arm weights (kept in sync with exp3_arms).
 
         "exp3_gamma": None,         # PURPOSE: override exploration mix; None keeps the adaptive closed-form default.
                                     # RANGE: 0.0–1.0 or None for adaptive calculation.
@@ -752,7 +845,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # RANGE: 0.1–0.5 typical.
                 # EFFECT: Lower scale penalises complacency; higher keeps rewards closer to normal.
 
-        "exp3_stagnation_force_random": True,  # PURPOSE: force a Random draw once stagnation patience is exceeded.
+        "exp3_stagnation_force_random": False,  # PURPOSE: force a Random draw once stagnation patience is exceeded.
                 # RANGE: {True, False}.
                 # EFFECT: When True, guarantees an exploratory sample as soon as stagnation triggers.
 
@@ -806,7 +899,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
 
         "exp3_window_shrink_target": "auto",  # PURPOSE: distance-to-τ cutoff for near-threshold mode (number or "auto").
                         # RANGE: float > 0 for fixed cutoff, or "auto" to infer from observed robustness scale.
-                        # EFFECT: Automatic mode adapts to per-run robustness magnitude via running IQR/std; fixed values keep legacy behavior.
+                        # EFFECT: Automatic mode adapts to per-run robustness magnitude via running IQR/std; fixed values keep the prior behavior.
 
         "exp3_window_shrink_cap": 0.20,  # PURPOSE: maximum near-threshold cutoff when auto mode is enabled.
             # RANGE: 0.05–0.5 typical.
@@ -840,6 +933,8 @@ def get_LLM_parameters(identifier, execution_budget=None):
             # RANGE: ≥0.0 floats (e.g., 0.5 = 50% change).
             # EFFECT: Larger values reduce automatic adjustments; 0 disables auto-patching entirely.
 
+
+        #############MINROBUSTNESS##################MINROBUSTNESS#####################MINROBUSTNESS##################    
         # ── MINROBUSTNESS: simple distance-annealed selector (used if generator_selection_strategy="MINROBUSTNESS") ──
         "selector_epsilon_floor": 0.05,  # PURPOSE: hard minimum probability to pick Random when close to τ.
                                         # RANGE: 0.0–0.1 typical.

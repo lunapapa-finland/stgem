@@ -6,7 +6,20 @@ import numpy as np
 import stgem.monitor.pystl.robustness as pystl
 
 
-def _format_scalar(value: float) -> str:
+_BINARY_OPERATOR_SYMBOLS = {
+    pystl.Sum: "+",
+    pystl.Subtract: "-",
+    pystl.Multiply: "*",
+    pystl.Divide: "/",
+}
+
+_COMPARISON_ORDER = {
+    pystl.LessThan: (1, 0),  # right - left
+    pystl.GreaterThan: (0, 1),  # left - right
+}
+
+
+def _format_scalar(value: Any) -> str:
     if isinstance(value, (int, np.integer)):
         return str(int(value))
     if isinstance(value, float):
@@ -39,35 +52,17 @@ def stl_formula_to_equation_str(formula: Any, time_expr: str = "t", counter: dic
     if isinstance(formula, pystl.Constant):
         return _format_scalar(formula.val)
 
-    if isinstance(formula, pystl.Sum):
-        left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
-        right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
-        return f"({left} + {right})"
+    for node_type, symbol in _BINARY_OPERATOR_SYMBOLS.items():
+        if isinstance(formula, node_type):
+            left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
+            right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
+            return f"({left} {symbol} {right})"
 
-    if isinstance(formula, pystl.Subtract):
-        left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
-        right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
-        return f"({left} - {right})"
-
-    if isinstance(formula, pystl.Multiply):
-        left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
-        right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
-        return f"({left} * {right})"
-
-    if isinstance(formula, pystl.Divide):
-        left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
-        right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
-        return f"({left} / {right})"
-
-    if isinstance(formula, pystl.LessThan):
-        left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
-        right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
-        return f"({right} - {left})"
-
-    if isinstance(formula, pystl.GreaterThan):
-        left = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
-        right = stl_formula_to_equation_str(formula.formulas[1], time_expr, counter)
-        return f"({left} - {right})"
+    for node_type, order in _COMPARISON_ORDER.items():
+        if isinstance(formula, node_type):
+            first = stl_formula_to_equation_str(formula.formulas[order[0]], time_expr, counter)
+            second = stl_formula_to_equation_str(formula.formulas[order[1]], time_expr, counter)
+            return f"({first} - {second})"
 
     if isinstance(formula, pystl.Abs):
         inner = stl_formula_to_equation_str(formula.formulas[0], time_expr, counter)
@@ -97,7 +92,7 @@ def stl_formula_to_equation_str(formula: Any, time_expr: str = "t", counter: dic
         inner = _ensure_parentheses(
             stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+{tau}", counter)
         )
-        return f"min_{{{tau} in [{lower},{upper}]}} {inner}"
+        return _format_min_expression(tau, lower, upper, inner)
 
     if isinstance(formula, pystl.Finally):
         tau = _next_var(counter, "tau")
@@ -106,7 +101,7 @@ def stl_formula_to_equation_str(formula: Any, time_expr: str = "t", counter: dic
         inner = _ensure_parentheses(
             stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+{tau}", counter)
         )
-        return f"max_{{{tau} in [{lower},{upper}]}} {inner}"
+        return _format_max_expression(tau, lower, upper, inner)
 
     if isinstance(formula, pystl.Next):
         inner = stl_formula_to_equation_str(formula.formulas[0], f"{time_expr}+1", counter)
@@ -142,3 +137,11 @@ def goal_equation_string(goal: Any) -> str | None:
         return stl_formula_to_equation_str(formula)
     except Exception:  # pylint: disable=broad-except
         return None
+
+
+def _format_min_expression(var: str, lower: str, upper: str, inner: str) -> str:
+    return f"min_{{{var} in [{lower},{upper}]}} {inner}"
+
+
+def _format_max_expression(var: str, lower: str, upper: str, inner: str) -> str:
+    return f"max_{{{var} in [{lower},{upper}]}} {inner}"

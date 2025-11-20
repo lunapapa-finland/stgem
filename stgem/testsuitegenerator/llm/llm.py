@@ -1,12 +1,14 @@
 import ast
 import json
 import math
+import os
 import re
-from typing import Any, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, Iterable
 
 import numpy as np
 import pandas as pd
-import os
 
 from stgem import logging
 from stgem.limit import Limit
@@ -14,17 +16,40 @@ from stgem.monitor import Monitor
 from stgem.rng import RandomNumberGenerator
 from stgem.sut import SystemUnderTest
 from stgem.testgenerator.llm.llmgenerator import LLM_as_Generator
-from stgem.testgenerator.llm.llmpolicyupdater import LLM_as_Policy_Updater
-from stgem.testgenerator.random import RandomGenerator, Uniform, LHS  # noqa: F401
+from stgem.testgenerator.random import LHS, RandomGenerator, Uniform  # noqa: F401
 from stgem.testsuitegenerator import ExploreExploitOneGoal, TestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 
+from .arms import ArmRegistry
+from .configuration import LLMRunConfig
 from .exp3 import EXP3Controller, distance_based_exploration_prob, get_selector_rng
 from .resampler import feature_dicts_equal, resample_output_signals
 from .stl2formula import goal_equation_string
+from .constants import (
+    LINEAGE_ARM_LABEL,
+    SEMANTICS_ARM_LABEL,
+    DEFAULT_ARM_LABEL,
+    LINEAGE_PROMPT_TRACK,
+    SEMANTICS_PROMPT_TRACK,
+    is_llm_arm_label,
+    is_random_arm_label,
+)
+
+
+@dataclass(frozen=True)
+class _GenerationContext:
+    generator: Any
+    choosing_reason: str
+    input_fv: Any
+    robustness_estimate: Any
+    performance: Dict[str, Any]
+    escape_state_snapshot: Any | None
+    arm_label: str | None
 
 
 class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
+
+    """Explore-exploit test suite generator driven by an LLM backend."""
 
     default_parameters = {}
 
@@ -43,26 +68,30 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         TestSuiteGenerator.__init__(
             self, sut=sut, goal=goal, limit=limit, parameters=parameters
         )
+
+        self.config = LLMRunConfig.from_parameters(self.parameters)
+        self.generator_parameters: Dict[str, Any] = self.config.generator_parameters
+        self.client_parameters: Dict[str, Any] = self.config.client_parameters
+        self.prompt_config = self.config.prompt
+        self.prompt_parameters: Dict[str, Any] = self.config.prompt_parameters_dict()
+        self.config.apply_to(self)
         self.robustness_threshold: float = robustness_threshold
 
         self.random_generator: RandomGenerator | None = None
-        self.llm_generator: LLM_as_Policy_Updater | LLM_as_Generator | None = None
+        self.llm_generator: LLM_as_Generator | None = None
 
         self.internal_results = pd.DataFrame()
         self.min_robustness: float = 1.0
         self.step_count: int = 0
 
         self.llm_generation_configuration_mode: str | None = None
-        self.training_patience: int | None = None
-        self._not_improved_count: int = 0
-        self._should_train_next: bool = False
-        self._has_trained: bool = False
 
         self.exploration_probability: float = 1.0
         self.output_resample_frequency: float | None = None
         self.stl_equation: str | None = None
 
         self.exp3 = EXP3Controller()
+        self.arm_registry = ArmRegistry()
 
     def __str__(self):
         return f"{self.__class__.__name__}"
@@ -82,11 +111,24 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             return
         TestSuiteGenerator.initialize(self)
 
+        self._reset_arm_registry()
+        self._validate_initialization_prerequisites()
+        self._initialize_random_generator()
+        self._configure_goal_metadata()
+        self._initialize_llm_generator()
+
+        self.exp3.initialize(self)
+        self._restore_checkpoint_if_available()
+        self._recompute_lineage_metadata()
+        self._log_initialization_summary()
+
+    def _validate_initialization_prerequisites(self) -> None:
         if self.search_space is None:
             raise RuntimeError(
                 "Search space not set up when initializing the LLM_TestSuiteGenerator."
             )
 
+    def _initialize_random_generator(self) -> None:
         if self.random_search == "uniform":
             random_model = Uniform()
         else:
@@ -94,33 +136,30 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
 
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
+        self._register_arm("RandomGenerator", self.random_generator)
+
+    def _configure_goal_metadata(self) -> None:
         self.stl_equation = goal_equation_string(self.goal)
         self.output_resample_frequency = self.parameters.get("output_resample_frequency", None)
 
-        if self.generator_type not in ["LLM_as_Generator", "LLM_as_Policy_Updater"]:
+    def _initialize_llm_generator(self) -> None:
+        if self.generator_type != "LLM_as_Generator":
             raise ValueError(
-                f"Unknown generator_type '{self.generator_type}'. Must be 'LLM_as_Generator' or 'LLM_as_Policy_Updater'."
-            )
-        if self.generator_type == "LLM_as_Generator":
-            self.llm_generator = LLM_as_Generator(
-                generator_parameters=self.generator_parameters,
-                client_parameters=self.client_parameters,
-                prompt_parameters=self.prompt_parameters,
-            )
-        else:
-            self.llm_generator = LLM_as_Policy_Updater(
-                generator_parameters=self.generator_parameters,
-                client_parameters=self.client_parameters,
-                prompt_parameters=self.prompt_parameters,
+                "Only 'LLM_as_Generator' is supported in generating mode;"
+                f" got generator_type='{self.generator_type}'."
             )
 
-        generation_config = self.generator_parameters["llm_generation_configuration"]
-        if generation_config["mode"] == "strict":
-            self.llm_generation_configuration_mode = "strict"
-            self.training_patience = generation_config["strict"]["training_patience"]
-        elif generation_config["mode"] == "relaxed":
-            self.llm_generation_configuration_mode = "relaxed"
-            self.training_patience = None
+        self.llm_generator = LLM_as_Generator(
+            generator_parameters=self.generator_parameters,
+            client_parameters=self.client_parameters,
+            prompt_parameters=self.prompt_parameters,
+        )
+
+        llm_label = getattr(self.llm_generator, "arm_label", self.llm_generator.__class__.__name__)
+        self._register_arm(llm_label, self.llm_generator)
+        self._register_arm(SEMANTICS_ARM_LABEL, self.llm_generator)
+        self._register_arm(DEFAULT_ARM_LABEL, self.llm_generator)
+        self.llm_generation_configuration_mode = self._resolve_generation_mode()
 
         self.llm_generator.setup(
             sut=self.sut,
@@ -128,123 +167,79 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             limit=self.limit,
             goal=self.goal,
             robustness_threshold=self.robustness_threshold,
-            training_patience=self.training_patience,
+            training_patience=None,
             stl_equation=self.stl_equation,
             output_resample_frequency=self.output_resample_frequency,
         )
 
-        self.exp3.initialize(self)
-        if self.parameters.get("check_point_id") is not None:
-            try:
-                temp_internal_record_path = os.path.join(os.path.dirname(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path'))), self.parameters.get("check_point_id"),"temp_internal.csv")
-                self.internal_results = pd.read_csv(temp_internal_record_path)
-                self.step_count = len(self.internal_results)
-                self.internal_results.to_csv(
-                    os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv"),
-                    index=False
-                )   
-                self._restore_exp3_state_from_internal()
-            except Exception as e:
-                logging.error(f"Error initializing temp internal record: {e}")
-        self._recompute_lineage_metadata()
-        logging.info(
-            f"LLM run initialized: run_id={self.llm_generator.client.parameters.get('run_id')}\n"
+    def _resolve_generation_mode(self) -> str:
+        generation_config = self.generator_parameters.get("llm_generation_configuration", {})
+        generation_mode = str(generation_config.get("mode", "generating")).lower()
+        if generation_mode in {"generating"}:
+            return "generating"
+        raise ValueError(
+            "Only 'generating' mode is supported for llm_generation_configuration."
         )
+
+    def _restore_checkpoint_if_available(self) -> None:
+        checkpoint_id = self.parameters.get("check_point_id")
+        if checkpoint_id is None:
+            return
+
+        try:
+            log_path_value = self.llm_generator.client.parameters.get("log_jsonl_path")
+            if not log_path_value:
+                return
+
+            log_path = Path(log_path_value)
+            base_dir = log_path.parent
+            checkpoint_dir = base_dir.parent / str(checkpoint_id)
+            temp_internal_record_path = checkpoint_dir / "temp_internal.csv"
+
+            self.internal_results = pd.read_csv(temp_internal_record_path)
+            self.step_count = len(self.internal_results)
+
+            temp_internal_copy = base_dir / "temp_internal.csv"
+            self.internal_results.to_csv(temp_internal_copy, index=False)
+            self._restore_exp3_state_from_internal()
+        except Exception as exc:  # pylint: disable=broad-except
+            logging.error("Error initializing temp internal record: %s", exc)
+
+    def _log_initialization_summary(self) -> None:
+        run_id = None
+        if self.llm_generator is not None:
+            run_id = self.llm_generator.client.parameters.get("run_id")
+        logging.info(f"LLM run initialized: run_id={run_id}\n")
+
+    def _reset_arm_registry(self) -> None:
+        self.arm_registry.reset()
+
+    def _register_arm(self, label: str, generator: Any) -> None:
+        self.arm_registry.register(label, generator)
+
+    def register_arm(self, label: str, generator: Any) -> None:
+        self._register_arm(label, generator)
+
+    def resolve_arm(self, label: str) -> Any | None:
+        return self.arm_registry.resolve(label)
 
     def step(self):
         """Overwrite the step function for LLM-specific explore-exploit strategy."""
 
         generator, choosing_reason = self.select_generator()
-
-        escape_state_snapshot = None
+        context: _GenerationContext | None = None
 
         try:
-            training_performance = self.train_generator(
-                generator, internal_history=self.internal_results
-            )
+            context = self._generate_candidate(generator, choosing_reason)
+            self._record_generation_time(context.performance)
 
-            if "training_time" in training_performance:
-                self.limit.add("training_time", training_performance["training_time"])
+            output_fv, output_features = self._execute_sut(context.input_fv)
+            robustness = self._evaluate_robustness(context.input_fv, output_fv)
+            self.search_space.record(context.input_fv, robustness)
 
-            if "strategies" in training_performance:
-                internal_results_entry = {
-                    "type": "training",
-                    "generator": generator.__class__.__name__,
-                    "strategies": training_performance["strategies"],
-                }
-                self.internal_results = pd.concat(
-                    [self.internal_results, pd.DataFrame([internal_results_entry])],
-                    ignore_index=True,
-                )
-
-            resources_remaining = self.limit.remaining()
-
-            if not isinstance(generator, LLM_as_Generator):
-                input_fv, robustness_estimate, generation_performance = generator.generate_next(
-                    remaining=resources_remaining
-                )
-                generation_performance["reason"] = "Exploration using random generator."
-                generation_performance["lineage_step"] = None
-            else:
-                # For LLM generation, mark the escape prompt consumed just before calling the client
-                escape_state_snapshot = self.exp3.mark_escape_prompt_consumed()
-                try:
-                    (
-                        input_fv,
-                        robustness_estimate,
-                        generation_performance,
-                    ) = generator.generate_next(
-                        remaining=resources_remaining, internal_history=self.internal_results
-                    )
-                except Exception:
-                    # LLM failed after we consumed the escape prompt; restore state and re-raise
-                    if escape_state_snapshot is not None:
-                        self.exp3.restore_escape_prompt_state(escape_state_snapshot)
-                    raise
-                assert "reason" in generation_performance, (
-                    "LLM_as_Generator must provide a reason for generation."
-                )
-                assert "lineage_step" in generation_performance, (
-                    "LLM_as_Generator must provide a lineage_step for generation."
-                )
-            if "generation_time" in generation_performance:
-                self.limit.add("generation_time", generation_performance["generation_time"])
-
-            output_fv, output_features = self.sut.execute_test_fv(input_fv)
-            self.limit.add("executed_tests")
-            if "execution_time" in output_features:
-                self.limit.add("execution_time", output_features["execution_time"])
-
-            robustness = self.goal(input_fv | output_fv)
-            if robustness <= self.robustness_threshold:
-                self.limit.add("critical_test_count")
-            self.min_robustness = min(robustness, self.min_robustness)
-
-            self.search_space.record(input_fv, robustness)
             output_dict = output_fv.to_dict()
-
-            resample_frequency = getattr(self, "output_resample_frequency", None)
-            try:
-                if resample_frequency is not None:
-                    resample_frequency = float(resample_frequency)
-            except (TypeError, ValueError):
-                resample_frequency = None
-
-            if (
-                (not resample_frequency or resample_frequency <= 0)
-                and hasattr(self.goal, "default_sampling_period")
-            ):
-                sampling_period = getattr(self.goal, "default_sampling_period")
-                if sampling_period:
-                    try:
-                        sampling_period = float(sampling_period)
-                    except (TypeError, ValueError):
-                        sampling_period = None
-                if sampling_period and sampling_period > 0:
-                    resample_frequency = 1.0 / sampling_period
-
+            resample_frequency = self._determine_resample_frequency()
             resampled_outputs = resample_output_signals(output_dict, resample_frequency)
-
             if resample_frequency is not None and math.isclose(
                 resample_frequency, 100.0, rel_tol=0.0, abs_tol=1e-9
             ):
@@ -252,89 +247,227 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
                     resampled_outputs, output_dict
                 ), "Resampled outputs differ from raw SUT outputs despite 100 Hz resample frequency."
 
-            dirty_inputs = input_fv.to_dict()
-            clean_inputs = {
-                k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in dirty_inputs.items()
-            }
+            dirty_inputs, clean_inputs = self._prepare_inputs(context.input_fv)
+            clean_outputs = self._prepare_outputs(resampled_outputs)
 
-            dirty_outputs = resampled_outputs
-            clean_outputs = {
-                k: (
-                    v[1].tolist()
-                    if getattr(v, "ndim", 0) == 2
-                    else (v.tolist() if hasattr(v, "tolist") else list(v))
-                )
-                for k, v in dirty_outputs.items()
-            }
+            lineage_data = self._update_lineage_metadata(context.performance)
+            internal_entry = self._build_internal_entry(
+                context=context,
+                robustness=robustness,
+                clean_inputs=clean_inputs,
+                clean_outputs=clean_outputs,
+                resample_frequency=resample_frequency,
+                lineage_data=lineage_data,
+            )
+            self.internal_results = pd.concat(
+                [self.internal_results, pd.DataFrame([internal_entry])],
+                ignore_index=True,
+            )
 
-            lineage_step_value = generation_performance.get("lineage_step")
-            reason_text = generation_performance["reason"]
-            lineage_refs = self._extract_lineage_references(reason_text)
-            lineage_missing_parent: bool | None = None
-            lineage_parent_int: int | None = None
+            pruned_map = context.performance.get("pruned_steps") if context.performance else None
+            if pruned_map:
+                self._apply_pruned_annotations(pruned_map)
+
+            result = {
+                "generator": context.arm_label or context.generator.__class__.__name__,
+                "robustness": robustness,
+                "estimated_robustness": context.robustness_estimate,
+            }
+            result = result | dirty_inputs | output_dict
+            return result
+        except Exception:
+            if context and context.escape_state_snapshot is not None:
+                self.exp3.restore_escape_prompt_state(context.escape_state_snapshot)
+            raise
+
+    def _generate_candidate(self, generator: Any, choosing_reason: str) -> _GenerationContext:
+        resources_remaining = self.limit.remaining()
+        selected_label = getattr(self.exp3, "last_selected_label", None)
+        if isinstance(selected_label, str):
+            arm_label = selected_label.strip()
+        else:
+            arm_label = None
+
+        if not isinstance(generator, LLM_as_Generator):
+            input_fv, robustness_estimate, performance = generator.generate_next(
+                remaining=resources_remaining
+            )
+            performance["reason"] = "Exploration using random generator."
+            performance["lineage_step"] = 0
+            escape_state_snapshot = None
+        else:
+            generator.set_active_arm_label(arm_label)
+            if arm_label and arm_label.lower() == SEMANTICS_ARM_LABEL.lower():
+                prompt_track = SEMANTICS_PROMPT_TRACK
+            else:
+                prompt_track = LINEAGE_PROMPT_TRACK
+            escape_state_snapshot = self.exp3.mark_escape_prompt_consumed()
             try:
-                if lineage_step_value is not None:
-                    lineage_parent_int = int(lineage_step_value)
+                input_fv, robustness_estimate, performance = generator.generate_next(
+                    remaining=resources_remaining,
+                    internal_history=self.internal_results,
+                    prompt_track=prompt_track,
+                )
+            except Exception:
+                if escape_state_snapshot is not None:
+                    self.exp3.restore_escape_prompt_state(escape_state_snapshot)
+                raise
+            assert "reason" in performance, "LLM_as_Generator must provide a reason for generation."
+            assert "lineage_step" in performance, (
+                "LLM_as_Generator must provide a lineage_step for generation."
+            )
+
+        if arm_label is None:
+            arm_label = getattr(generator, "arm_label", None)
+        if arm_label is None and hasattr(generator, "__class__"):
+            arm_label = generator.__class__.__name__
+
+        if isinstance(performance, dict):
+            performance["arm_label"] = arm_label
+
+        return _GenerationContext(
+            generator=generator,
+            choosing_reason=choosing_reason,
+            input_fv=input_fv,
+            robustness_estimate=robustness_estimate,
+            performance=performance,
+            escape_state_snapshot=escape_state_snapshot,
+            arm_label=arm_label,
+        )
+
+    def _record_generation_time(self, performance: Dict[str, Any]) -> None:
+        generation_time = performance.get("generation_time") if performance else None
+        if generation_time is not None:
+            self.limit.add("generation_time", generation_time)
+
+    def _execute_sut(self, input_fv):
+        output_fv, output_features = self.sut.execute_test_fv(input_fv)
+        self.limit.add("executed_tests")
+        if output_features and "execution_time" in output_features:
+            self.limit.add("execution_time", output_features["execution_time"])
+        return output_fv, output_features
+
+    def _evaluate_robustness(self, input_fv, output_fv) -> float:
+        robustness = self.goal(input_fv | output_fv)
+        if robustness <= self.robustness_threshold:
+            self.limit.add("critical_test_count")
+        self.min_robustness = min(robustness, self.min_robustness)
+        return robustness
+
+    def _determine_resample_frequency(self) -> float | None:
+        resample_frequency = getattr(self, "output_resample_frequency", None)
+        resample_frequency = self._coerce_float(resample_frequency)
+
+        if (not resample_frequency or resample_frequency <= 0) and hasattr(
+            self.goal, "default_sampling_period"
+        ):
+            sampling_period = self._coerce_float(getattr(self.goal, "default_sampling_period"))
+            if sampling_period and sampling_period > 0:
+                resample_frequency = 1.0 / sampling_period
+
+        return resample_frequency
+
+    @staticmethod
+    def _coerce_float(value: Any) -> float | None:
+        if value is None:
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _prepare_inputs(input_fv) -> tuple[dict, dict]:
+        dirty_inputs = input_fv.to_dict()
+        clean_inputs = {
+            key: (value.tolist() if isinstance(value, np.ndarray) else value)
+            for key, value in dirty_inputs.items()
+        }
+        return dirty_inputs, clean_inputs
+
+    @staticmethod
+    def _prepare_outputs(dirty_outputs: Dict[str, Any]) -> Dict[str, Any]:
+        clean_outputs: Dict[str, Any] = {}
+        for key, value in dirty_outputs.items():
+            if getattr(value, "ndim", 0) == 2:
+                clean_outputs[key] = value[1].tolist()
+            elif hasattr(value, "tolist"):
+                clean_outputs[key] = value.tolist()
+            else:
+                clean_outputs[key] = list(value)
+        return clean_outputs
+
+    def _update_lineage_metadata(self, performance: Dict[str, Any]) -> Dict[str, Any]:
+        lineage_step_value = performance.get("lineage_step") if performance else None
+        reason_text = performance.get("reason") if performance else None
+        lineage_refs = self._extract_lineage_references(reason_text)
+
+        lineage_parent_int: int | None = None
+        if lineage_step_value is not None:
+            try:
+                lineage_parent_int = int(lineage_step_value)
             except (TypeError, ValueError):
                 lineage_parent_int = None
 
-            current_step = self.step_count + 1
-            parent_lookup = self._build_lineage_parent_lookup()
-            lineage_chain_text, node_level = self._compute_lineage_metadata(
-                current_step,
-                lineage_step_value,
-                parent_lookup,
-            )
-            generation_performance["lineage_chain"] = lineage_chain_text
-            generation_performance["node_level"] = node_level
+        current_step = self.step_count + 1
+        parent_lookup = self._build_lineage_parent_lookup()
+        lineage_chain_text, node_level = self._compute_lineage_metadata(
+            current_step,
+            lineage_step_value,
+            parent_lookup,
+        )
 
-            if lineage_refs:
-                if lineage_parent_int is None:
-                    lineage_missing_parent = True
-                else:
-                    lineage_missing_parent = lineage_parent_int not in lineage_refs
-                if lineage_missing_parent:
-                    logging.debug(
-                        f"Reason lineage mismatch at step {current_step}: lineage step {lineage_step_value} not found in reason ({reason_text})."
-                    )
+        if performance is not None:
+            performance["lineage_chain"] = lineage_chain_text
+            performance["node_level"] = node_level
 
-            internal_results_entry = {
-                "step": current_step,
-                "type": "generation",
-                "generator": generator.__class__.__name__,
-                "choosing_reason": choosing_reason,
-                "inputs": clean_inputs,
-                "robustness": robustness,
-                "estimated_robustness": robustness_estimate,
-                "lineage_step": lineage_step_value,
-                "lineage_chain": lineage_chain_text,
-                "node_level": node_level,
-                "reason": reason_text,
-                "reason_lineage_refs": json.dumps(lineage_refs) if lineage_refs else None,
-                "reason_lineage_missing_parent": lineage_missing_parent,
-                "pruned": False,
-            }
-            if self.parameters.get("output_data", False):
-                internal_results_entry["resampled_outputs"] = clean_outputs
-                internal_results_entry["sampling_frequency_for_output_in_hz"] = resample_frequency
-            self.internal_results = pd.concat(
-                [self.internal_results, pd.DataFrame([internal_results_entry])],
-                ignore_index=True,
+        lineage_missing_parent: bool | None = None
+        if lineage_refs:
+            lineage_missing_parent = (
+                lineage_parent_int is None or lineage_parent_int not in lineage_refs
             )
-            pruned_map = generation_performance.get("pruned_steps") if generation_performance else None
-            if pruned_map:
-                self._apply_pruned_annotations(pruned_map)
-            result = {
-                "generator": generator.__class__.__name__,
-                "robustness": robustness,
-                "estimated_robustness": robustness_estimate,
-            }
-            result = result | dirty_inputs | output_fv.to_dict()
-            return result
-        except Exception:
-            if escape_state_snapshot is not None:
-                self.exp3.restore_escape_prompt_state(escape_state_snapshot)
-            raise
+            if lineage_missing_parent:
+                logging.debug(
+                    f"Reason lineage mismatch at step {current_step}: lineage step {lineage_step_value} not found in reason ({reason_text})."
+                )
+
+        return {
+            "lineage_step": lineage_step_value,
+            "lineage_chain": lineage_chain_text,
+            "node_level": node_level,
+            "reason": reason_text,
+            "reason_lineage_refs": json.dumps(lineage_refs) if lineage_refs else None,
+            "reason_lineage_missing_parent": lineage_missing_parent,
+        }
+
+    def _build_internal_entry(
+        self,
+        *,
+        context: _GenerationContext,
+        robustness: float,
+        clean_inputs: Dict[str, Any],
+        clean_outputs: Dict[str, Any],
+        resample_frequency: float | None,
+        lineage_data: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        entry = {
+            "step": self.step_count + 1,
+            "type": "generation",
+            "generator": context.arm_label or context.generator.__class__.__name__,
+            "choosing_reason": context.choosing_reason,
+            "inputs": clean_inputs,
+            "robustness": robustness,
+            "estimated_robustness": context.robustness_estimate,
+            "pruned": False,
+        }
+        entry["arm_label"] = context.arm_label
+        entry.update(lineage_data)
+
+        if self.parameters.get("output_data", False):
+            entry["resampled_outputs"] = clean_outputs
+            entry["sampling_frequency_for_output_in_hz"] = resample_frequency
+
+        return entry
 
     def select_generator(self):
         if self.generator_selection_strategy == "MINROBUSTNESS":
@@ -348,55 +481,18 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             f"Unknown generator selection strategy '{self.generator_selection_strategy}'."
         )
 
-    def train_generator(
-        self, generator, internal_history: pd.DataFrame | None = None
-    ):
-        if generator is None:
-            raise ValueError(
-                "Generator is None in LLM_TestSuiteGenerator.train_generator(), there must be a generator set all the time."
-            )
-
-        if not isinstance(generator, LLM_as_Generator):
-            logging.debug("LLM TSG train_generator: skipped training (random phase)")
-            return {}
-        if self.llm_generation_configuration_mode == "relaxed":
-            logging.debug("LLM TSG train_generator: skipped training (relaxed mode)")
-            return {}
-        if self.llm_generation_configuration_mode == "strict":
-            if not self._has_trained:
-                reason = "initial LLM training to ask for strategies"
-                perf = generator.train_on_search_space(
-                    remaining=self.limit.remaining(), internal_history=internal_history
-                )
-                logging.info(
-                    f"{self.llm_generation_configuration_mode} is choosen, LLM strategies are requested to be updated due to ({reason})."
-                )
-                self._has_trained = True
-                return perf
-            if self._should_train_next:
-                try:
-                    reason = f"{self.training_patience} consecutive non-improving LLM steps"
-                    perf = generator.train_on_search_space(
-                        remaining=self.limit.remaining(), internal_history=internal_history
-                    )
-                    logging.info(
-                        f"{self.llm_generation_configuration_mode} is choosen, LLM strategies are requested to be updated due to ({reason})."
-                    )
-                    self._not_improved_count = 0
-                    self._should_train_next = False
-                except Exception as exc:  # pylint: disable=broad-except
-                    raise RuntimeError(f"Error during LLM training: {str(exc)}") from exc
-                return perf
-            logging.debug("LLM TSG train_generator: skipped training (patience not met)")
-            return {}
-        raise ValueError("LLM generation configuration mode not set correctly.")
-
-
-
-    
-
     def finalize_step(self, data, step_result):
         self.step_count += 1
+        self._update_exploration_probability()
+
+        if step_result is not None:
+            self._apply_exp3_reward(step_result)
+            self._record_stagnation_metadata()
+            self._persist_internal_results()
+
+        return super().finalize_step(data, step_result)
+
+    def _update_exploration_probability(self) -> None:
         self.exploration_probability = distance_based_exploration_prob(
             min_robustness=self.min_robustness,
             robustness_threshold=self.robustness_threshold,
@@ -406,37 +502,24 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             beta=float(getattr(self, "selector_distance_beta", 1.5)),
         )
 
-        if step_result is not None:
-            reward = self.exp3.compute_reward(self, step_result)
-            if reward is not None:
-                self.exp3.update_weights(reward, self)
-            self._record_stagnation_metadata()
-            # Incase for rebooting if needed
-            temp_internal_record = os.path.join(os.path.dirname(self.llm_generator.client.parameters.get('log_jsonl_path')), "temp_internal.csv")
-            try:
-                if not self.internal_results.empty:
-                    # Rewrite the entire internal log so earlier annotations (e.g. pruning) persist on disk.
-                    self.internal_results.to_csv(
-                        temp_internal_record,
-                        index=False
-                    )
-            except:
-                pass
+    def _apply_exp3_reward(self, step_result: Dict[str, Any]) -> None:
+        reward = self.exp3.compute_reward(self, step_result)
+        if reward is not None:
+            self.exp3.update_weights(reward, self)
 
-        if step_result and step_result.get("generator") == "LLM_as_Generator":
-            if self.llm_generation_configuration_mode == "strict":
-                if self.min_robustness <= float(step_result["robustness"]):
-                    self._not_improved_count += 1
-                    if (
-                        self.training_patience is not None
-                        and self._not_improved_count >= self.training_patience
-                    ):
-                        self._should_train_next = True
-                else:
-                    self._not_improved_count = 0
-                    self._should_train_next = False
+    def _persist_internal_results(self) -> None:
+        if self.llm_generator is None or self.internal_results.empty:
+            return
 
-        return super().finalize_step(data, step_result)
+        log_path_value = self.llm_generator.client.parameters.get("log_jsonl_path")
+        if not log_path_value:
+            return
+
+        temp_internal_record = Path(log_path_value).parent / "temp_internal.csv"
+        try:
+            self.internal_results.to_csv(temp_internal_record, index=False)
+        except Exception:  # pylint: disable=broad-except
+            pass
 
     def finalize_run(self, data):
         # Capture a lifetime snapshot so suggestions cover the whole run as well.
@@ -765,7 +848,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             if not math.isfinite(distance):
                 continue
             distances.append(distance)
-            if row.get("generator") == "LLM_as_Generator":
+            if is_llm_arm_label(row.get("generator")):
                 llm_distances.append(distance)
 
         if distances:

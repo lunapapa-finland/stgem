@@ -1,17 +1,25 @@
-from typing import Dict, Any, List, Tuple
+from __future__ import annotations
+
 import ast
-import os
+import json
+import re
+from pathlib import Path
+from typing import Any, Dict
+
+import numpy as np
+import pandas as pd
 import yaml
+
+from stgem.limit import Limit
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem.util import merge_dictionary
-import numpy as np
-from stgem.limit import Limit
-from stgem.search import SearchSpace
-from stgem.monitor.stl import STLRobustness as Goal
-from stgem.sut import SystemUnderTest
-import re
-import json
-import pandas as pd
+from stgem.testsuitegenerator.llm.constants import (
+    LINEAGE_PROMPT_TRACK,
+    SEMANTICS_PROMPT_TRACK,
+    is_lineage_arm_label,
+    is_llm_arm_label,
+    is_random_arm_label,
+)
 
 class PromptBuilder:
     default_parameters = {}
@@ -27,8 +35,6 @@ class PromptBuilder:
         self.robustness_threshold = 0.0
         self.number_of_candidates = 1
         self.input_dimension = 0
-        # controlled via version logs; free-form text captured per training
-        self.searching_strategy = ""
         self.templates = {}
         self.stl_equation = ""
         self.output_resample_frequency: int | None = None
@@ -38,17 +44,44 @@ class PromptBuilder:
             self.reason_words_limit = int((self.parameters or {}).get("reason_words_limit", 20))
         except Exception:
             self.reason_words_limit = 20
-        self.escape_rank_weight = self._to_float(self.parameters.get("escape_rank_weight"), 1.0)
-        self.escape_descendant_weight = self._to_float(self.parameters.get("escape_descendant_weight"), 0.2)
-        self.escape_recency_weight = self._to_float(self.parameters.get("escape_recency_weight"), -0.05)
-        self.escape_random_bonus = self._to_float(self.parameters.get("escape_random_bonus"), -2.0)
-        self.escape_random_tolerance = self._to_float(self.parameters.get("escape_random_tolerance"), 0.02)
-        self.escape_similarity_threshold = self._to_float(self.parameters.get("escape_similarity_threshold"), 0.05)
-        self.escape_similarity_penalty = self._to_float(self.parameters.get("escape_similarity_penalty"), 1.0)
-        self.escape_best_distance_weight = self._to_float(self.parameters.get("escape_best_distance_weight"), -0.5)
-        self.escape_no_improve_weight = self._to_float(self.parameters.get("escape_no_improve_weight"), 0.05)
-        self.escape_retry_penalty = self._to_float(self.parameters.get("escape_retry_penalty"), 1.0)
-        raw_random_override = self.parameters.get("escape_random_override", True)
+        escape_cfg = dict((self.parameters or {}).get("escape_policy") or {})
+        if not escape_cfg:
+            fallback_keys = (
+                "escape_rank_weight",
+                "escape_descendant_weight",
+                "escape_recency_weight",
+                "escape_random_bonus",
+                "escape_random_tolerance",
+                "escape_similarity_threshold",
+                "escape_similarity_penalty",
+                "escape_best_distance_weight",
+                "escape_no_improve_weight",
+                "escape_retry_penalty",
+                "escape_random_override",
+                "escape_semantic_retry_threshold",
+                "escape_semantic_descendant_threshold",
+                "escape_semantic_distance_threshold",
+            )
+            for key in fallback_keys:
+                if key in (self.parameters or {}):
+                    escape_cfg.setdefault(key, self.parameters.get(key))
+        if "escape_policy" not in self.parameters and escape_cfg:
+            self.parameters["escape_policy"] = dict(escape_cfg)
+
+        self.escape_rank_weight = self._to_float(escape_cfg.get("escape_rank_weight"), 1.0)
+        self.escape_descendant_weight = self._to_float(escape_cfg.get("escape_descendant_weight"), 0.2)
+        self.escape_recency_weight = self._to_float(escape_cfg.get("escape_recency_weight"), -0.05)
+        self.escape_random_bonus = self._to_float(escape_cfg.get("escape_random_bonus"), -2.0)
+        self.escape_random_tolerance = self._to_float(escape_cfg.get("escape_random_tolerance"), 0.02)
+        self.escape_similarity_threshold = self._to_float(escape_cfg.get("escape_similarity_threshold"), 0.05)
+        self.escape_similarity_penalty = self._to_float(escape_cfg.get("escape_similarity_penalty"), 1.0)
+        self.escape_best_distance_weight = self._to_float(escape_cfg.get("escape_best_distance_weight"), -0.5)
+        self.escape_no_improve_weight = self._to_float(escape_cfg.get("escape_no_improve_weight"), 0.05)
+        self.escape_retry_penalty = self._to_float(escape_cfg.get("escape_retry_penalty"), 1.0)
+        raw_random_override = escape_cfg.get("escape_random_override", True)
+        self.escape_semantic_retry_threshold = escape_cfg.get("escape_semantic_retry_threshold")
+        self.escape_semantic_descendant_threshold = escape_cfg.get("escape_semantic_descendant_threshold")
+        self.escape_semantic_distance_threshold = escape_cfg.get("escape_semantic_distance_threshold")
         if isinstance(raw_random_override, str):
             self.escape_random_override = raw_random_override.strip().lower() not in {"0", "false", "no"}
         else:
@@ -105,24 +138,27 @@ class PromptBuilder:
         self.all_keys = sorted(set(self.input_keys + self.output_keys))  # Sorted for consistency
         self.all_keys_string = ", ".join(self.all_keys) if self.all_keys else ""
 
-    def _load_templates(self):
-        path = self.parameters.get("yaml_path")
-        if not path:
+    def _load_templates(self) -> None:
+        path_value = self.parameters.get("yaml_path")
+        if not path_value:
             self.templates = {}
             return
-        # Resolve path relative to CWD
-        if not os.path.isabs(path):
-            path = os.path.abspath(path)
-        if not os.path.exists(path):
+
+        template_path = Path(path_value)
+        if not template_path.is_absolute():
+            template_path = Path.cwd() / template_path
+
+        if not template_path.exists():
             self.templates = {}
             return
+
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = yaml.safe_load(f) or {}
-            # Expect keys like header, training, generation, policy_update
-            self.templates = data
+            with template_path.open("r", encoding="utf-8") as handle:
+                data = yaml.safe_load(handle) or {}
         except Exception:
-            self.templates = {}
+            data = {}
+
+        self.templates = data if isinstance(data, dict) else {}
 
     def __getattr__(self, name):
         if name in self.__dict__:
@@ -142,7 +178,7 @@ class PromptBuilder:
             return default
 
 
-    def _process_limit_string(self, limit_str: str) -> str:
+    def _process_limit_string(self, limit_str: str) -> tuple[int, int]:
         if 'WT' in limit_str:
             raise ValueError('limit cannot contain WallTime')
 
@@ -169,8 +205,10 @@ class PromptBuilder:
                 current_crit, total_crit = map(int, crit_match.groups())
                 has_crit = True
             except ValueError:
-                raise ValueError(f"Invalid critical counts in limit string: {limit_str}, you are calling critical not falsification task.")
-
+                raise ValueError(
+                    "Invalid critical counts in limit string:"
+                    f" {limit_str}, you are calling critical not falsification task."
+                )
 
         return total_crit, total_exec
 
@@ -207,35 +245,49 @@ class PromptBuilder:
 
 
 
-    def _build_prompt_body(self, internal_history: pd.DataFrame | None = None, log_path: str | None = None) -> str:
+    def _build_prompt_body(self, internal_history: pd.DataFrame | None = None) -> tuple[str, bool]:
 
-        history_block = []
-        s_count = 0  # strategy count
+        if internal_history is None or not isinstance(internal_history, pd.DataFrame):
+            return "No history available yet.\n", False
+
+        history_block: list[str] = []
         last_generation_row: pd.Series | None = None
-        for idx, row in internal_history.iterrows():
-            if row['type'] == 'generation':
-                # Format generation entry: inputs, robustness, reason
-                inputs_str = str(row['inputs'])
-                resampled_outputs_str = str(row['resampled_outputs']) if 'resampled_outputs' in row else None
-                robustness_str = str(row['robustness']) 
-                if  row['generator'] == 'Random':
-                    reason_str = "Exploration, " + str(row['reason'])
-                elif row['generator'] == 'LLM_as_Generator':
-                    reason_str = "Exploitation, " + str(row['reason'])
-                if resampled_outputs_str is not None:
-                    line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Resampled Outputs: {resampled_outputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
-                else:
-                    line = f"#{row['step']} Evaluation\n Tested Inputs: {inputs_str}\n Robustness: {robustness_str}\n Reason: {reason_str}"
-                last_generation_row = row
-            elif row['type'] == 'training':
-                strategies_str = str(row['strategies']) 
-                line = f"Strategies V{s_count}: {strategies_str}"
-                s_count += 1
+        for _, row in internal_history.iterrows():
+            if row.get('type') != 'generation':
+                continue
+
+            inputs_str = str(row.get('inputs'))
+            resampled_outputs_str = str(row.get('resampled_outputs')) if 'resampled_outputs' in row else None
+            robustness_str = str(row.get('robustness'))
+            generator_label = row.get('generator')
+            if is_random_arm_label(generator_label):
+                prefix = "Exploration"
+            elif is_llm_arm_label(generator_label):
+                prefix = "Exploitation"
             else:
-                raise ValueError(f"Unknown entry type in history: {row['type']}")
+                prefix = "Generation"
+            reason_str = f"{prefix}, {row.get('reason')}"
+            if resampled_outputs_str is not None:
+                line = (
+                    f"#{row.get('step')} Evaluation\n"
+                    f" Tested Inputs: {inputs_str}\n"
+                    f" Resampled Outputs: {resampled_outputs_str}\n"
+                    f" Robustness: {robustness_str}\n"
+                    f" Reason: {reason_str}"
+                )
+            else:
+                line = (
+                    f"#{row.get('step')} Evaluation\n"
+                    f" Tested Inputs: {inputs_str}\n"
+                    f" Robustness: {robustness_str}\n"
+                    f" Reason: {reason_str}"
+                )
             history_block.append(line)
-        if history_block == []:
+            last_generation_row = row
+
+        if not history_block:
             history_block.append("No history available yet.")
+
         escape_required = False
         if last_generation_row is None and internal_history is not None and not internal_history.empty:
             try:
@@ -248,7 +300,7 @@ class PromptBuilder:
         if last_generation_row is not None:
             escape_required = bool(last_generation_row.get('escape_cycle_needs_prompt', False))
 
-        return '\n'.join(history_block)+ '\n', escape_required
+        return '\n'.join(history_block) + '\n', escape_required
 
    
 
@@ -400,7 +452,16 @@ class PromptBuilder:
         ranks = history["robustness_val"].rank(method="min", ascending=True, na_option="keep") - 1
         history["robustness_rank"] = ranks.fillna(len(history)).astype(float)
 
-        llm_rows = history[history.get("generator") == "LLM_as_Generator"]
+        generator_series = history.get("generator")
+        if generator_series is not None:
+            try:
+                llm_mask = generator_series.map(is_llm_arm_label)
+            except Exception:
+                llm_mask = pd.Series(False, index=history.index)
+        else:
+            llm_mask = pd.Series(False, index=history.index)
+
+        llm_rows = history[llm_mask]
         best_llm = llm_rows["robustness_val"].min() if not llm_rows.empty else np.inf
         stalled_row = llm_rows.iloc[-1] if not llm_rows.empty else history.iloc[-1]
         stalled_step = int(stalled_row["step_val"]) if "step_val" in stalled_row else None
@@ -409,7 +470,7 @@ class PromptBuilder:
         def mean_abs_distance(candidate: Dict[str, np.ndarray] | None, reference: Dict[str, np.ndarray] | None) -> float:
             if not isinstance(candidate, dict) or not isinstance(reference, dict):
                 return float("inf")
-            diffs: List[float] = []
+            diffs: list[float] = []
             keys = self.input_keys if getattr(self, "input_keys", None) else candidate.keys()
             for key in keys:
                 cand_arr = candidate.get(key)
@@ -437,9 +498,12 @@ class PromptBuilder:
 
         if self.escape_random_override and np.isfinite(best_llm):
             try:
-                random_mask = (history.get("generator") == "Random") & (
-                    history["robustness_val"] <= best_llm - self.escape_random_tolerance
-                )
+                if generator_series is not None:
+                    random_mask = generator_series.map(is_random_arm_label) & (
+                        history["robustness_val"] <= best_llm - self.escape_random_tolerance
+                    )
+                else:
+                    random_mask = pd.Series(False, index=history.index)
             except Exception:
                 random_mask = pd.Series(False, index=history.index)
             random_candidates = history[random_mask]
@@ -544,14 +608,25 @@ class PromptBuilder:
     def build_llm_as_generator_generation_prompt(
         self,
         internal_history: pd.DataFrame | None = None,
-        log_path: str | None = None,
+        *,
+        prompt_track: str = LINEAGE_PROMPT_TRACK,
     ) -> str:
         # Assemble final prompt using YAML template
-        header = self._build_prompt_header()
-        history_block, escape_required = self._build_prompt_body(internal_history, log_path)
+        prompt_track = (prompt_track or LINEAGE_PROMPT_TRACK).strip().lower()
+        semantics_mode = prompt_track == SEMANTICS_PROMPT_TRACK
+        header = self._build_prompt_header() or ""
+        history_block, escape_required = self._build_prompt_body(internal_history)
+        if semantics_mode:
+            escape_required = False
 
         body_tmpl = self.templates.get("body") if (self.templates and isinstance(self.templates, dict)) else None
-        if not escape_required:
+        if semantics_mode:
+            exploitation_content = (
+                self.templates.get("exploitationTrack3")
+                if (self.templates and isinstance(self.templates, dict))
+                else None
+            )
+        elif not escape_required:
             exploitation_content = (
                 self.templates.get("exploitationTrack1")
                 if (self.templates and isinstance(self.templates, dict))
@@ -566,7 +641,9 @@ class PromptBuilder:
         if not body_tmpl or not exploitation_content:
             raise ValueError("No template found in loaded templates.")
         total_critical, total_executions = self._process_limit_string(str(self.limit))
-        if not escape_required:
+        if semantics_mode:
+            exploitation_content_formatted = exploitation_content
+        elif not escape_required:
             anchor_step = self._latest_llm_lineage_step(internal_history)
             lineage_step_value = anchor_step if anchor_step is not None else 0
             lineage_chain = self._format_lineage_chain(internal_history, lineage_step_value)
@@ -590,7 +667,15 @@ class PromptBuilder:
                 except KeyError:
                     generation_rows = pd.DataFrame()
                 if not generation_rows.empty:
-                    llm_rows = generation_rows[generation_rows.get("generator") == "LLM_as_Generator"]
+                    generator_series = generation_rows.get("generator")
+                    if generator_series is not None:
+                        try:
+                            llm_mask = generator_series.map(is_llm_arm_label)
+                        except Exception:
+                            llm_mask = pd.Series(False, index=generation_rows.index)
+                    else:
+                        llm_mask = pd.Series(False, index=generation_rows.index)
+                    llm_rows = generation_rows[llm_mask]
                     if not llm_rows.empty:
                         try:
                             last_llm_step = int(pd.to_numeric(llm_rows.iloc[-1].get("step"), errors="coerce"))
@@ -617,9 +702,10 @@ class PromptBuilder:
                 no_of_candidates=1,
                 input_keys_string=self.input_keys_string,
             )
-            
-        except Exception as e:
-            raise ValueError(f"Error formatting training template with provided parameters: {e}")
+        except Exception as exc:
+            raise ValueError(
+                "Error formatting generation template with provided parameters"
+            ) from exc
         return header + '\n' + body
 
     def _format_lineage_chain(
@@ -788,42 +874,58 @@ class PromptBuilder:
                 continue
             step_lookup[step_int] = row
 
-        llm_rows = generation_rows[generation_rows.get("generator") == "LLM_as_Generator"]
+        generator_series = generation_rows.get("generator")
+        if generator_series is not None:
+            try:
+                llm_mask = generator_series.map(is_llm_arm_label)
+            except Exception:
+                llm_mask = pd.Series(False, index=generation_rows.index)
+            try:
+                lineage_mask = generator_series.map(is_lineage_arm_label)
+            except Exception:
+                lineage_mask = pd.Series(False, index=generation_rows.index)
+        else:
+            llm_mask = pd.Series(False, index=generation_rows.index)
+            lineage_mask = pd.Series(False, index=generation_rows.index)
+
+        llm_rows = generation_rows[llm_mask]
+        lineage_rows = generation_rows[lineage_mask]
         if llm_rows.empty:
             return overall_best_step
 
         last_llm = llm_rows.iloc[-1]
 
-        try:
-            last_step_val = pd.to_numeric(last_llm.get("step"), errors="coerce")
-        except Exception:
-            last_step_val = None
         escape_cycle_active = bool(last_llm.get("escape_cycle_active"))
         escape_cycle_needs_prompt = bool(last_llm.get("escape_cycle_needs_prompt"))
-
-        if (
-            escape_cycle_active
-            and not escape_cycle_needs_prompt
-            and last_step_val is not None
-            and not pd.isna(last_step_val)
-        ):
+        start_row = last_llm
+        if escape_cycle_active and not escape_cycle_needs_prompt:
+            lineage_rows_candidate = lineage_rows
             try:
-                last_step_int = int(last_step_val)
-            except (TypeError, ValueError):
-                last_step_int = None
-            if last_step_int is not None and last_step_int > 0:
-                return last_step_int
+                last_cycle_id = float(pd.to_numeric(last_llm.get("escape_cycle_id"), errors="coerce"))
+            except Exception:
+                last_cycle_id = float("nan")
+            if np.isfinite(last_cycle_id):
+                try:
+                    candidate_mask = pd.to_numeric(lineage_rows.get("escape_cycle_id"), errors="coerce") == last_cycle_id
+                    lineage_rows_candidate = lineage_rows[candidate_mask]
+                except Exception:
+                    lineage_rows_candidate = lineage_rows
+            if lineage_rows_candidate.empty:
+                lineage_rows_candidate = lineage_rows
+            if not lineage_rows_candidate.empty:
+                start_row = lineage_rows_candidate.iloc[-1]
 
         try:
-            current_step = int(pd.to_numeric(last_llm.get("step"), errors="coerce"))
+            current_step = int(pd.to_numeric(start_row.get("step"), errors="coerce"))
         except Exception:
             current_step = None
-        if current_step is None:
+        if current_step is None or current_step <= 0:
             return overall_best_step
 
-        current_row = last_llm
+        current_row = start_row
         best_step = current_step
         best_robustness = _robustness_value(current_row)
+        freeze_branch = escape_cycle_active and not escape_cycle_needs_prompt
 
         visited: set[int] = set()
 
@@ -845,15 +947,17 @@ class PromptBuilder:
                 break
 
             parent_robustness = _robustness_value(parent_row)
-            if parent_robustness < best_robustness:
+            if parent_robustness < best_robustness and not freeze_branch:
                 best_robustness = parent_robustness
                 best_step = parent_step
 
             current_row = parent_row
             current_step = parent_step
 
+        allow_global_pivot = not (escape_cycle_active and not escape_cycle_needs_prompt)
         if (
-            overall_best_step is not None
+            allow_global_pivot
+            and overall_best_step is not None
             and overall_best_step > 0
             and overall_best_step != best_step
             and np.isfinite(overall_best_robustness)
@@ -866,14 +970,6 @@ class PromptBuilder:
 
         return best_step
 
-    def load_prompt_instruction_from_llm_as_generator_training_stage(self) -> str:
-        instructions = self.templates.get("llm_as_generator_training_instructions_in_prompt_request") if (self.templates and isinstance(self.templates, dict)) else None
-        try:
-            instructions = instructions.format(n_no_improve=self.training_patience)
-        except Exception as e:
-            raise ValueError(f"Error formatting training template with provided parameters: {e}")
-        if not instructions:
-            raise ValueError("No prompt instruction template found in loaded templates (key: 'llm_as_generator_training_instructions_in_prompt_request').")
-        return instructions
-    
+
+
 

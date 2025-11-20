@@ -1,4 +1,6 @@
-from typing import Dict, Any, Type
+from __future__ import annotations
+
+from typing import Any, Dict, Type
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
 from stgem.testgenerator.llm.default_client import LLM_Client
@@ -12,7 +14,9 @@ _CLIENTS: Dict[str, Type[LLMClientBase]] = {
 
 
 def make_client(parameters: Dict[str, Any] | None) -> LLMClientBase:
-    params = parameters or {}
+    """Instantiate an LLM client using ``model_type`` selection."""
+
+    params = dict(parameters or {})
     model_type = (params.get("model_type") or "default").lower()
-    cls = _CLIENTS.get(model_type, LLM_Client)
-    return cls(parameters=params)
+    client_cls = _CLIENTS.get(model_type, LLM_Client)
+    return client_cls(parameters=params)

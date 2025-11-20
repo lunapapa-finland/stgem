@@ -7,6 +7,16 @@ a very simple approach without continuous logging to files.
 
 import inspect
 
+
+def _format_message(msg, args):
+    if not args:
+        return str(msg)
+    try:
+        return str(msg) % args
+    except Exception:
+        parts = [str(msg)] + [str(arg) for arg in args]
+        return " ".join(parts)
+
 import alive_progress
 
 NOTSET = 0
@@ -24,9 +34,10 @@ def basicConfig(new_level):
     level = new_level
 
 
-def debug(msg):
+def debug(msg, *args):
     if level > DEBUG:
         return
+    msg = _format_message(msg, args)
     stack = inspect.stack()
     if len(stack) >= 1:
         parent_frame = stack[1][0]
@@ -36,10 +47,22 @@ def debug(msg):
     print(f"{module_name}: {msg}")
 
 
-def info(msg):
+def info(msg, *args):
     if level > INFO:
         return
-    print(msg)
+    print(_format_message(msg, args))
+
+
+def warning(msg, *args):
+    if level > WARNING:
+        return
+    print(_format_message(msg, args))
+
+
+def error(msg, *args):
+    if level > ERROR:
+        return
+    print(_format_message(msg, args))
 
 
 def info_bar(*args, **kwargs):
