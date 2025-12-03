@@ -250,12 +250,99 @@ class PromptBuilder:
         if internal_history is None or not isinstance(internal_history, pd.DataFrame):
             return "No history available yet.\n", False
 
-        history_block: list[str] = []
-        last_generation_row: pd.Series | None = None
-        for _, row in internal_history.iterrows():
-            if row.get('type') != 'generation':
-                continue
+        try:
+            generation_rows = internal_history[internal_history['type'] == 'generation'].copy()
+        except Exception:
+            generation_rows = pd.DataFrame()
 
+        summary_lines: list[str] = []
+
+        def _summarize_ref_pattern(raw_inputs: Any) -> str | None:
+            source = None
+            if isinstance(raw_inputs, dict):
+                source = raw_inputs
+            elif isinstance(raw_inputs, str):
+                try:
+                    parsed = ast.literal_eval(raw_inputs)
+                except Exception:
+                    return None
+                if isinstance(parsed, dict):
+                    source = parsed
+            if not isinstance(source, dict):
+                return None
+            ref_value = None
+            for key in ("REF", "ref", "Ref"):
+                if key in source:
+                    ref_value = source[key]
+                    break
+            if ref_value is None:
+                return None
+            try:
+                ref_arr = np.asarray(ref_value, dtype=float).flatten()
+            except Exception:
+                return None
+            if ref_arr.size == 0:
+                return None
+            amplitude = ref_arr.max() - ref_arr.min()
+            tail = ref_arr[-4:] if ref_arr.size > 4 else ref_arr
+            tail_str = ", ".join(f"{val:.3g}" for val in tail)
+            if ref_arr.size > tail.size:
+                tail_str = f"... {tail_str}"
+            return f"range {amplitude:.3g}, tail [{tail_str}]"
+
+        if not generation_rows.empty:
+            generation_rows["_robustness_val"] = pd.to_numeric(
+                generation_rows.get('robustness'), errors='coerce'
+            )
+            valid_mask = generation_rows["_robustness_val"].notna()
+            valid_vals = generation_rows.loc[valid_mask, "_robustness_val"]
+            if not valid_vals.empty:
+                finite_mask = np.isfinite(valid_vals.to_numpy(dtype=float, copy=True))
+                finite_vals = valid_vals[finite_mask]
+                if not finite_vals.empty:
+                    best_idx = finite_vals.idxmin()
+                    best_val = float(finite_vals.loc[best_idx])
+                    best_step = generation_rows.loc[best_idx, 'step']
+                    summary_lines.append(
+                        f"Best robustness so far: {best_val:.6g} at step #{best_step}."
+                    )
+
+                    recent_span = finite_vals.tail(min(len(finite_vals), 40))
+                    q1 = float(recent_span.quantile(0.25))
+                    q3 = float(recent_span.quantile(0.75))
+                    spread = max(q3 - q1, 1e-9)
+                    last_val = float(recent_span.iloc[-1])
+                    if len(recent_span) >= 2:
+                        prev_val = float(recent_span.iloc[-2])
+                        delta = prev_val - last_val
+                        norm_delta = max(min(delta / spread, 99.0), -99.0)
+                        if delta > 0:
+                            delta_desc = "improved"
+                        elif delta < 0:
+                            delta_desc = "regressed"
+                        else:
+                            delta_desc = "flat"
+                        summary_lines.append(
+                            f"Latest robustness {delta_desc}: Δ={delta:+.3g} (norm {norm_delta:+.2f})."
+                        )
+                    else:
+                        summary_lines.append(f"Current robustness: {last_val:.6g}.")
+
+                    normalized_best_gap = max(min((last_val - best_val) / spread, 99.0), -99.0)
+                    summary_lines.append(
+                        f"Gap from best (normalized IQR): {normalized_best_gap:+.2f}."
+                    )
+
+                    ref_summary = _summarize_ref_pattern(generation_rows.iloc[-1].get('inputs'))
+                    if ref_summary:
+                        summary_lines.append(f"Latest REF pattern: {ref_summary}.")
+
+        history_block: list[str] = []
+        if summary_lines:
+            history_block.append("Recent Summary:\n" + "\n".join(summary_lines))
+
+        last_generation_row: pd.Series | None = None
+        for _, row in generation_rows.iterrows():
             inputs_str = str(row.get('inputs'))
             resampled_outputs_str = str(row.get('resampled_outputs')) if 'resampled_outputs' in row else None
             robustness_str = str(row.get('robustness'))

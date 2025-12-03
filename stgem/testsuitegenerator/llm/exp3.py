@@ -67,9 +67,17 @@ class EXP3Controller:
         self.window_shrink_target = None
         self.eta = 0.0
         self.auto_shrink_target = False
-        self.distance_history = []
-        self.reward_distance_ref = 0.02
+        self.distance_history: list[float] = []
         self.distance_history_limit = 100
+        self.reward_distance_ref = 0.02
+        self.reward_ref_window = deque(maxlen=50)
+        self.reward_ref_window_min = 10
+        self.reward_ref_growth_cap = 1.1
+        self.reward_ref_floor = 1e-9
+        self.reward_signal_spread_ratio = 0.2
+        self.reward_ref_decay_rate = 0.92
+        self.reward_ref_decay_interval = 6
+        self.reward_ref_last_decay_step = 0
         self.arm_stats = None
         self.arm_window_size = 50
         self.global_best_distance = math.inf
@@ -207,6 +215,59 @@ class EXP3Controller:
         except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
             raise ValueError("EXP3 distance reference must be numeric") from exc
 
+        window_size_attr = getattr(owner, "exp3_reward_ref_window", self.reward_ref_window.maxlen or 50)
+        try:
+            window_size = max(5, int(window_size_attr))
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward ref window must be an integer") from exc
+
+        window_min_attr = getattr(owner, "exp3_reward_ref_window_min", self.reward_ref_window_min)
+        try:
+            window_min = max(1, int(window_min_attr))
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward ref window minimum must be an integer") from exc
+
+        growth_cap_attr = getattr(owner, "exp3_reward_ref_growth_cap", self.reward_ref_growth_cap)
+        try:
+            growth_cap = float(growth_cap_attr)
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward ref growth cap must be numeric") from exc
+        if growth_cap < 1.0:
+            growth_cap = 1.0
+
+        floor_attr = getattr(owner, "exp3_reward_ref_floor", self.reward_ref_floor)
+        try:
+            reward_floor = max(float(floor_attr), 1e-12)
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward ref floor must be numeric") from exc
+
+        spread_ratio_attr = getattr(owner, "exp3_reward_signal_spread_ratio", self.reward_signal_spread_ratio)
+        try:
+            spread_ratio = max(0.0, float(spread_ratio_attr))
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward signal spread ratio must be numeric") from exc
+
+        decay_rate_attr = getattr(owner, "exp3_reward_ref_decay_rate", self.reward_ref_decay_rate)
+        try:
+            decay_rate = float(decay_rate_attr)
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward ref decay rate must be numeric") from exc
+        decay_rate = min(max(decay_rate, 0.0), 1.0)
+
+        decay_interval_attr = getattr(owner, "exp3_reward_ref_decay_interval", self.reward_ref_decay_interval)
+        try:
+            decay_interval = max(0, int(decay_interval_attr))
+        except (TypeError, ValueError) as exc:  # pylint: disable=raise-missing-from
+            raise ValueError("EXP3 reward ref decay interval must be an integer") from exc
+
+        self.reward_ref_window = deque(maxlen=window_size)
+        self.reward_ref_window_min = min(window_size, window_min)
+        self.reward_ref_growth_cap = growth_cap
+        self.reward_ref_floor = reward_floor
+        self.reward_signal_spread_ratio = spread_ratio
+        self.reward_ref_decay_rate = decay_rate
+        self.reward_ref_decay_interval = decay_interval
+
         history_limit = getattr(owner, "exp3_distance_history", 100)
         try:
             self.distance_history_limit = max(10, int(history_limit))
@@ -274,6 +335,9 @@ class EXP3Controller:
             raise ValueError("EXP3 auto patch threshold must be numeric") from exc
 
         self.distance_history = []
+        self.reward_ref_window.clear()
+        setattr(owner, "exp3_reward_distance_ref", self.reward_distance_ref)
+        self.reward_ref_last_decay_step = 0
         self.arm_stats = [
             {
                 "count": 0,
@@ -377,26 +441,28 @@ class EXP3Controller:
         rng = get_selector_rng(owner.rng)
 
         if self.force_random_when_stagnating and self.pending_force_random:
-            random_index = self._random_arm_index()
-            if random_index is None:
-                random_index = 0
-            selected_index = random_index
-            selected_label = self.arm_names[selected_index]
-            generator = self._lookup_generator(selected_label, random_generator, llm_generator)
-            if generator is None:
-                raise RuntimeError(f"EXP3 selected generator '{selected_label}' is not available.")
+            if self._reward_signal_active():
+                random_index = self._random_arm_index()
+                if random_index is None:
+                    random_index = 0
+                selected_index = random_index
+                selected_label = self.arm_names[selected_index]
+                generator = self._lookup_generator(selected_label, random_generator, llm_generator)
+                if generator is None:
+                    raise RuntimeError(f"EXP3 selected generator '{selected_label}' is not available.")
+                self.pending_force_random = False
+                self.last_selected_index = selected_index
+                self.last_selected_label = selected_label
+                self.last_probability = 1.0
+                self.escape.record_selection(
+                    label=selected_label,
+                    reason="force_random_stagnation",
+                    step_count=self.step_count,
+                    global_best_distance=self.global_best_distance,
+                    last_tolerance=self.stagnation_last_tolerance,
+                )
+                return generator, "force_random_stagnation"
             self.pending_force_random = False
-            self.last_selected_index = selected_index
-            self.last_selected_label = selected_label
-            self.last_probability = 1.0
-            self.escape.record_selection(
-                label=selected_label,
-                reason="force_random_stagnation",
-                step_count=self.step_count,
-                global_best_distance=self.global_best_distance,
-                last_tolerance=self.stagnation_last_tolerance,
-            )
-            return generator, "force_random_stagnation"
 
         eps = self.effective_epsilon(owner)
         if eps > 0.0 and rng.random() < eps:
@@ -487,6 +553,8 @@ class EXP3Controller:
         tau = float(owner.robustness_threshold)
         distance = max(robustness - tau, 0.0)
 
+        self._ingest_distance_for_scaling(owner, distance)
+
         stats = self.arm_stats[self.last_selected_index] if self.arm_stats else None
         prev_distance = stats["last"] if stats else None
 
@@ -555,16 +623,12 @@ class EXP3Controller:
             base *= self.stagnation_reward_scale
             base = max(0.0, min(1.0, base))
 
-        if math.isfinite(distance):
-            self.distance_history.append(distance)
-            if len(self.distance_history) > self.distance_history_limit:
-                self.distance_history = self.distance_history[-self.distance_history_limit:]
-
         self.stagnation_last_tolerance = tolerance
         owner.exp3_no_improve_streak = self.stagnation_steps
         owner.exp3_stagnation_active = self.stagnation_active_flag
         owner.exp3_stagnation_tolerance = tolerance
         adjusted_reward = self._adjust_reward(owner, self.last_selected_index, base)
+        self._apply_reward_ref_decay(owner)
         self._maybe_emit_suggestions(owner, distance)
         return adjusted_reward
 
@@ -665,6 +729,57 @@ class EXP3Controller:
             if sigma > 0.0 and math.isfinite(sigma):
                 return sigma
         return self.reward_distance_ref
+
+    def _ingest_distance_for_scaling(self, owner, distance: float) -> None:
+        if not math.isfinite(distance):
+            return
+        self.distance_history.append(distance)
+        if len(self.distance_history) > self.distance_history_limit:
+            self.distance_history = self.distance_history[-self.distance_history_limit:]
+        self._update_reward_reference(owner, distance)
+
+    def _update_reward_reference(self, owner, distance: float) -> None:
+        if not math.isfinite(distance):
+            return
+        self.reward_ref_window.append(distance)
+        if len(self.reward_ref_window) < self.reward_ref_window_min:
+            return
+        window_values = list(self.reward_ref_window)
+        try:
+            quartiles = statistics.quantiles(window_values, n=4, method="inclusive")
+            target = quartiles[2]
+        except (statistics.StatisticsError, ValueError):
+            target = statistics.median(window_values)
+        target = max(target, self.reward_ref_floor)
+        current = max(self.reward_distance_ref, self.reward_ref_floor)
+        if target < current:
+            updated = target
+        else:
+            updated = min(target, current * self.reward_ref_growth_cap)
+        if not math.isfinite(updated):
+            return
+        self.reward_distance_ref = updated
+        setattr(owner, "exp3_reward_distance_ref", self.reward_distance_ref)
+        self.reward_ref_last_decay_step = self.step_count
+
+    def _apply_reward_ref_decay(self, owner) -> None:
+        if not self._stagnation_active():
+            return
+        if self.reward_ref_decay_interval <= 0:
+            return
+        if (self.step_count - self.reward_ref_last_decay_step) < self.reward_ref_decay_interval:
+            return
+        if not math.isfinite(self.global_best_distance):
+            return
+        target = max(self.reward_ref_floor, self.global_best_distance)
+        if self.reward_distance_ref <= target:
+            return
+        decayed = max(target, self.reward_distance_ref * self.reward_ref_decay_rate)
+        if decayed >= self.reward_distance_ref:
+            return
+        self.reward_distance_ref = decayed
+        self.reward_ref_last_decay_step = self.step_count
+        setattr(owner, "exp3_reward_distance_ref", self.reward_distance_ref)
 
     def _stability_score(self, stats, global_scale: float) -> float:
         if stats is None or stats["count"] < 2:
@@ -795,22 +910,12 @@ class EXP3Controller:
     ) -> None:
         global_improved = distance + tolerance < previous_global_best
         is_lineage = self._is_lineage_label(arm_label)
-        is_semantics = self._is_semantics_label(arm_label)
 
-        lineage_improved = False
-        if is_lineage:
-            lineage_improved = distance + tolerance < self.stagnation_llm_best_distance
-            if lineage_improved:
-                self.stagnation_llm_best_distance = distance
+        if is_lineage and distance + tolerance < self.stagnation_llm_best_distance:
+            self.stagnation_llm_best_distance = distance
 
-        if global_improved and not lineage_improved and not is_semantics:
-            # Sync lineage baseline to the new global minimum when a non-semantics arm finds it.
-            self.stagnation_llm_best_distance = min(
-                distance,
-                self.stagnation_llm_best_distance,
-            )
-
-        if lineage_improved or global_improved:
+        if global_improved:
+            self.stagnation_llm_best_distance = min(distance, self.stagnation_llm_best_distance)
             self.stagnation_steps = 0
             self.pending_force_random = False
             if self.escape.active:
@@ -991,6 +1096,18 @@ class EXP3Controller:
 
     def _stagnation_active(self) -> bool:
         return self.stagnation_active_flag
+
+    def _reward_signal_active(self) -> bool:
+        if len(self.reward_ref_window) < self.reward_ref_window_min:
+            return True
+        try:
+            current_max = max(self.reward_ref_window)
+            current_min = min(self.reward_ref_window)
+        except ValueError:
+            return True
+        spread = current_max - current_min
+        reference = max(self.reward_distance_ref, self.reward_ref_floor)
+        return spread >= self.reward_signal_spread_ratio * reference
 
     def stagnation_state(self) -> dict:
         return {
@@ -1226,6 +1343,19 @@ class EXP3Controller:
             recent_history = history[-recent_window:]
         recent_median, recent_iqr = self._median_and_iqr(recent_history)
 
+        reference_scale = max(self._global_scale(), self.reward_distance_ref, 1e-9)
+        normalized_iqr_full = None
+        normalized_iqr_recent = None
+        if full_iqr is not None:
+            normalized_iqr_full = full_iqr / reference_scale
+        if recent_iqr is not None:
+            normalized_iqr_recent = recent_iqr / reference_scale
+
+        normalized_delta_recent = None
+        if len(recent_history) >= 2:
+            delta_recent = recent_history[-2] - recent_history[-1]
+            normalized_delta_recent = delta_recent / reference_scale
+
         probabilities = self._compute_probabilities(owner)
         weight_sum = sum(self.weights) if self.weights else 0.0
         normalized = []
@@ -1257,6 +1387,12 @@ class EXP3Controller:
                 "iqr_full": self._finite_or_none(full_iqr),
                 "median_recent": self._finite_or_none(recent_median),
                 "iqr_recent": self._finite_or_none(recent_iqr),
+                "normalized_iqr_full": self._finite_or_none(normalized_iqr_full),
+                "normalized_iqr_recent": self._finite_or_none(normalized_iqr_recent),
+                "normalized_delta_recent": self._finite_or_none(normalized_delta_recent),
+                "reference_scale": reference_scale,
+                "window_samples": len(self.reward_ref_window),
+                "window_maxlen": self.reward_ref_window.maxlen or 0,
             },
             "weights": {
                 "probabilities": probability_map,
@@ -1287,23 +1423,55 @@ class EXP3Controller:
     def _build_suggestions(self, owner, metrics: dict) -> list[dict]:
         suggestions: list[dict] = []
 
-        median_full = metrics["distance"].get("median_full")
-        if median_full is not None:
-            target_ref = max(1e-4, median_full)
-            current_ref = self.reward_distance_ref
-            if current_ref <= 0.0 or abs(target_ref - current_ref) / max(current_ref, 1e-12) > 0.2:
+        distance_metrics = metrics.get("distance", {})
+        samples = distance_metrics.get("samples", 0)
+        window_samples = distance_metrics.get("window_samples", 0)
+        median_full = distance_metrics.get("median_full")
+        normalized_iqr_full = distance_metrics.get("normalized_iqr_full")
+        current_ref = self.reward_distance_ref
+        global_best = metrics.get("global_best_distance")
+        target_ref = None
+        reason = None
+
+        if (
+            normalized_iqr_full is not None
+            and window_samples >= max(self.reward_ref_window_min, 5)
+        ):
+            tighten_trigger = max(0.05, self.reward_signal_spread_ratio * 0.5)
+            widen_trigger = max(1.0, self.reward_signal_spread_ratio * 6.0)
+            if (
+                normalized_iqr_full < tighten_trigger
+                and (self.stagnation_active_flag or self.stagnation_steps >= self.stagnation_patience)
+            ):
+                best_scale = current_ref
+                if global_best is not None and math.isfinite(global_best):
+                    best_scale = min(best_scale, max(global_best, self.reward_ref_floor))
+                target_ref = max(self.reward_ref_floor, best_scale * 0.9)
+                reason = "Reward spread collapsed; tighten reference scale"
+            elif normalized_iqr_full > widen_trigger:
+                baseline = median_full if median_full is not None else current_ref
+                target_ref = max(current_ref * 1.25, baseline)
+                reason = "Reward spread wide; loosen reference scale"
+
+        if target_ref is None and median_full is not None and samples >= 10:
+            target_ref = max(self.reward_ref_floor, median_full)
+            reason = "Median robustness distance drift"
+
+        if target_ref is not None and current_ref > 0.0:
+            rel_delta = abs(target_ref - current_ref) / max(current_ref, 1e-12)
+            if rel_delta > 0.15:
                 suggestions.append(
                     {
                         "parameter": "exp3_reward_distance_ref",
                         "current": current_ref,
                         "suggested": target_ref,
-                        "reason": "Median robustness distance drift",
+                        "reason": reason,
                     }
                 )
 
-        iqr_full = metrics["distance"].get("iqr_full")
-        reference_scale = max(self._global_scale(), self.reward_distance_ref, 1e-9)
-        if iqr_full is not None and reference_scale > 0.0:
+        iqr_full = distance_metrics.get("iqr_full")
+        reference_scale = max(distance_metrics.get("reference_scale", 0.0), 1e-9)
+        if iqr_full is not None and reference_scale > 0.0 and samples >= 10:
             target_tol = max(self.stagnation_min_tol, 0.5 * iqr_full)
             target_factor = target_tol / reference_scale
             current_factor = self.stagnation_tol_factor

@@ -230,23 +230,182 @@ class STLRobustness(Monitor):
         return self._evaluate_signal_dict(obj, sampling_period=sampling_period,
                                           strict_horizon_check=strict_horizon_check, scale=scale)
 
-    def __call__(self, obj: FeatureVector | dict, sampling_period: float = None, strict_horizon_check: bool = None,
-                 scale: bool = None) -> float:
-        """Return a possibly scaled robustness at time 0."""
 
-        _, robustness_signal, _, effective_range_signal = self.robustness(obj, sampling_period=sampling_period,
-                                                                          strict_horizon_check=strict_horizon_check,
-                                                                          scale=scale)
 
-        # Robustness at 0.
+    def _build_stl_hint(
+        self,
+        robustness_timestamps,
+        robustness_signal,
+        sampling_period: float | None = None,
+    ) -> dict:
+        t = np.asarray(robustness_timestamps, dtype=float)
+        r = np.asarray(robustness_signal, dtype=float)
+    # Good falsification candidates are those with:
+                        # small min_robustness (close to 0), and
+                        # large near_critical_fraction_of_horizon (long near-critical region).
+        num_samples = int(r.size)
+
+        # Infer effective sampling period if not given
+        effective_dt = None
+        if sampling_period is not None:
+            effective_dt = float(sampling_period)
+        elif t.size > 1:
+            diffs = np.diff(t)
+            positive_diffs = diffs[diffs > 0]
+            if positive_diffs.size > 0:
+                effective_dt = float(np.median(positive_diffs))
+        effective_dt = round(effective_dt, 5)
+        horizon = float(self.horizon) if self.horizon is not None else None
+
+        hint = {
+            "llm_exposing": {
+                # Overall temporal info for the LLM
+                "horizon": horizon,
+                "effective_sampling_period": effective_dt,
+
+                # Time at which robustness is minimal
+                "critical_time": None,
+
+                # Near-critical region (where robustness is close to its minimum)
+                "near_critical_start_time": None,
+                "near_critical_end_time": None,
+                "near_critical_fraction_of_horizon": None,  # (end-start)/horizon
+
+            },
+            "llm_non_exposing": {
+                # Time-scale / sampling info (debug)
+                "sampling_period": sampling_period,
+                "num_robustness_samples": num_samples,
+
+                # Robustness magnitudes (kept internal)
+                "raw_robustness": None,   # r[0]
+                "min_robustness": None,   # global min
+
+                # Indices and raw range used to build the near-critical region (debug)
+                "critical_sample_index": None,
+                "near_critical_start_sample": None,
+                "near_critical_end_sample": None,
+                "r_min": None,
+                "r_max": None,
+                "near_critical_threshold": None,
+                "critical_phase": None,   # "early", "middle", or "late" if you still want it
+            },
+        }
+
+        if num_samples == 0:
+            return hint
+
+        expo = hint["llm_exposing"]
+        debug = hint["llm_non_exposing"]
+
+        # Raw robustness at t = 0 (internal only)
+        raw_robustness = float(r[0])
+        debug["raw_robustness"] = raw_robustness
+
+        # Global minimum robustness and its time
+        idx_min = int(np.argmin(r))
+        min_rob = float(r[idx_min])
+        debug["min_robustness"] = min_rob
+        debug["critical_sample_index"] = idx_min
+
+        if t.size > idx_min:
+            expo["critical_time"] = float(t[idx_min])
+
+
+        # Near-critical band: bottom 10% of robustness range
+        if t.size == r.size and r.size > 0:
+            r_min = float(r.min())
+            r_max = float(r.max())
+            debug["r_min"] = r_min
+            debug["r_max"] = r_max
+
+            if r_max > r_min:
+                alpha = 0.1
+                threshold = r_min + alpha * (r_max - r_min)
+                debug["near_critical_threshold"] = threshold
+
+                mask = r <= threshold
+                if np.any(mask):
+                    idxs = np.nonzero(mask)[0]
+                    start_idx = int(idxs[0])
+                    end_idx = int(idxs[-1])
+
+                    debug["near_critical_start_sample"] = start_idx
+                    debug["near_critical_end_sample"] = end_idx
+
+                    if t.size > end_idx:
+                        near_start_time = float(t[start_idx])
+                        near_end_time = float(t[end_idx])
+                        expo["near_critical_start_time"] = near_start_time
+                        expo["near_critical_end_time"] = near_end_time
+
+                        if horizon is not None and horizon > 0.0:
+                            length = near_end_time - near_start_time
+                            frac = length / horizon
+                            expo["near_critical_fraction_of_horizon"] = frac
+
+                            # Optional coarse phase label kept only for debug
+                            center = 0.5 * (near_start_time + near_end_time)
+                            rel = center / horizon
+                            if rel < 1.0 / 3.0:
+                                phase = "early"
+                            elif rel < 2.0 / 3.0:
+                                phase = "middle"
+                            else:
+                                phase = "late"
+                            debug["critical_phase"] = phase
+
+        return hint
+
+          
+
+
+
+
+
+    def __call__(
+        self,
+        obj: FeatureVector | dict,
+        sampling_period: float = None,
+        strict_horizon_check: bool = None,
+        scale: bool = None,
+    ) -> tuple[float, float, dict]:
+        """
+        Return a possibly scaled robustness at time 0 and a summarized STL hint.
+
+        Returns:
+            (robustness, stl_hint)
+        """
+        (
+            robustness_timestamps,
+            robustness_signal,
+            robustness_range,
+            effective_range_signal,
+        ) = self.robustness(
+            obj,
+            sampling_period=sampling_period,
+            strict_horizon_check=strict_horizon_check,
+            scale=scale,
+        )
+
+        # Robustness at t = 0 (raw).
         robustness = robustness_signal[0]
+
+        # Build summarized STL hint (no long arrays stored).
+        stl_hint = self._build_stl_hint(
+            robustness_timestamps,
+            robustness_signal,
+            sampling_period=sampling_period,
+        )
 
         # Scale the robustness to [0,1] if required.
         if scale is None:
             scale = self.default_scale
         if scale:
             if effective_range_signal is None:
-                raise ValueError("Scaling of robustness values requested but no scale available.")
+                raise ValueError(
+                    "Scaling of robustness values requested but no scale available."
+                )
 
             if robustness <= 0:
                 robustness = 0
@@ -254,7 +413,11 @@ class STLRobustness(Monitor):
                 robustness *= 1 / effective_range_signal[0][1]
                 robustness = min(1, robustness)
 
-        return robustness
+
+        return robustness, stl_hint
+
+
+
 
 
 default = None

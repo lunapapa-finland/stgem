@@ -10,7 +10,7 @@ from stgem.testsuitegenerator.ogan import OGAN_TestSuiteGenerator
 from stgem.testsuitegenerator.llm import LLM_TestSuiteGenerator
 import pandas as pd
 import subprocess
-
+from stgem.monitor.stl import as_robustness_monitor
 
 def dynamic_import_models():
     package_name = "models"
@@ -65,9 +65,10 @@ def test_arch_comp_LLMGvsOGAN():
     target_sut_names = ["NN"]
     target_requirements = ["NNB"]
 
-    execution_budget = 200
-    seeds = range(1,2)
-    identifiler = "openai_gpt-5_low_rsl_uniform" 
+    execution_budget = 50
+    seeds = range(2, 3)
+    identifiler = "default_rsl_uniform" 
+    # default_rsl_uniform, openai_gpt-5_low_rsl_uniform
     #  default_<token>_<RandomSearchMethod> → mock LLM with arm token combination, RandomSearchMethod must be uniform.
     #  openai_<model>_<effort>_<token>_<RandomSearchMethod> → Real(openai) LLM with arm token combination, RandomSearchMethod must be uniform.
                                            

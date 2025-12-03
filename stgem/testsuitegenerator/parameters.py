@@ -853,6 +853,34 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # RANGE: 1e-4–0.1 typical (smaller magnifies improvements; larger damps effect).
         # EFFECT: Sets the denominator for distance deltas so the bandit reacts to meaningful gains.
 
+        "exp3_reward_ref_window": 50,  # PURPOSE: length of the rolling window used for reward scale estimation.
+        # RANGE: 20–200 typical (must be >= exp3_reward_ref_window_min).
+        # EFFECT: Larger windows smooth more but react slower; smaller windows follow volatility closely.
+
+        "exp3_reward_ref_window_min": 10,  # PURPOSE: minimum samples required before quartile-based scaling activates.
+        # RANGE: 5–exp3_reward_ref_window typical.
+        # EFFECT: Prevents unstable scaling when the run is just starting.
+
+        "exp3_reward_ref_growth_cap": 1.1,  # PURPOSE: cap on how quickly the reference scale can expand step-to-step.
+        # RANGE: ≥1.0 (1.05–1.25 typical).
+        # EFFECT: Limits runaway growth when a single outlier appears.
+
+        "exp3_reward_ref_floor": 1e-9,  # PURPOSE: floor for the reward reference scale.
+        # RANGE: 1e-12–1e-6 typical.
+        # EFFECT: Keeps the reward signal numerically stable even when robustness is extremely small.
+
+        "exp3_reward_signal_spread_ratio": 0.2,  # PURPOSE: fractional spread of the reward reference window to activate learning.
+        # RANGE: 0.05–0.5 typical.
+        # EFFECT: Requires a minimum IQR spread before the controller treats the signal as informative.
+
+        "exp3_reward_ref_decay_rate": 0.92,  # PURPOSE: multiplicative decay applied to the reference scale when stagnating.
+        # RANGE: 0.8–0.99 typical.
+        # EFFECT: Pulls the scale toward the global best when progress stalls to regain sensitivity.
+
+        "exp3_reward_ref_decay_interval": 6,  # PURPOSE: cooldown between reward reference decay applications.
+        # RANGE: 0–20 typical (0 applies decay every step).
+        # EFFECT: Avoids over-decaying the scale during brief slowdowns.
+
         "exp3_distance_history": 100,  # PURPOSE: cap robustness history length when estimating scales.
         # RANGE: ≥10 integers.
         # EFFECT: Larger buffers smooth global scale estimates; smaller keeps the controller responsive to shifts.

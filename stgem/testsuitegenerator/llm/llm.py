@@ -234,7 +234,7 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
             self._record_generation_time(context.performance)
 
             output_fv, output_features = self._execute_sut(context.input_fv)
-            robustness = self._evaluate_robustness(context.input_fv, output_fv)
+            robustness, stl_hint = self._evaluate_robustness(context.input_fv, output_fv)
             self.search_space.record(context.input_fv, robustness)
 
             output_dict = output_fv.to_dict()
@@ -348,11 +348,11 @@ class LLM_TestSuiteGenerator(ExploreExploitOneGoal):
         return output_fv, output_features
 
     def _evaluate_robustness(self, input_fv, output_fv) -> float:
-        robustness = self.goal(input_fv | output_fv)
+        robustness, stl_hint = self.goal(input_fv | output_fv)
         if robustness <= self.robustness_threshold:
             self.limit.add("critical_test_count")
         self.min_robustness = min(robustness, self.min_robustness)
-        return robustness
+        return robustness, stl_hint
 
     def _determine_resample_frequency(self) -> float | None:
         resample_frequency = getattr(self, "output_resample_frequency", None)
