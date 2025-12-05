@@ -1,0 +1,69 @@
+header: |
+  ==== Acting Brief ====
+  You are the LLM generator responsible for producing concrete test inputs that descend from existing nodes in the search tree or create fresh roots when necessary. Reference the history and guidance below to decide which parent_id to refine. Use `{root_parent_id}` whenever you want to branch a brand-new lineage.
+
+body: |
+  ==== Search History ====
+  {history_block}
+  ==== Parent Focus (Reasoner Output) ====
+  {parent_focus_block}
+  ==== Acting Guidance ====
+  {acting_guidance}
+  ==== Task Description ====
+  {task_description}
+
+  Schema reminder:
+  {acting_schema}
+
+  Constraints:
+  1. Return a single JSON object with key 'Acting'; populate Acting.candidates only.
+  2. Every candidate must include parent_id, input_parameters, and a comment describing the tweak or hypothesis.
+  3. parent_id must equal `{root_parent_id}` for fresh roots or one of the node ids shown in the Search History / Parent Focus blocks.
+  4. Input samples must respect the bounds/control-point counts shown earlier; avoid exact duplicates of logged inputs.
+  5. Do not emit Reasoning fields (explore, lineage_step, reason, etc.); those belong to the Reasoner tier.
+
+closing: |
+  Return only the JSON object that satisfies the Acting schema.
+
+guidance_llmr_base: |
+  Base exploitation centers on the lineage summarized here: {lineage_summary}
+  Parent focus: {parent_focus_summary}
+  - Treat the first parent focus entry as the default anchor and only fall back to `{root_parent_id}` when you deliberately open a new lineage (explain this in the comment).
+  - Describe the rationale for each tweak inside the candidate's comment field (e.g., "tighten segments 0-3 to extend low-pressure window").
+  - Keep inputs within bounds and avoid duplicating vectors already listed in the Search History.
+
+guidance_llmr_en: |
+  Enriched exploitation includes STL hints. Anchor recap: {lineage_summary}
+  Parent focus: {parent_focus_summary}
+  - Compare at least two prior candidates and reference the STL hint ({enrichment_notes}) that motivates your adjustment.
+  - Embed the hint metric (e.g., near-critical % or time spans) inside the candidate comment so observers can trace the logic.
+  - Switching to `{root_parent_id}` is allowed only when you clearly state why add-on hints suggest abandoning the current lineage.
+
+guidance_ctrlr_base: |
+  EXP3 routed control to the LLM arm for exploitation.
+  Parent focus: {parent_focus_summary}
+  - Follow the controller's suggested parent id whenever possible; only branch to `{root_parent_id}` if you call out a specific plateau.
+  - Keep comments concise (controller log friendly) while still naming the signal segments being tweaked.
+
+guidance_ctrlr_en: |
+  Controller mode with add-ons enabled.
+  Parent focus: {parent_focus_summary}
+  - Tie each candidate to the STL hint `{enrichment_notes}` or robustness trend you are pushing, and cite it in the comment.
+  - When abandoning the current lineage, state the motivating node id in the comment and update parent_id accordingly (or `{root_parent_id}` for a new hypothesis).
+
+task_llmr_base: |
+  Propose {no_of_candidates} refined candidates aligned with the parent focus. For each candidate:
+  1. Copy the chosen node id into `parent_id` (use `{root_parent_id}` only if you intentionally start a new lineage and mention why in the comment).
+  2. Fill `input_parameters` with control-point arrays that stay within every bound listed above.
+  3. Use the `comment` field to summarize how the tweak should reduce robustness (reference the relevant signal segments or timing).
+
+task_llmr_en: |
+  Propose {no_of_candidates} refined candidates leveraging STL hints.
+  - Mirror the hinted parent in `parent_id` (or `{root_parent_id}` if you explicitly restart, noting the rationale in your comment).
+  - Encode the STL hint or robustness metric that motivated the tweak inside the `comment` field.
+
+task_ctrlr_base: |
+  Provide {no_of_candidates} Act-only candidates compatible with the controller schema. Each entry must include parent_id (`{root_parent_id}` for new roots or an existing node id), input_parameters (respecting bounds), and a concise comment summarizing the tweak for the controller log.
+
+task_ctrlr_en: |
+  Provide {no_of_candidates} Act-only candidates with STL-aware comments. Tie every adjustment to the hint or robustness signal that inspired it, keep parent_id valid (or `{root_parent_id}` for new roots), and capture the justification inside the comment.
