@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import json
 import logging
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping, Sequence
@@ -38,6 +39,8 @@ try:  # pragma: no cover - optional dependency
     import matplotlib.pyplot as plt
 except ImportError:  # pragma: no cover - optional dependency
     plt = None  # type: ignore
+
+from .react_types import parse_react_step_id
 
 LOGGER = logging.getLogger(__name__)
 
@@ -677,8 +680,11 @@ def _plot_per_step_robustness(
         work["generator"] = "Unknown"
 
     per_step_columns = ["step_index", "robustness", "generator"]
-    for extra in ("arm_label", "source", "node_id", "parent_id", "lineage_step", "lineage_chain"):
+    for extra in ("arm_label", "source", "step_id", "parent_step_id"):
         if extra in work.columns:
+            per_step_columns.append(extra)
+    for extra in ("lineage_chain_length", "lineage_depth", "lineage_step", "lineage_chain"):
+        if extra in work.columns and extra not in per_step_columns:
             per_step_columns.append(extra)
     per_step_df = work[per_step_columns].rename(columns={"step_index": "step"})
     csv_path = output_path / "react_per_step_internal.csv"
@@ -721,7 +727,7 @@ def _plot_tree_structure(
     if nx is None or plt is None:
         LOGGER.warning("networkx/matplotlib not available; skipping tree plot")
         return None
-    if tree_df.empty or "node_id" not in tree_df or "parent_id" not in tree_df:
+    if tree_df.empty or "step_id" not in tree_df or "parent_step_id" not in tree_df:
         return None
 
     graph = nx.DiGraph()
@@ -729,10 +735,10 @@ def _plot_tree_structure(
     metadata = _build_node_metadata(observations_df)
 
     for _, row in tree_df.iterrows():
-        node_id = _normalize_node_id(row.get("node_id"))
+        node_id = _normalize_step_id(row.get("step_id"))
         if node_id is None:
             continue
-        parent_id = _normalize_node_id(row.get("parent_id"))
+        parent_id = _normalize_step_id(row.get("parent_step_id"))
         if parent_id in (None, "0", 0, ""):
             parent_id = None
 
@@ -862,7 +868,7 @@ def _plot_tree_structure(
 
     title = "ReAct search tree (critical path highlighted)"
     if best_val is not None:
-        title = f"{title}\nBest robustness: {best_val:.3g}"
+        title = f"{title}\nBest robustness: {best_val}"
     ax.set_title(title)
     ax.axis("off")
     plot_path = output_path / "react_tree.png"
@@ -874,10 +880,10 @@ def _plot_tree_structure(
 
 def _build_node_metadata(observations_df: pd.DataFrame | None) -> Dict[str, Dict[str, Any]]:
     metadata: Dict[str, Dict[str, Any]] = {}
-    if observations_df is None or observations_df.empty or "node_id" not in observations_df:
+    if observations_df is None or observations_df.empty or "step_id" not in observations_df:
         return metadata
     for _, row in observations_df.iterrows():
-        node_id = _normalize_node_id(row.get("node_id"))
+        node_id = _normalize_step_id(row.get("step_id"))
         if node_id is None:
             continue
         entry = metadata.setdefault(node_id, {})
@@ -907,23 +913,40 @@ def _clean_label(value: Any) -> str | None:
     return text or None
 
 
-def _normalize_node_id(value: Any) -> str | None:
+_STEP_TOKEN_FALLBACK = re.compile(r"(\d+)")
+
+
+def _normalize_step_id(value: Any) -> str | None:
     if value in (None, "", "None"):
         return None
-    if isinstance(value, str):
-        text = value.strip()
-        return text or None
-    try:
-        if isinstance(value, float) and math.isnan(value):
+    if isinstance(value, float) and math.isnan(value):
+        return None
+
+    step_id = parse_react_step_id(value)
+    if step_id is not None:
+        return str(step_id)
+
+    token = (str(value).strip() if isinstance(value, str) else "")
+    if token:
+        # attempt float-style token such as "12.0"
+        try:
+            float_value = float(token)
+        except (TypeError, ValueError):
+            pass
+        else:
+            if math.isfinite(float_value):
+                return str(int(float_value))
+        match = _STEP_TOKEN_FALLBACK.search(token)
+        if match:
+            return str(int(match.group(1)))
+        return token
+
+    if isinstance(value, float):
+        if math.isnan(value):
             return None
-    except TypeError:
-        pass
-    try:
-        int_value = int(float(value))
-        if float(int_value) == float(value):
-            return str(int_value)
-    except (TypeError, ValueError):
-        pass
+        return str(int(value))
+    if isinstance(value, int):
+        return str(value)
     return str(value)
 
 

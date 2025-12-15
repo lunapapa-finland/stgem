@@ -10,6 +10,7 @@ compute coarse-grained success metrics once a run finishes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import csv
 import json
 from pathlib import Path
 from statistics import median
@@ -25,6 +26,7 @@ class ReActTelemetryPaths:
     step_sections_log: Path
     validation_log: Path
     summary_path: Path
+    run_stats_csv: Path
 
 
 class ReActTelemetry:
@@ -38,12 +40,14 @@ class ReActTelemetry:
             step_sections_log=Path(cfg.get("step_sections_log_path") or run_dir / "steps.jsonl"),
             validation_log=Path(cfg.get("validation_log_path") or run_dir / "validation.jsonl"),
             summary_path=Path(cfg.get("summary_path") or run_dir / "summary.json"),
+            run_stats_csv=Path(cfg.get("run_stats_csv_path") or run_dir / "run_stats.csv"),
         )
         self.paths.run_dir.mkdir(parents=True, exist_ok=True)
         for path in (
             self.paths.step_sections_log,
             self.paths.validation_log,
             self.paths.summary_path,
+            self.paths.run_stats_csv,
         ):
             path.parent.mkdir(parents=True, exist_ok=True)
         self._reset_log_files()
@@ -85,6 +89,13 @@ class ReActTelemetry:
     def run_id(self) -> str:
         return self.paths.run_dir.name
 
+    def write_run_statistics(self, row: Mapping[str, Any]) -> None:
+        fieldnames = list(row.keys())
+        with self.paths.run_stats_csv.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerow({key: self._csv_safe(row.get(key)) for key in fieldnames})
+
     # ------------------------------------------------------------------
     # Public analysis helpers
     # ------------------------------------------------------------------
@@ -97,12 +108,12 @@ class ReActTelemetry:
         for record in _iter_jsonl(step_sections_log_path):
             acting_outputs = record.get("acting", {}).get("outputs", {})
             for node in acting_outputs.get("tree_nodes", []) or []:
-                node_id = node.get("node_id")
-                if node_id is None:
+                step_id = node.get("step_id")
+                if step_id is None:
                     continue
                 payload = dict(node)
                 payload.setdefault("step_index", record.get("step_index"))
-                nodes[node_id] = payload
+                nodes[int(step_id) if isinstance(step_id, (int, float)) else step_id] = payload
         return nodes
 
     @staticmethod
@@ -162,9 +173,16 @@ class ReActTelemetry:
             self.paths.step_sections_log,
             self.paths.validation_log,
             self.paths.summary_path,
+            self.paths.run_stats_csv,
         ):
             if target.exists():
                 target.unlink()
+
+    @staticmethod
+    def _csv_safe(value: Any) -> Any:
+        if value is None:
+            return ""
+        return value
 
 
 def _iter_jsonl(path: str | Path) -> Iterable[Dict[str, Any]]:

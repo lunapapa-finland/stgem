@@ -179,6 +179,12 @@ PARAMETER_CATALOGUE: dict[str, dict[str, Any]] = {
             "llm.temperature",
             "llm.max_output_tokens",
             "llm.request_timeout",
+            "llm.provider",
+            "llm.client.name",
+            "llm.client.api_base",
+            "llm.client.api_key_env",
+            "llm.client.max_retries",
+            "llm.client.max_calls",
         ],
     },
     "uniform": {
@@ -236,6 +242,7 @@ def get_ReAct_parameters(identifier: str | None, execution_budget: int | None = 
     logging_section = _build_logging_section(method, targets, seeds)
     reward_section = _build_reward_section(add_on)
     schema_section = _build_schema_section(profile)
+    surrogate_stl_section = _build_surrogate_stl_section()
 
     parameters = ParametersReact(
         {
@@ -253,6 +260,7 @@ def get_ReAct_parameters(identifier: str | None, execution_budget: int | None = 
             "reward": reward_section,
             "schema": schema_section,
             "catalogue": PARAMETER_CATALOGUE,
+            "surrogate_stl": surrogate_stl_section,
         }
     )
 
@@ -290,7 +298,7 @@ def _get_path(data: Mapping[str, Any], path: str, default: Any) -> Any:
 
 
 def _resolve_budget(execution_budget: int | None) -> int:
-    env_budget = _env_int("STGEM_REACT_EXECUTION_BUDGET", 50)
+    env_budget = _env_int("STGEM_REACT_EXECUTION_BUDGET", 1500)
     budget = execution_budget if execution_budget is not None else env_budget
     if budget < 1:
         raise ParameterValidationError("Execution budget must be positive.")
@@ -377,6 +385,15 @@ def _build_limit_section(budget: int) -> dict[str, Any]:
         "stl_monitor_invocations": budget,
     }
 
+def _build_surrogate_stl_section() -> dict[str, Any]:
+    depth_weight = 0.3
+    time_weight = 0.2
+
+    return {
+        "depth_weight": float(depth_weight),
+        "time_weight": float(time_weight),
+    }
+
 
 def _build_experiment_section(
     method: MethodID,
@@ -413,10 +430,25 @@ def _build_llm_section(seeds: list[int]) -> dict[str, Any]:
     freq_penalty = _env_float("STGEM_REACT_LLM_FREQ_PENALTY", 0.0)
     pres_penalty = _env_float("STGEM_REACT_LLM_PRES_PENALTY", 0.0)
     request_timeout = _env_float("STGEM_REACT_LLM_TIMEOUT", 60.0)
+    provider_name = _env_str("STGEM_REACT_LLM_PROVIDER", "mock")
+    client_name = _env_str("STGEM_REACT_LLM_CLIENT", provider_name)
+    max_retries = _env_int("STGEM_REACT_LLM_MAX_RETRIES", 2)
+    retry_backoff = _env_float("STGEM_REACT_LLM_RETRY_BACKOFF_SECONDS", 2.0)
+    max_calls = _env_int("STGEM_REACT_LLM_MAX_CALLS", 0)
+    max_input_tokens = _env_int("STGEM_REACT_LLM_MAX_INPUT_TOKENS", 0)
+    max_output_tokens = _env_int("STGEM_REACT_LLM_MAX_OUTPUT_TOKENS", 0)
+    max_total_tokens = _env_int("STGEM_REACT_LLM_MAX_TOTAL_TOKENS", 0)
+    input_cost_per_1k = _env_float("STGEM_REACT_LLM_INPUT_COST_PER_1K", 0.0)
+    output_cost_per_1k = _env_float("STGEM_REACT_LLM_OUTPUT_COST_PER_1K", 0.0)
+    log_usage = _env_bool("STGEM_REACT_LLM_LOG_USAGE", True)
     seed_override = os.getenv("STGEM_REACT_LLM_SEED")
     llm_seed = int(seed_override) if seed_override else seeds[0]
+    normalized_model = model_name.lower()
+    reasoning_effort: str | None = None
+    if normalized_model.startswith("gpt-5"):
+        reasoning_effort = _env_str("STGEM_REACT_LLM_EFFORT", "low")
 
-    return {
+    payload = {
         "model": model_name,
         "temperature": temperature,
         "top_p": top_p,
@@ -426,11 +458,29 @@ def _build_llm_section(seeds: list[int]) -> dict[str, Any]:
         "request_timeout": request_timeout,
         "seed": llm_seed,
         "response_format": "json_object",
+        "provider": provider_name,
         "client": {
+            "name": client_name,
+            "provider": provider_name,
             "api_base": os.getenv("STGEM_REACT_LLM_API_BASE", "https://api.openai.com/v1"),
             "api_key_env": _env_str("STGEM_REACT_LLM_API_KEY_ENV", "OPENAI_API_KEY"),
+            "max_retries": max_retries,
+            "retry_backoff_seconds": retry_backoff,
+            "max_calls": max_calls,
+            "max_input_tokens": max_input_tokens,
+            "max_output_tokens": max_output_tokens,
+            "max_total_tokens": max_total_tokens,
+            "log_usage": log_usage,
+            "pricing": {
+                "input_usd_per_1k_tokens": input_cost_per_1k,
+                "output_usd_per_1k_tokens": output_cost_per_1k,
+            },
+            "request_timeout": request_timeout,
         },
     }
+    if reasoning_effort is not None:
+        payload["generating_reasoning"] = {"effort": reasoning_effort}
+    return payload
 
 
 def _build_uniform_section(seeds: list[int]) -> dict[str, Any]:
@@ -454,28 +504,88 @@ def _build_prompt_section(add_on: bool, profile: MethodProfile) -> dict[str, Any
 def _build_exp3_section(profile: MethodProfile) -> dict[str, Any]:
     arms = profile.arms or ("UNIFORM",)
     enabled = True
-    gamma = _env_float("STGEM_REACT_EXP3_GAMMA", 0.07)
+    gamma_default = 0.02 if len(arms) > 1 else 0.07
+    gamma = _env_float("STGEM_REACT_EXP3_GAMMA", gamma_default)
     learning_rate = _env_float("STGEM_REACT_EXP3_LR", 0.2)
     reward_clip = _env_float("STGEM_REACT_EXP3_REWARD_CLIP", 1.0)
+    mode = _env_str("STGEM_REACT_EXP3_MODE", "best").lower()
+    baseline_decay = _env_float("STGEM_REACT_EXP3_BASELINE_DECAY", 0.1)
+    prior_distribution: dict[str, float] | None = None
+    prior_strength = 0.0
+    if set(arms) == {"UNIFORM", "LLM"}:
+        raw_prior = _env_str("STGEM_REACT_EXP3_PRIOR", "LLM:0.85,UNIFORM:0.15")
+        prior_distribution = _parse_exp3_prior(raw_prior)
+        prior_strength = max(0.0, min(1.0, _env_float("STGEM_REACT_EXP3_PRIOR_STRENGTH", 0.3)))
     return {
         "enabled": enabled,
         "arms": list(arms),
         "gamma": gamma if enabled else 0.0,
         "learning_rate": learning_rate if enabled else 0.0,
         "reward_clip": [0.0, max(0.0, reward_clip)],
+        "mode": mode,
+        "baseline_decay": max(1e-6, min(1.0, baseline_decay)),
+        "prior_distribution": prior_distribution,
+        "prior_strength": prior_strength,
     }
 
 
 def _build_reward_section(add_on: bool) -> dict[str, Any]:
     if add_on:
-        alpha = 0.5
-        beta = 0.5
+        alpha = 0.8
+        beta = 0.2
     else:
         alpha = 1.0
         beta = 0.0
     return {
         "robustness_weight": float(alpha),
         "hint_weight": float(beta),
+        "dynamic_weights": _default_dynamic_reward_config(add_on, alpha + beta),
+    }
+
+
+def _parse_exp3_prior(raw_prior: str | None) -> dict[str, float] | None:
+    if not raw_prior:
+        return None
+    entries = [token.strip() for token in str(raw_prior).split(",") if token.strip()]
+    prior: dict[str, float] = {}
+    for item in entries:
+        if ":" in item:
+            label, value = item.split(":", 1)
+        else:
+            label, value = item, "1"
+        label = label.strip()
+        if not label:
+            continue
+        try:
+            weight = float(value)
+        except (TypeError, ValueError):
+            continue
+        if weight <= 0.0:
+            continue
+        prior[label.upper()] = weight
+    if not prior:
+        return None
+    total = sum(prior.values())
+    return {label: weight / total for label, weight in prior.items()}
+
+
+def _default_dynamic_reward_config(add_on: bool, total_weight: float) -> dict[str, Any]:
+    """Return default dynamic reward policy parameters."""
+
+    if not add_on:
+        return {"enabled": False}
+
+    normalized_total = total_weight if total_weight > 0 else 1.0
+    return {
+        "enabled": True,
+        "min_alpha": 0.4 * normalized_total,
+        "max_alpha": 0.95 * normalized_total,
+        "stagnation_window": 6,
+        "stagnation_tolerance": 2e-3,
+        "near_zero_band": 0.05,
+        "variance_window": 6,
+        "coverage_variance_floor": 1e-3,
+        "coverage_bias": 0.25,
     }
 
 
@@ -548,14 +658,14 @@ def _build_schema_section(profile: MethodProfile) -> dict[str, Any]:
             "controller_rationale": "Schema fallback enforced safe exploration.",
         }
 
-    acting_names = ["candidates", "parent_id", "input_parameters", "comment"]
+    acting_names = ["candidates", "parent_id", "input_candidates", "comment"]
     candidate_spec = {
         "parent_id": {
             "type": "string",
             "allow_null": True,
             "default": None,
         },
-        "input_parameters": {
+        "input_candidates": {
             "type": "object",
             "required": True,
             "default": {},

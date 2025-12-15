@@ -239,7 +239,10 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
     )
 
     start = time.time()
-    print(f"\nAttempting to falsify {formula} using {tsg} ")
+    telemetry = getattr(tsg, "telemetry", None)
+    run_id = getattr(telemetry, "run_id", None)
+    run_suffix = f" [run_id={run_id}]" if run_id else ""
+    print(f"\nAttempting to falsify {formula} using {tsg}{run_suffix} ")
     results = run(tsg, checkpoint_name=checkpoint_name)
     end = time.time()
 

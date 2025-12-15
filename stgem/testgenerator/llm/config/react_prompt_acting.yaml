@@ -1,69 +1,53 @@
 header: |
-  ==== Acting Brief ====
-  You are the LLM generator responsible for producing concrete test inputs that descend from existing nodes in the search tree or create fresh roots when necessary. Reference the history and guidance below to decide which parent_id to refine. Use `{root_parent_id}` whenever you want to branch a brand-new lineage.
+  ==== Background Section ====
+  Role:
+  You act as the exploitation-focused generator inside a Reason–Act–Observe falsification loop. The Reasoner selects a lineage chain to exploit, the Actor executes your proposals through the System Under Test (SUT) and monitor, and the Observer logs the outcome. Your mission is to craft {no_of_candidates} schema-compliant candidates that remain loyal to the chosen lineage while pushing the STL robustness ρ (scaled to [0,1]) toward or below {threshold}.
+
+  Input signal schema:
+  {inputs}
+
+  Output signal schema:
+  {outputs}
+
+  Safety Property (STL):
+  {goal}
+
+  Variable explanations for the lineage chain:
+  {variable_explanation}
 
 body: |
-  ==== Search History ====
-  {history_block}
-  ==== Parent Focus (Reasoner Output) ====
-  {parent_focus_block}
-  ==== Acting Guidance ====
-  {acting_guidance}
-  ==== Task Description ====
-  {task_description}
-
-  Schema reminder:
-  {acting_schema}
-
-  Constraints:
-  1. Return a single JSON object with key 'Acting'; populate Acting.candidates only.
-  2. Every candidate must include parent_id, input_parameters, and a comment describing the tweak or hypothesis.
-  3. parent_id must equal `{root_parent_id}` for fresh roots or one of the node ids shown in the Search History / Parent Focus blocks.
-  4. Input samples must respect the bounds/control-point counts shown earlier; avoid exact duplicates of logged inputs.
-  5. Do not emit Reasoning fields (explore, lineage_step, reason, etc.); those belong to the Reasoner tier.
+  ==== Why this lineage was selected from Reasoner ====
+  {lineage_chain_reasoning_block}
+  ==== Step-by-step details for the suggested lineage ====
+  {steps_detailed_info_block_for_lineage_chain}
+  ==== Evaluated candidates already tried ====
+  {all_evaluated_candidates_pool_block}
 
 closing: |
-  Return only the JSON object that satisfies the Acting schema.
+  Response Constraints:
+  1. The response must follow the Acting JSON schema (fields: parent_id, input_candidates, comment).
+  2. parent_id: use the LAST ReAct Loop Step id from the selected lineage chain, no other parent is permitted.
+  3. input_candidates: provide schema-compliant values that build on patterns in the lineage detail section and are likely to further decrease ρ. Do not repeat proposals listed in the "Evaluated candidates already tried" section.
+  4. comment: give a concise rationale describing the tweak or hypothesis behind each proposal, always consider the STL property and past outcomes.
+  5. The total tokens in response must not exceed the max token max_output_tokens limit sent in request.
 
-guidance_llmr_base: |
-  Base exploitation centers on the lineage summarized here: {lineage_summary}
-  Parent focus: {parent_focus_summary}
-  - Treat the first parent focus entry as the default anchor and only fall back to `{root_parent_id}` when you deliberately open a new lineage (explain this in the comment).
-  - Describe the rationale for each tweak inside the candidate's comment field (e.g., "tighten segments 0-3 to extend low-pressure window").
-  - Keep inputs within bounds and avoid duplicating vectors already listed in the Search History.
 
-guidance_llmr_en: |
-  Enriched exploitation includes STL hints. Anchor recap: {lineage_summary}
-  Parent focus: {parent_focus_summary}
-  - Compare at least two prior candidates and reference the STL hint ({enrichment_notes}) that motivates your adjustment.
-  - Embed the hint metric (e.g., near-critical % or time spans) inside the candidate comment so observers can trace the logic.
-  - Switching to `{root_parent_id}` is allowed only when you clearly state why add-on hints suggest abandoning the current lineage.
 
-guidance_ctrlr_base: |
-  EXP3 routed control to the LLM arm for exploitation.
-  Parent focus: {parent_focus_summary}
-  - Follow the controller's suggested parent id whenever possible; only branch to `{root_parent_id}` if you call out a specific plateau.
-  - Keep comments concise (controller log friendly) while still naming the signal segments being tweaked.
 
-guidance_ctrlr_en: |
-  Controller mode with add-ons enabled.
-  Parent focus: {parent_focus_summary}
-  - Tie each candidate to the STL hint `{enrichment_notes}` or robustness trend you are pushing, and cite it in the comment.
-  - When abandoning the current lineage, state the motivating node id in the comment and update parent_id accordingly (or `{root_parent_id}` for a new hypothesis).
+variable_explanation_base: |
+  You are given the detailed information per step in the 'Step-by-step details for the suggested lineage'. Each entry in the details includes:
+    - ReAct Loop Step: the identifier for a Reason–Act–Observe cycle, listed in chronological exploitation order.
+    - Inputs: a set of inputs strictly following the input signal schema.
+    - Robustness value ρ: a single robustness value computed from the STL formula using the input–output simulation traces at t0.
 
-task_llmr_base: |
-  Propose {no_of_candidates} refined candidates aligned with the parent focus. For each candidate:
-  1. Copy the chosen node id into `parent_id` (use `{root_parent_id}` only if you intentionally start a new lineage and mention why in the comment).
-  2. Fill `input_parameters` with control-point arrays that stay within every bound listed above.
-  3. Use the `comment` field to summarize how the tweak should reduce robustness (reference the relevant signal segments or timing).
 
-task_llmr_en: |
-  Propose {no_of_candidates} refined candidates leveraging STL hints.
-  - Mirror the hinted parent in `parent_id` (or `{root_parent_id}` if you explicitly restart, noting the rationale in your comment).
-  - Encode the STL hint or robustness metric that motivated the tweak inside the `comment` field.
+variable_explanation_en: |
+  You are given the detailed information per step in the 'Step-by-step details for the suggested lineage'. Each entry in the details includes:
+    - ReAct Loop Step: the identifier for a Reason–Act–Observe cycle, listed in chronological exploitation order.
+    - Inputs: a set of inputs strictly following the input signal schema.
+    - Robustness value ρ: a single robustness value computed from the STL formula using the input–output simulation traces at t0.
+    - Extra STL evaluation metrics:
+      - depth_score: normalized to [0,1], and smaller value means "the trace has a region that is closer to violating or just barely satisfying the requirement."
+      - time_score: normalized to [0,1], and smaller value means “the problematic behavior appears earlier”.
+      - surrogate_score: a composite score used equals to ρ * (1.0 + {depth_weight} * depth_score + {time_weight} * time_score). The good heuristic of chasing lower surrogate_score in Reasoner is that it balances between lowering ρ and addressing the depth and time aspects of the STL violation.
 
-task_ctrlr_base: |
-  Provide {no_of_candidates} Act-only candidates compatible with the controller schema. Each entry must include parent_id (`{root_parent_id}` for new roots or an existing node id), input_parameters (respecting bounds), and a concise comment summarizing the tweak for the controller log.
-
-task_ctrlr_en: |
-  Provide {no_of_candidates} Act-only candidates with STL-aware comments. Tie every adjustment to the hint or robustness signal that inspired it, keep parent_id valid (or `{root_parent_id}` for new roots), and capture the justification inside the comment.

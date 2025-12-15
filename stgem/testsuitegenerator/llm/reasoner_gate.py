@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from typing import Any, List, Mapping, Sequence
 
 from .react_loop_components import ObservationFrame, ReasonerTier, ReasoningDecision, ToolInvocation
-from .react_types import ReActSearchTree
-
-ROOT_PARENT_ID = "0"
+from .react_metrics import ReActRunStats
+from .react_types import ReActSearchTree, parse_react_step_id
 GENERATOR_NAMES = {"UNIFORM", "LLM"}
+ERROR_HISTORY_LIMIT = 10
 
 
 class ReasonerDecisionError(RuntimeError):
@@ -20,7 +20,11 @@ class ReasonerDecisionError(RuntimeError):
 class ReasonerDecisionGate:
     """Validates ReasoningDecision objects regardless of the underlying reasoner."""
 
-    max_retries: int = 3
+    max_retries: int | None = 0
+    stats: ReActRunStats | None = None
+
+    def attach_stats(self, stats: ReActRunStats | None) -> None:
+        self.stats = stats
 
     def obtain_decision(
         self,
@@ -30,33 +34,51 @@ class ReasonerDecisionGate:
         observation: ObservationFrame | None,
     ) -> ReasoningDecision:
         errors: List[str] = []
-        attempts = max(1, int(self.max_retries))
-        for attempt in range(1, attempts + 1):
+        limit = self._retry_limit()
+        attempt = 0
+        while True:
+            attempt += 1
             feedback = self._format_feedback(errors, attempt)
             try:
+                if self.stats is not None:
+                    self.stats.note_reasoner_attempt()
                 decision = reasoner.decide(tree=tree, observation=observation, feedback=feedback)
             except ReasonerDecisionError as exc:
                 errors.append(str(exc))
+                if self.stats is not None:
+                    self.stats.note_reasoner_failure()
+                if limit is not None and attempt >= limit:
+                    break
                 continue
             except Exception as exc:  # pragma: no cover - defensive safeguard
                 errors.append(f"Reasoner raised {exc.__class__.__name__}: {exc}")
+                if self.stats is not None:
+                    self.stats.note_reasoner_failure()
+                if limit is not None and attempt >= limit:
+                    break
                 continue
             validation_error = self._validate_decision(decision, tree)
             if validation_error is None:
                 return decision
             errors.append(validation_error)
+            if self.stats is not None:
+                self.stats.note_reasoner_failure()
+            if limit is not None and attempt >= limit:
+                break
         detail = errors[-1] if errors else "unknown validation failure"
+        attempt_limit = limit if limit is not None else attempt
         raise RuntimeError(
-            f"Reasoner decision failed validation after {attempts} attempt(s): {detail}"
+            f"Reasoner decision failed validation after {attempt_limit} attempt(s): {detail}"
         )
 
     @staticmethod
     def _format_feedback(errors: Sequence[str], attempt: int) -> Mapping[str, Any] | None:
         if not errors:
             return None
+        window = errors[-ERROR_HISTORY_LIMIT:]
         return {
-            "validation_errors": list(errors),
-            "last_error": errors[-1],
+            "validation_errors": list(window),
+            "last_error": window[-1],
             "retry_count": attempt - 1,
         }
 
@@ -79,21 +101,24 @@ class ReasonerDecisionGate:
         if not decision.explore and generator_name != "LLM":
             return "Exploit decisions must select the LLM generator"
         parent_entries = self._extract_parent_entries(generator_invocation)
-        if not parent_entries:
-            return "ReasoningDecision must include at least one parent entry"
         if decision.explore:
+            # Exploration can omit parent guidance or explicitly signal a new root via null.
+            if not parent_entries:
+                return None
             for entry in parent_entries:
-                if str(entry.get("node_id", "")) != ROOT_PARENT_ID:
-                    return "Explore decisions must target the synthetic root (parent_id '0')"
+                step_token = entry.get("step_id")
+                if parse_react_step_id(step_token) not in (None, 0):
+                    return "Explore decisions cannot lock onto existing ReAct Loop Steps"
             return None
+        if not parent_entries:
+            return "Exploit decisions must include at least one parent entry"
         for entry in parent_entries:
-            node_id = str(entry.get("node_id", ""))
-            if not node_id:
-                return "Exploit decisions must include node_id for each parent entry"
-            if node_id == ROOT_PARENT_ID:
-                return "Exploit decisions cannot target root parent_id '0'"
-            if not self._tree_contains(tree, node_id):
-                return f"Parent node '{node_id}' referenced by the reasoner does not exist in the search tree"
+            step_token = entry.get("step_id")
+            step_id = parse_react_step_id(step_token)
+            if step_id is None:
+                return "Exploit decisions must include a numeric ReAct Loop Step id for each parent entry"
+            if not self._tree_contains_step(tree, step_id):
+                return f"ReAct Loop Step '{step_token}' referenced by the reasoner does not exist in the search tree"
         return None
 
     @staticmethod
@@ -106,7 +131,7 @@ class ReasonerDecisionGate:
     @staticmethod
     def _extract_parent_entries(invocation: ToolInvocation) -> Sequence[Mapping[str, Any]]:
         parameters = invocation.parameters or {}
-        parent_payload = parameters.get("parent_node_id")
+        parent_payload = parameters.get("step_id")
         if isinstance(parent_payload, Sequence):
             normalized: List[Mapping[str, Any]] = []
             for entry in parent_payload:
@@ -116,9 +141,18 @@ class ReasonerDecisionGate:
         return []
 
     @staticmethod
-    def _tree_contains(tree: ReActSearchTree, node_id: str) -> bool:
+    def _tree_contains_step(tree: ReActSearchTree, step_id: int) -> bool:
         try:
-            tree.get(node_id)
+            tree.get_by_step(step_id)
             return True
-        except KeyError:
+        except (KeyError, ValueError):
             return False
+
+    def _retry_limit(self) -> int | None:
+        if self.max_retries is None:
+            return None
+        try:
+            value = int(self.max_retries)
+        except (TypeError, ValueError):
+            return None
+        return value if value > 0 else None

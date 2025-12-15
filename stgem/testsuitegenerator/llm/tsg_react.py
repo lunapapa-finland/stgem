@@ -6,6 +6,7 @@ mock LLM reasoners, and EXP3 arm selection required by all ablations.
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 import re
 import uuid
@@ -32,12 +33,13 @@ from .react_loop_components import (
 from .react_reasoners import CtrlReasonerTier, LLMReasonerTier, RandReasonerTier
 from .react_actors import CtrlActorTier, LLMActorTier, RandActorTier
 from .react_observer import DefaultObserverTier
-from .react_types import ReActCandidate, ReActSearchTree
+from .react_types import ReActCandidate, ReActSearchTree, parse_react_step_id
 from .reasoners_react import ReasonerContextBuilder
 from .exp3_react import Exp3SelectorReact
 from .logging_react import ReActTelemetry
 from .reasoner_gate import ReasonerDecisionGate
 from .generator_gate import GeneratorGate
+from .react_metrics import ReActRunStats
 
 
 
@@ -136,7 +138,7 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         self.tree = ReActSearchTree()
         self.loop: ReActLoop | None = None
         self.best_robustness: float | None = None
-        self.best_hint_fraction: float | None = None
+        self.best_surrogate_score: float | None = None
         self.telemetry: ReActTelemetry | None = None
         self.execution_budget: int | None = None
         self._step_index: int = 0
@@ -144,8 +146,15 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         self.tool_suite: ToolSuite | None = None
         self.reasoner_gate: ReasonerDecisionGate | None = None
         self.generator_gate: GeneratorGate | None = None
+        self._selected_reasoner_type: str | None = None
         self._logging_context_cache: Dict[str, Any] | None = None
         self.reward_weights: Dict[str, float] = {"robustness_weight": 1.0, "hint_weight": 0.0}
+        self.reward_base_weights: Dict[str, float] = {"robustness_weight": 1.0, "hint_weight": 0.0}
+        self.reward_dynamic_cfg: Dict[str, Any] | None = None
+        self._reward_history: List[Dict[str, float]] = []
+        self._reward_history_limit: int = 8
+        self.run_stats: ReActRunStats | None = None
+        self._controller_variant_cache: str | None = None
 
     def setup(
         self,
@@ -160,12 +169,14 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         super().setup(sut=sut, goal=goal, limit=limit, seed=seed, rng=rng)
         self.tree = ReActSearchTree()
         self.best_robustness = None
-        self.best_hint_fraction = None
+        self.best_surrogate_score = None
         self.loop = None
         self.exp3_selector = None
         self.telemetry = None
         self.reasoner_gate = None
         self.generator_gate = None
+        self._selected_reasoner_type = None
+        self._controller_variant_cache = None
         self._step_index = 0
         self.current_step_index = None
         if self.search_space is None:
@@ -173,6 +184,7 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
 
         limit_cfg = self.react_parameters.get("limit", {})
         self.execution_budget = int(limit_cfg.get("max_executions", 0))
+        self.run_stats = ReActRunStats(budget=self.execution_budget)
 
         uniform_cfg = dict(self.react_parameters.get("uniform", {}))
         uniform_seed = int(uniform_cfg.get("seed", self._default_seed()))
@@ -205,6 +217,7 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         )
 
         self.telemetry = ReActTelemetry(logging_cfg)
+        self._persist_run_statistics()
         self.tool_suite = ToolSuite(
             uniform=self.uniform_tool,
             llm=self.llm_tool,
@@ -212,13 +225,7 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
             monitor=self._monitor_evaluate if self.goal is not None else None,
         )
         reward_cfg = self.react_parameters.get("reward") if isinstance(self.react_parameters, Mapping) else None
-        if isinstance(reward_cfg, Mapping):
-            self.reward_weights = {
-                "robustness_weight": float(reward_cfg.get("robustness_weight", 1.0)),
-                "hint_weight": float(reward_cfg.get("hint_weight", 0.0)),
-            }
-        else:
-            self.reward_weights = {"robustness_weight": 1.0, "hint_weight": 0.0}
+        self._configure_reward_policy(reward_cfg if isinstance(reward_cfg, Mapping) else None)
         self._configure_tiers()
 
     def _refresh_logging_paths(self, logging_cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -251,6 +258,102 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         self.react_parameters["logging"] = dict(logging_cfg)
         return dict(logging_cfg)
 
+    def _configure_reward_policy(self, reward_cfg: Mapping[str, Any] | None) -> None:
+        base = {"robustness_weight": 1.0, "hint_weight": 0.0}
+        dynamic_cfg: Dict[str, Any] | None = None
+        if isinstance(reward_cfg, Mapping):
+            base["robustness_weight"] = float(reward_cfg.get("robustness_weight", base["robustness_weight"]))
+            base["hint_weight"] = float(reward_cfg.get("hint_weight", base["hint_weight"]))
+            raw_dynamic = reward_cfg.get("dynamic_weights")
+            if isinstance(raw_dynamic, Mapping):
+                dynamic_cfg = dict(raw_dynamic)
+        self.reward_base_weights = dict(base)
+        self.reward_weights = dict(base)
+        self.reward_dynamic_cfg = dynamic_cfg
+        self._reward_history = []
+        self._reward_history_limit = self._derive_reward_history_limit()
+
+    def _derive_reward_history_limit(self) -> int:
+        cfg = self.reward_dynamic_cfg or {}
+        window = int(cfg.get("stagnation_window", 6) or 6)
+        variance_window = int(cfg.get("variance_window", 6) or 6)
+        return max(4, window, variance_window)
+
+    def _update_reward_history(
+        self,
+        step_robustness: float | None,
+        step_surrogate_score: float | None,
+    ) -> None:
+        if step_robustness is None and step_surrogate_score is None:
+            return
+        entry: Dict[str, float] = {}
+        if step_robustness is not None:
+            try:
+                entry["robustness"] = float(step_robustness)
+            except (TypeError, ValueError):
+                pass
+        if step_surrogate_score is not None:
+            try:
+                entry["surrogate"] = float(step_surrogate_score)
+            except (TypeError, ValueError):
+                pass
+        if not entry:
+            return
+        self._reward_history.append(entry)
+        limit = max(4, self._reward_history_limit)
+        if len(self._reward_history) > limit:
+            self._reward_history = self._reward_history[-limit:]
+
+    def _adjust_reward_weights(self) -> None:
+        cfg = self.reward_dynamic_cfg
+        if not cfg or not bool(cfg.get("enabled", False)):
+            self.reward_weights = dict(self.reward_base_weights)
+            return
+        history = [entry["robustness"] for entry in self._reward_history if "robustness" in entry]
+        if len(history) < 2:
+            self.reward_weights = dict(self.reward_base_weights)
+            return
+        base_total = sum(self.reward_base_weights.values())
+        if base_total <= 0:
+            base_total = 1.0
+        max_alpha = min(base_total, float(cfg.get("max_alpha", self.reward_base_weights.get("robustness_weight", base_total))))
+        min_alpha = float(cfg.get("min_alpha", 0.4 * base_total))
+        min_alpha = max(0.0, min(min_alpha, max_alpha))
+        span = max(0.0, max_alpha - min_alpha)
+        stagnation_window = max(2, int(cfg.get("stagnation_window", 6) or 6))
+        tolerance = max(1e-6, float(cfg.get("stagnation_tolerance", 1e-3)))
+        recent = history[-stagnation_window:]
+        improvement = recent[0] - recent[-1]
+        norm = max(tolerance, 1e-6)
+        improvement_ratio = max(0.0, min(1.0, improvement / norm))
+        stagnation_score = 1.0 - improvement_ratio
+        near_zero_band = max(1e-6, float(cfg.get("near_zero_band", 0.05)))
+        latest = abs(recent[-1])
+        near_zero_score = max(0.0, min(1.0, (near_zero_band - latest) / near_zero_band))
+        coverage_penalty = self._surrogate_penalty(cfg)
+        combined = max(stagnation_score, near_zero_score)
+        alpha = max_alpha - span * combined
+        alpha -= span * coverage_penalty
+        alpha = max(min_alpha, min(max_alpha, alpha))
+        beta = max(0.0, base_total - alpha)
+        self.reward_weights = {"robustness_weight": alpha, "hint_weight": beta}
+
+    def _surrogate_penalty(self, cfg: Mapping[str, Any]) -> float:
+        values = [entry["surrogate"] for entry in self._reward_history if "surrogate" in entry]
+        if len(values) < 2:
+            return 0.0
+        variance_window = max(2, int(cfg.get("variance_window", 6) or 6))
+        recent = values[-variance_window:]
+        if not recent:
+            return 0.0
+        mean_value = sum(recent) / len(recent)
+        variance = sum((val - mean_value) ** 2 for val in recent) / len(recent)
+        threshold = max(1e-6, float(cfg.get("coverage_variance_floor", 1e-3)))
+        if variance >= threshold:
+            return 0.0
+        bias = max(0.0, float(cfg.get("coverage_bias", 0.25)))
+        return min(1.0, bias * (1.0 - variance / threshold))
+
     @staticmethod
     def _compose_run_name(method_value: str, targets: List[Dict[str, Any]], seeds: List[int]) -> str:
         benchmark = "benchmark"
@@ -274,21 +377,45 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         reward_clip = exp3_cfg.get("reward_clip") or [0.0, 1.0]
         seed = int(exp3_cfg.get("seed", self._default_seed()))
         enabled = bool(exp3_cfg.get("enabled", True))
+        mode = str(exp3_cfg.get("mode", "advantage")).lower()
+        baseline_decay = float(exp3_cfg.get("baseline_decay", 0.1))
+        prior_distribution = exp3_cfg.get("prior_distribution")
+        prior_strength = float(exp3_cfg.get("prior_strength", 0.0))
         return Exp3SelectorReact(
             arms=arms,
             gamma=gamma if enabled else 0.0,
             learning_rate=learning_rate if enabled else 0.0,
             reward_clip=reward_clip,
             seed=seed,
+            mode=mode if enabled else "raw",
+            baseline_decay=baseline_decay,
+            prior_distribution=prior_distribution if enabled else None,
+            prior_strength=prior_strength if enabled else 0.0,
         )
 
     def _configure_tiers(self) -> None:
         reasoner_type = self._resolve_reasoner_type()
-        self.reasoner_tier = self._build_reasoner_tier(reasoner_type)
+        locked_reasoner_type = self._lock_reasoner_type(reasoner_type)
+        self.reasoner_tier = self._build_reasoner_tier(locked_reasoner_type)
         self.reasoner_gate = self._build_reasoner_gate()
+        if self.reasoner_gate is not None and self.run_stats is not None:
+            self.reasoner_gate.attach_stats(self.run_stats)
         self.generator_gate = self._build_generator_gate()
-        self.actor_tier = self._build_actor_tier(reasoner_type)
+        if self.generator_gate is not None and self.run_stats is not None:
+            self.generator_gate.attach_stats(self.run_stats)
+        self.actor_tier = self._build_actor_tier(locked_reasoner_type)
         self.observer_tier = DefaultObserverTier(driver=self)
+
+    def _lock_reasoner_type(self, reasoner_type: str) -> str:
+        normalized = reasoner_type.upper()
+        if self._selected_reasoner_type is None:
+            self._selected_reasoner_type = normalized
+            return normalized
+        if normalized != self._selected_reasoner_type:
+            raise RuntimeError(
+                "Reasoner type cannot change mid-run. Re-initialize the generator before selecting a new reasoner."
+            )
+        return normalized
 
     def _resolve_reasoner_type(self) -> str:
         reasoner_cfg = self.react_parameters.get("reasoner", {})
@@ -306,7 +433,11 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
                 raise RuntimeError("Controller reasoner requires context builder.")
             selector = self._build_exp3_selector()
             self.exp3_selector = selector
-            return CtrlReasonerTier(selector=selector, context_builder=self.context_builder)
+            return CtrlReasonerTier(
+                selector=selector,
+                context_builder=self.context_builder,
+                controller_variant=self.controller_variant(),
+            )
         raise ValueError(f"Unsupported ReAct reasoner type '{reasoner_type}'.")
 
     def _build_reasoner_gate(self) -> ReasonerDecisionGate:
@@ -316,13 +447,13 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
             raw_validator = reasoner_cfg.get("validator")
             if isinstance(raw_validator, Mapping):
                 validator_cfg = raw_validator
-        max_retries = 3
+        max_retries = 0
         if validator_cfg:
             try:
                 max_retries = int(validator_cfg.get("max_retries", validator_cfg.get("retries", 3)))
             except (TypeError, ValueError):
-                max_retries = 3
-        return ReasonerDecisionGate(max_retries=max(1, max_retries))
+                max_retries = 0
+        return ReasonerDecisionGate(max_retries=max_retries)
 
     def _build_generator_gate(self) -> GeneratorGate:
         generator_cfg = self.react_parameters.get("generator", {})
@@ -331,16 +462,38 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
             raw_validator = generator_cfg.get("validator")
             if isinstance(raw_validator, Mapping):
                 validator_cfg = raw_validator
-        max_retries = 3
+        max_retries = 0
         if validator_cfg:
             try:
                 max_retries = int(validator_cfg.get("max_retries", validator_cfg.get("retries", 3)))
             except (TypeError, ValueError):
-                max_retries = 3
+                max_retries = 0
         return GeneratorGate(
-            max_retries=max(1, max_retries),
+            max_retries=max_retries,
             validation_callback=self._handle_validation_event,
         )
+
+    def _persist_run_statistics(self) -> None:
+        if not (self.telemetry and self.run_stats):
+            return
+        if self.llm_tool is not None:
+            try:
+                totals = self.llm_tool.client_usage_totals()
+            except AttributeError:
+                totals = None
+            if isinstance(totals, Mapping):
+                self.run_stats.update_llm_totals(totals)
+        method_token = (
+            self.react_parameters.get("method_id")
+            or self._selected_reasoner_type
+            or self._resolve_reasoner_type()
+        )
+        row = self.run_stats.as_row(
+            run_id=self.telemetry.run_id,
+            method_id=str(method_token) if method_token is not None else None,
+            executed_steps=self._step_index,
+        )
+        self.telemetry.write_run_statistics(row)
 
     def _build_actor_tier(self, reasoner_type: str) -> ActorTier:
         if self.generator_gate is None:
@@ -370,6 +523,47 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
             payload["step_index"] = self.current_step_index
         self.telemetry.log_validation_event(payload)
 
+    def controller_variant(self) -> str | None:
+        if self._controller_variant_cache is not None:
+            return self._controller_variant_cache or None
+        method_id = self.react_parameters.get("method_id")
+        token = str(method_id).upper() if method_id is not None else ""
+        self._controller_variant_cache = token if token in {"CTRLR_BASE", "CTRLR_EN"} else ""
+        return self._controller_variant_cache or None
+
+    def controller_uses_hint(self) -> bool:
+        return self.controller_variant() == "CTRLR_EN"
+
+    @staticmethod
+    def _normalized_robustness(value: float | None) -> float:
+        if value is None:
+            return 0.0
+        try:
+            clamped = max(0.0, float(value))
+        except (TypeError, ValueError):
+            return 0.0
+        return 1.0 - math.tanh(clamped)
+
+    def _controller_score_value(
+        self,
+        step_robustness: float | None,
+        step_surrogate_score: float | None,
+    ) -> float:
+        if self.controller_uses_hint():
+            if step_surrogate_score is not None:
+                score = max(0.0, float(step_surrogate_score))
+                return 1.0 / (1.0 + score)
+        return self._normalized_robustness(step_robustness)
+
+    def controller_step_score(
+        self,
+        step_robustness: float | None,
+        step_surrogate_score: float | None,
+    ) -> float | None:
+        if self.controller_variant() is None:
+            return None
+        return self._controller_score_value(step_robustness, step_surrogate_score)
+
     def initialize(self) -> None:
         """Wire the Reason→Act→Observe loop (Phase 3)."""
 
@@ -398,6 +592,7 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         step_index = self._step_index
         report = self.loop.step(step_index=step_index)
         self._step_index = step_index + 1
+        self._persist_run_statistics()
         return report
 
     # ------------------------------------------------------------------
@@ -410,12 +605,12 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
     def _serialize_candidate(self, candidate: ReActCandidate) -> Dict[str, Any]:
         return {
             "parent_id": candidate.parent_id,
-            "input_parameters": self._serialize_candidate_input(candidate.input_parameters),
+            "input_candidates": self._serialize_candidate_input(candidate.input_candidates),
             "comment": candidate.comment,
         }
 
     def prepare_candidate_vector(self, candidate: ReActCandidate) -> FeatureVector:
-        return self._candidate_to_feature_vector(candidate.input_parameters)
+        return self._candidate_to_feature_vector(candidate.input_candidates)
 
     def serialize_decision(self, decision: ReasoningDecision) -> Dict[str, Any]:
         return {
@@ -440,7 +635,6 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         *,
         observations: Sequence[Mapping[str, Any]],
     ) -> ActionResult:
-        previous_best = getattr(self, "best_robustness", None)
         raw_observations: List[Dict[str, Any]] = []
         observation_logs: List[Dict[str, Any]] = []
         tree_records: List[Dict[str, Any]] = []
@@ -448,24 +642,42 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         if len(observations) != len(candidates):
             raise ValueError("Observation count must match candidate count.")
         previous_best = getattr(self, "best_robustness", None)
-        previous_hint = getattr(self, "best_hint_fraction", None)
-        step_hint_values: List[float] = []
+        step_surrogate_values: List[float] = []
         evaluation_payloads = [dict(obs) for obs in observations]
-        for candidate, observation in zip(candidates, evaluation_payloads):
-            parent_id = self._normalize_parent_id(candidate.parent_id)
+        for candidate_rank, (candidate, observation) in enumerate(zip(candidates, evaluation_payloads), start=1):
+            parent_step_id = candidate.parent_id
+            parent_node_id = self._resolve_parent_node_id(parent_step_id)
+            stl_hint_summary = self._extract_stl_hint_summary(observation.get("stl_hint"))
             node_payload = {
-                "input": observation.get("inputs", candidate.input_parameters),
+                "input": observation.get("inputs", candidate.input_candidates),
                 "result": observation,
                 "source": "explore" if decision.explore else "exploit",
+                "parent_id": parent_step_id,
+                "parent_step_id": parent_step_id,
             }
-            node_id = self.tree.add_node(parent_id=parent_id, payload=node_payload)
-            observation["node_id"] = node_id
+            node_payload["arm_label"] = decision.arm_label
+            node_payload["robustness"] = observation.get("robustness")
+            node_payload["stl_hint_summary"] = stl_hint_summary
+            if candidate.comment:
+                node_payload["proposal_comment"] = candidate.comment
+                node_payload.setdefault("comment", candidate.comment)
+            node_id = self.tree.add_node(
+                parent_id=parent_node_id,
+                payload=node_payload,
+                step_index=step_index,
+                candidate_rank=candidate_rank,
+            )
+            node = self.tree.get(node_id)
+            step_id = node.step_id
+            parent_step_id = node.parent_step_id
+            observation.pop("node_id", None)
+            observation["step_id"] = step_id
+            observation["parent_step_id"] = parent_step_id
             raw_observations.append(observation)
-            stl_hint_summary = self._extract_stl_hint_summary(observation.get("stl_hint"))
             observation_logs.append(
                 {
-                    "node_id": node_id,
-                    "parent_id": parent_id,
+                    "step_id": step_id,
+                    "parent_step_id": parent_step_id,
                     "arm_label": decision.arm_label,
                     "source": node_payload["source"],
                     "robustness": observation.get("robustness"),
@@ -474,42 +686,43 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
                     "inputs": self._json_safe(observation.get("inputs")),
                     "outputs": self._json_safe(observation.get("outputs")),
                     "meta": self._json_safe(observation.get("meta")),
+                    "comment": candidate.comment,
                 }
             )
             tree_records.append(
                 {
-                    "node_id": node_id,
-                    "parent_id": parent_id,
+                    "step_id": step_id,
+                    "parent_step_id": parent_step_id,
                     "payload": self._json_safe(node_payload),
                 }
             )
             stl_hint_records.append(
                 {
-                    "node_id": node_id,
-                    "parent_id": parent_id,
+                    "step_id": step_id,
+                    "parent_step_id": parent_step_id,
                     "arm_label": decision.arm_label,
                     "source": node_payload["source"],
                     "summary": stl_hint_summary,
                 }
             )
             self._update_best(observation)
-            hint_fraction = self._extract_hint_fraction(stl_hint_summary)
-            if hint_fraction is not None:
-                step_hint_values.append(hint_fraction)
-                self._update_best_hint_fraction(hint_fraction)
+            surrogate_score = self._extract_surrogate_score(stl_hint_summary)
+            if surrogate_score is not None:
+                step_surrogate_values.append(surrogate_score)
+                self._update_best_surrogate_score(surrogate_score)
 
-        step_hint_fraction = max(step_hint_values) if step_hint_values else None
+        step_surrogate_score = min(step_surrogate_values) if step_surrogate_values else None
         robustness_values = [obs.get("robustness") for obs in raw_observations if obs.get("robustness") is not None]
         step_robustness = min(robustness_values) if robustness_values else None
-        reward = self._compute_reward(step_robustness, step_hint_fraction)
+        reward = self._compute_reward(step_robustness, step_surrogate_score)
         candidate_snapshots = self.snapshot_candidates(candidates)
         extra: Dict[str, Any] = {
             "step_index": step_index,
             "step_robustness": step_robustness,
             "raw_observations": raw_observations,
         }
-        if step_hint_fraction is not None:
-            extra["step_hint_fraction"] = step_hint_fraction
+        if step_surrogate_score is not None:
+            extra["step_surrogate_score"] = step_surrogate_score
         if self.exp3_selector is not None:
             extra["selector_snapshot"] = self.exp3_selector.snapshot()
         return ActionResult(
@@ -532,18 +745,31 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         exposing = stl_hint.get("llm_exposing") or {}
         debug = stl_hint.get("llm_non_exposing") or {}
         summary = {
-            "horizon": exposing.get("horizon"),
-            "effective_sampling_period": exposing.get("effective_sampling_period"),
-            "critical_time": exposing.get("critical_time"),
-            "near_critical_start_time": exposing.get("near_critical_start_time"),
-            "near_critical_end_time": exposing.get("near_critical_end_time"),
-            "near_critical_fraction_of_horizon": exposing.get("near_critical_fraction_of_horizon"),
-            # "num_robustness_samples": debug.get("num_robustness_samples"),
-            # "min_robustness": debug.get("min_robustness"),
-            # "raw_robustness": debug.get("raw_robustness"),
-            # "critical_phase": debug.get("critical_phase"),
+            "robustness": exposing.get("robustness"),
+            "surrogate_score": exposing.get("surrogate_score"),
+            "min_robustness_score": exposing.get("min_robustness_score"),
+            "peak_time_score": exposing.get("peak_time_score"),
+            "horizon": debug.get("horizon"),
+            "trace_duration": debug.get("trace_duration"),
+            "num_robustness_samples": debug.get("num_robustness_samples"),
+            "min_robustness_raw": debug.get("min_robustness_raw"),
+            "peak_time_raw": debug.get("peak_time_raw"),
         }
         return {key: value for key, value in summary.items() if value is not None}
+
+    def _extract_surrogate_score(self, summary: Mapping[str, Any] | None) -> float | None:
+        if not isinstance(summary, Mapping):
+            return None
+        value = summary.get("surrogate_score")
+        if value is None:
+            return None
+        try:
+            score = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(score):
+            return None
+        return max(0.0, score)
 
     def _json_safe(self, payload: Any) -> Any:
         if payload is None:
@@ -572,7 +798,20 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         context = self.context_builder.build(self.tree)
         context["tree_size"] = self.tree.size()
         context["best_robustness"] = getattr(self, "best_robustness", None)
-        context.setdefault("root_parent_id", "0")
+        context["best_surrogate_score"] = getattr(self, "best_surrogate_score", None)
+        context["controller_variant"] = self.controller_variant()
+        context.setdefault("root_parent_id", None)
+        surrogate_cfg = {}
+        if isinstance(self.react_parameters, Mapping):
+            raw_cfg = self.react_parameters.get("surrogate_stl")
+            if isinstance(raw_cfg, Mapping):
+                surrogate_cfg = raw_cfg
+        depth_weight = surrogate_cfg.get("depth_weight")
+        time_weight = surrogate_cfg.get("time_weight")
+        if depth_weight is not None:
+            context["depth_weight"] = depth_weight
+        if time_weight is not None:
+            context["time_weight"] = time_weight
         return context
 
     def _sut_execute(self, input_fv: FeatureVector):
@@ -589,7 +828,14 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         if self.goal is None:
             raise RuntimeError("Monitor not configured.")
         combined_fv = input_fv | output_fv
-        robustness, stl_hint = self.goal(combined_fv)
+
+        depth_weight = self.react_parameters.get("surrogate_stl", {}).get("depth_weight")
+        time_weight = self.react_parameters.get("surrogate_stl", {}).get("time_weight")
+        robustness, stl_hint = self.goal(
+            combined_fv,
+            depth_weight=depth_weight,
+            time_weight=time_weight,
+        )
         if self.search_space is not None:
             self.search_space.record(input_fv, robustness)
         if self.limit is not None and robustness <= self.robustness_threshold:
@@ -604,24 +850,12 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
         if current_best is None or robustness < current_best:
             self.best_robustness = robustness
 
-    def _update_best_hint_fraction(self, value: float | None) -> None:
+    def _update_best_surrogate_score(self, value: float | None) -> None:
         if value is None:
             return
-        current_best = getattr(self, "best_hint_fraction", None)
-        if current_best is None or value > current_best:
-            self.best_hint_fraction = value
-
-    def _extract_hint_fraction(self, summary: Mapping[str, Any] | None) -> float | None:
-        if not isinstance(summary, Mapping):
-            return None
-        fraction = summary.get("near_critical_fraction_of_horizon")
-        if fraction is None:
-            return None
-        try:
-            value = float(fraction)
-        except (TypeError, ValueError):
-            return None
-        return max(0.0, min(1.0, value))
+        current_best = getattr(self, "best_surrogate_score", None)
+        if current_best is None or value < current_best:
+            self.best_surrogate_score = value
 
     def _reward_uses_hint(self) -> bool:
         if not bool(self.react_parameters.get("add_on")):
@@ -632,8 +866,14 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
     def _compute_reward(
         self,
         step_robustness: float | None,
-        step_hint_fraction: float | None,
+        step_surrogate_score: float | None,
     ) -> float:
+        self._update_reward_history(step_robustness, step_surrogate_score)
+        controller_variant = self.controller_variant()
+        if controller_variant is not None:
+            return self._controller_score_value(step_robustness, step_surrogate_score)
+
+        self._adjust_reward_weights()
         alpha = float(self.reward_weights.get("robustness_weight", 1.0))
         beta = float(self.reward_weights.get("hint_weight", 0.0)) if self._reward_uses_hint() else 0.0
         reward = 0.0
@@ -643,10 +883,9 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
             clamped = max(0.0, min(1.0, float(step_robustness)))
             reward += alpha * (1.0 - clamped)
 
-        if beta > 0.0 and step_hint_fraction is not None:
-            # Larger near-critical coverage is rewarded directly.
-            clamped = max(0.0, min(1.0, float(step_hint_fraction)))
-            reward += beta * clamped
+        if beta > 0.0 and step_surrogate_score is not None:
+            score = max(0.0, float(step_surrogate_score))
+            reward += beta * (1.0 / (1.0 + score))
 
         return reward
 
@@ -666,11 +905,23 @@ class LLM_TestSuiteGenerator_React(TestSuiteGenerator):
             raise ValueError("Candidate input parameters must be a FeatureVector or dict.")
         return ifv
 
-    @staticmethod
-    def _normalize_parent_id(parent_id: Any) -> str | None:
-        if parent_id in (None, "", 0, "0"):
+    def _resolve_parent_node_id(self, parent_token: Any) -> str | None:
+        if parent_token in (None, "", 0, "0"):
             return None
-        return str(parent_id)
+        step_id = parse_react_step_id(parent_token)
+        if step_id is not None:
+            try:
+                return self.tree.get_by_step(step_id).node_id
+            except (KeyError, ValueError):
+                return None
+        token = str(parent_token).strip()
+        if not token:
+            return None
+        try:
+            self.tree.get(token)
+            return token
+        except KeyError:
+            return None
 
     def _assign_feature_values(self, fv: FeatureVector, values: Dict[str, Any]) -> None:
         for key, value in values.items():

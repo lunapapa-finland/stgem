@@ -9,12 +9,11 @@ from stgem.features import FeatureVector
 
 from .generator_gate import GeneratorGate
 from .react_loop_components import ActionResult, ActorTier, ReasoningDecision, ToolSuite
-from .react_types import ReActCandidate, ReActSearchTree
-
-ROOT_PARENT_ID = "0"
+from .react_types import ReActCandidate, ReActSearchTree, parse_react_step_id
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tsg_react import LLM_TestSuiteGenerator_React
+
 
 
 @dataclass
@@ -86,8 +85,8 @@ class BaseActorTier(ActorTier):
             fv = tool_suite.uniform.generate()
             return [
                 {
-                    "parent_id": ROOT_PARENT_ID,
-                    "input_parameters": fv,
+                    "parent_id": None,
+                    "input_candidates": fv,
                     "comment": comment,
                 }
             ]
@@ -111,10 +110,12 @@ class BaseActorTier(ActorTier):
         generator_context = self.driver.build_generator_context()
         generator_context["step_index"] = step_index
         generator_context["mode"] = "explore" if decision.explore else "exploit"
-        generator_context.setdefault("root_parent_id", ROOT_PARENT_ID)
+        generator_context.setdefault("root_parent_id", None)
         generator_context["reasoner_rationale"] = decision.rationale
-        parent_suggestions = self._parent_node_suggestions(decision)
+        generator_context["reasoner_decision"] = self.driver.serialize_decision(decision)
+        parent_suggestions = self._step_suggestions(decision)
         self._inject_parent_guidance(generator_context, parent_suggestions)
+        allowed_parent_steps = self._allowed_parent_steps(parent_suggestions)
         def invoke(feedback: Mapping[str, Any] | None) -> Any:
             node_context = dict(generator_context)
             node_context["step_index"] = step_index
@@ -133,14 +134,15 @@ class BaseActorTier(ActorTier):
             driver=self.driver,
             tree=self.driver.tree,
             step_index=step_index,
+            allowed_parent_steps=allowed_parent_steps or None,
         )
 
-    def _parent_node_suggestions(self, decision: ReasoningDecision) -> List[Dict[str, Any]]:
+    def _step_suggestions(self, decision: ReasoningDecision) -> List[Dict[str, Any]]:
         if not decision.tool_plan:
             return []
         first_invocation = decision.tool_plan[0]
         parameters = first_invocation.parameters
-        payload = parameters.get("parent_node_id") if isinstance(parameters, Mapping) else None
+        payload = parameters.get("step_id") if isinstance(parameters, Mapping) else None
         suggestions: List[Dict[str, Any]] = []
         if isinstance(payload, Mapping):
             suggestions.append({key: value for key, value in payload.items()})
@@ -149,6 +151,38 @@ class BaseActorTier(ActorTier):
                 if isinstance(entry, Mapping):
                     suggestions.append({key: value for key, value in entry.items()})
         return suggestions
+
+    def _allowed_parent_steps(self, parent_suggestions: Sequence[Mapping[str, Any]]) -> List[int]:
+        allowed: List[int] = []
+        for entry in parent_suggestions:
+            if not isinstance(entry, Mapping):
+                continue
+            tail = self._lineage_tail_step(entry)
+            if tail is None:
+                direct = parse_react_step_id(entry.get("step_id") or entry.get("parent_step_id"))
+                tail = direct
+            if tail is None:
+                continue
+            if tail not in allowed:
+                allowed.append(tail)
+        return allowed
+
+    @staticmethod
+    def _lineage_tail_step(entry: Mapping[str, Any]) -> int | None:
+        path = entry.get("lineage_path")
+        if isinstance(path, Sequence):
+            for token in reversed(path):
+                step = parse_react_step_id(token)
+                if step is not None:
+                    return step
+        chain = entry.get("lineage_chain")
+        if isinstance(chain, str) and chain.strip():
+            tokens = [token.strip() for token in chain.split("->") if token.strip()]
+            for token in reversed(tokens):
+                step = parse_react_step_id(token)
+                if step is not None:
+                    return step
+        return None
 
     def _inject_parent_guidance(
         self,
@@ -160,25 +194,31 @@ class BaseActorTier(ActorTier):
             if isinstance(entry, Mapping):
                 normalized.append({key: value for key, value in entry.items()})
         if not normalized:
-            generator_context.pop("parent_node_suggestions", None)
-            generator_context.pop("target_parent_id", None)
+            generator_context.pop("step_suggestions", None)
+            generator_context.pop("target_step_id", None)
             generator_context["parent_guidance_mode"] = "BASE" if not self._add_on_enabled() else "EN"
             return
-        generator_context["parent_node_suggestions"] = normalized
+        generator_context["step_suggestions"] = normalized
         generator_context["parent_guidance_mode"] = "EN" if self._add_on_enabled() else "BASE"
         primary = normalized[0]
-        node_id_raw = primary.get("node_id")
-        if node_id_raw in (None, "", 0):
-            node_id = str(generator_context.get("root_parent_id", ROOT_PARENT_ID))
-        else:
-            node_id = str(node_id_raw)
-        generator_context["target_parent_id"] = node_id
+        suggested_step = primary.get("step_id")
+        step_id = parse_react_step_id(suggested_step)
+        if step_id is None:
+            step_id = parse_react_step_id(primary.get("parent_step_id"))
+        generator_context["target_step_id"] = step_id
         reason = primary.get("reason")
         if isinstance(reason, str) and reason.strip():
-            generator_context["parent_node_reason"] = reason.strip()
-        lineage_step = primary.get("lineage_step")
-        if isinstance(lineage_step, (int, float)):
-            generator_context["target_lineage_step"] = int(lineage_step)
+            generator_context["step_id_reason"] = reason.strip()
+        lineage_depth = self._coerce_int(primary.get("lineage_depth"))
+        if lineage_depth is None:
+            chain_length = self._coerce_int(primary.get("lineage_chain_length"))
+            if chain_length is not None:
+                lineage_depth = max(chain_length - 1, 0)
+        if lineage_depth is not None:
+            generator_context["target_lineage_step"] = lineage_depth
+        chain_length = self._coerce_int(primary.get("lineage_chain_length"))
+        if chain_length is not None:
+            generator_context["target_lineage_chain_length"] = chain_length
         lineage_chain = primary.get("lineage_chain")
         if isinstance(lineage_chain, str) and lineage_chain.strip():
             generator_context["target_lineage_chain"] = lineage_chain.strip()
@@ -189,6 +229,13 @@ class BaseActorTier(ActorTier):
     def _add_on_enabled(self) -> bool:
         params = getattr(self.driver, "react_parameters", {}) or {}
         return bool(params.get("add_on"))
+
+    @staticmethod
+    def _coerce_int(value: Any) -> int | None:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
 
     @staticmethod
     def _format_feedback_prompt(message: str) -> str:
@@ -211,6 +258,8 @@ class BaseActorTier(ActorTier):
         for candidate in candidates:
             input_fv = self.driver.prepare_candidate_vector(candidate)
             output_fv, output_meta = executor(input_fv)
+            if self.driver.run_stats is not None:
+                self.driver.run_stats.note_sut_call()
             states.append(
                 _CandidateState(
                     candidate=candidate,
@@ -234,6 +283,8 @@ class BaseActorTier(ActorTier):
         observations: List[Dict[str, Any]] = []
         for state in states:
             robustness, stl_hint = evaluator(state.input_fv, state.output_fv)
+            if self.driver.run_stats is not None:
+                self.driver.run_stats.note_monitor_call()
             observations.append(
                 {
                     "inputs": state.input_fv.to_dict(),

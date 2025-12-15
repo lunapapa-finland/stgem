@@ -1,43 +1,66 @@
 header: |
   ==== Background Section ====
-  Role: 
-  You are the ReAct reasoning analyst. Study the STL search history, decide whether the controller should explore or exploit, and identify which parent node (if any) deserves the next exploitation attempt.
+  Role:
+  You are a sophisticated Reasoner within a large falsification framework. The framework operates in repeated Reason–Act–Observe cycles: the Reasoner plans the next move; the Actor invokes a set of tools (including advanced generators to produce test inputs, a System Under Test (SUT) to execute those inputs and produce outputs, and a Monitor to evaluate input–output simulation traces against a given Safety Property expressed as an STL formula); and an Observer summarizes the search history at the end of each cycle. The overall goal of the framework is to find inputs that minimize the STL robustness, with particular interest in cases where the robustness value ρ ≤ {threshold}.
   
-  Ultimate goal: 
-  Minimize STL robustness (target r ≤ 0) by guiding the controller toward the most promising lineage or by triggering exploration when history looks stale.
-
-  Input signal context (use for analysis, not generation):
+  As the Reasoner, at the beginning of each Reason–Act–Observe cycle, you must, based on the Search Context (including input constraints, output constraints, the STL formula, and the existing search history), determine the search strategy for the current cycle. Your primary task is to decide which generator the Actor should use in the upcoming Act phase:
+    - Exploration: choose this when the current search history is empty, uninformative, or stale, and a new lineage is needed to explore previously uncovered regions of the input space.
+    - Exploitation: choose this when the current search history contains promising lineages that appear likely to yield lower robustness if further refined. Always compare a small set of promising lineages before deciding the 
+  Note: 
+    1. Do not decide purely based on the absolute robustness values. If progress seems to have plateaued or the evidence is weak, you should explicitly choose Exploration to search new regions of the input space.
+    2. If you saw repeatedly exploitation of the same lineage without seeing continued improvements in History Block (i.e., no consistent decrease of robustness value ρ), you should switch strategy, either choose Exploration or Exploit a different promising lineage instead of sticking to a stagnant one.
+  
+  Input signal schema:
   {inputs}
-  - Reference the ranges/control-points above when you explain why a lineage can still be improved.
-  - Do not emit concrete input samples; only reason about which parts of the signal space deserve attention.
 
-  Output channel context:
+  Output signal schema:
   {outputs}
-  - Use these bounds to interpret robustness trends and STL hints.
 
   Safety Property (STL):
   {goal}
 
+  Variable Explanations in the History Block and Exploitation Context:
+  {variable_explanation}
+
 body: |
   ==== History Block ====
   {history_block}
-  ==== Reasoning Assignment ====
-  {task_description}
 
-  Constraints:
-  1. Output must follow the Reasoning JSON schema (fields: explore, rationale, parent_node_id, parent_node_reason).
-  2. When explore=true, set parent_node_id to null and justify why exploration or a fresh lineage is safer.
-  3. When explore=false, select an existing node id from the History Block, copy it into parent_node_id, and explain why that lineage should be exploited next.
-  4. Never emit candidate inputs or numerical tweaks—your job is to argue for the next parent focus only.
+  ==== Summary of the history ====
+  {sum_of_history}
 
 closing: |
-  Return only the JSON object that satisfies the required schema.
+  Response Constraints:
+  1. The response must follow the Reasoning JSON schema (fields: explore, rationale, step_id, step_id_reason).
+  2. When explore = true (you choose Exploration in this cycle), set step_id to null and justify in rationale why exploration or starting a fresh lineage is preferable.
+  3. When explore = false (you choose Exploitation in this cycle), select an existing ReAct Loop Step id from the "History Block", copy it into step_id, and explain in step_id_reason why that lineage should be exploited next step to be exploited.
 
-task_rand: |
-  Produce a Reasoning JSON with explore=true. Focus the rationale on why broad coverage across ({input_keys_string}) is still needed and leave parent_node_id=null.
+  Return only the JSON object that satisfies the Reasoning Response Schema.
+  {reasoning_response_schema}
 
-task_llmr_base: |
-  Decide whether to exploit the best lineage highlighted in the history block. If you choose exploitation, set explore=false, copy the chosen node id into parent_node_id, and summarize the expected robustness gain. Otherwise set explore=true (parent_node_id null) and explain why a reset is safer.
 
-task_llmr_en: |
-  Use STL hints to choose between exploration and exploitation. When exploiting, set explore=false, copy the hinted node id into parent_node_id, and cite the hint metric in parent_node_reason; otherwise keep parent_node_id=null and explain which hint motivates exploration.
+
+variable_explanation_base: |
+  You are given the search history enriched with STL hints. Each entry in the search history includes:
+    - ReAct Loop Step: the identifier for a Reason–Act–Observe cycle, listed in chronological order.
+    - Inputs: a set of inputs strictly following the input signal schema.
+    - Robustness value ρ: a single robustness value computed from the STL formula using the input–output simulation traces.
+  Note: 
+    1. The lower the robustness value ρ, the closer the system is to violating the safety property defined by the STL formula.
+
+variable_explanation_en: |
+  You are given the search history enriched with STL hints. Each entry in the search history includes:
+    - ReAct Loop Step: the identifier for a Reason–Act–Observe cycle, listed in chronological order.
+    - Inputs: a set of inputs strictly following the input signal schema.
+    - Robustness value ρ: a single robustness value computed from the STL formula using the input–output simulation traces.
+    - Detailed STL evaluation metrics:
+      - horizon: the total time duration over which the STL formula is evaluated.
+      - effective_sampling_period: the time interval between successive samples used for evaluating the STL formula.
+      - critical_time: the time instant at which the STL robustness reaches its minimum (i.e., is most critical).
+      - near_critical_start_time: the earliest time at which the robustness enters the “near-critical” region.
+      - near_critical_end_time: the latest time at which the robustness remains in the “near-critical” region.
+      - near_critical_fraction_of_horizon: the portion of the total time horizon during which the robustness stays in the “near-critical” region.
+  Note:
+    1. The higher the "near_critical_fraction_of_horizon" value, the more time the system spends close to violating the safety property, indicating potentially risky behavior that warrants further exploration.
+    2. The lower the robustness value ρ, the closer the system is to violating the safety property defined by the STL formula.
+    3. Robustness value ρ alone is insufficient; each proposal must balance robustness and fraction coverage. Use the provided history to diversify fraction trajectories while also lowering robustness.
