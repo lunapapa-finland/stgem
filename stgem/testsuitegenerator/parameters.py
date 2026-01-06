@@ -704,6 +704,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         "yaml_path": "./stgem/testgenerator/llm/config/prompt_builder.yaml",
         # Prompt: cap the number of words the model may use in the 'reason' field per candidate
         "reason_words_limit": 20,
+        "history_hidden_threshold": None,  # Or None, so that all history is visible.
     }
 
     
@@ -767,9 +768,9 @@ def get_LLM_parameters(identifier, execution_budget=None):
     arm_enabled = allowed_arm_sets[arm_token].copy()
 
     exp3_arm_defaults = [
-        ("RandomGenerator", 1.0),
+        ("RandomGenerator", 0.2),
         ("LLM_as_Generator_Lineage", 1.0),
-        ("LLM_as_Generator_Semantics", 1.0),
+        ("LLM_as_Generator_Semantics", 15.0),
     ]
     exp3_arms: list[str] = []
     exp3_weights: list[float] = []
@@ -797,11 +798,11 @@ def get_LLM_parameters(identifier, execution_budget=None):
                                     # RANGE: 0.0–1.0 or None for adaptive calculation.
                                     # EFFECT: Fixed gamma holds a constant adversarial mix; auto scales with budget and arm count.
 
-        "exp3_epsilon": 0.10,       # PURPOSE: base exploration rate (probability mass for non-greedy behavior).
+        "exp3_epsilon": 0.1,       # PURPOSE: base exploration rate (probability mass for non-greedy behavior).
                                     # RANGE: 0.0–0.3 typical (0 disables extra exploration).
                                     # EFFECT: ↑ slows early commitment, keeps Random sampled; ↓ commits to the better arm faster.
 
-        "exp3_epsilon_min_close": 0.02,  # PURPOSE: minimum ε when close to threshold τ.
+        "exp3_epsilon_min_close": 0.01,  # PURPOSE: minimum ε when close to threshold τ.
                                         # RANGE: 0.0–exp3_epsilon (small nonzero recommended).
                                         # EFFECT: Ensures a small Random floor near τ so we don’t get stuck.
 
@@ -837,7 +838,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
                 # RANGE: 1e-6–1e-3 typical.
                 # EFFECT: Prevents noise at tiny robustness scales from resetting stagnation.
 
-        "exp3_stagnation_epsilon_boost": 0.2,  # PURPOSE: exploration rate enforced when stagnating.
+        "exp3_stagnation_epsilon_boost": 0.02,  # PURPOSE: exploration rate enforced when stagnating.
                 # RANGE: 0.05–0.5 typical.
                 # EFFECT: Higher boost forces more Random draws once progress stalls.
 

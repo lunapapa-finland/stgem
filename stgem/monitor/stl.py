@@ -239,10 +239,12 @@ class STLRobustness(Monitor):
         sampling_period: float | None = None,
         robustness_value: float | None = None,
         depth_weight: float | None = None,
-        time_weight: float | None = None,
+        time_weight: float | None = 0.2,
     ) -> dict:
-        if depth_weight is None or time_weight is None:
-            raise ValueError("Both depth_weight and time_weight must be provided to _build_stl_hint.")
+        if depth_weight is None:
+            depth_weight = 0.3
+        if time_weight is None:
+            time_weight = 0.2
         t = np.asarray(robustness_timestamps, dtype=float)
         r = np.asarray(robustness_signal, dtype=float)
         num_samples = int(r.size)

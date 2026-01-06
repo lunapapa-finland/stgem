@@ -98,8 +98,8 @@ def test_arch_comp_LLMGvsOGAN_react():
 
 		method_identifier = os.getenv("STGEM_REACT_METHOD", method) #     RAND, LLMR_BASE, LLMR_EN, CTRLR_BASE, CTRLR_EN
 		react_parameters = get_ReAct_parameters(method_identifier)
-		benchmark = "CC"
-		requirement = "CC4"
+		benchmark = "AT"
+		requirement = "AT6B"
 		react_parameters["experiment"]["targets"] = [{"benchmark": benchmark, "requirements": [requirement]}]
 
 		base_budget = react_parameters["limit"].get("max_executions", 50)

@@ -13,6 +13,7 @@ import yaml
 from stgem.limit import Limit
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem.util import merge_dictionary
+import stgem.logging as log
 from stgem.testsuitegenerator.llm.constants import (
     LINEAGE_PROMPT_TRACK,
     SEMANTICS_PROMPT_TRACK,
@@ -247,13 +248,20 @@ class PromptBuilder:
 
     def _build_prompt_body(self, internal_history: pd.DataFrame | None = None) -> tuple[str, bool]:
 
-        if internal_history is None or not isinstance(internal_history, pd.DataFrame):
-            return "No history available yet.\n", False
-
         try:
             generation_rows = internal_history[internal_history['type'] == 'generation'].copy()
         except Exception:
             generation_rows = pd.DataFrame()
+        if self.parameters.get("history_hidden_threshold") is not None:
+            remainder = len(generation_rows) % self.parameters.get("history_hidden_threshold", 15)
+            # Truncate to the last 'remainder' 
+            generation_rows = generation_rows.tail(remainder)
+            if len(generation_rows) == 0:
+                log.info("All history rows have been hidden due to history_hidden_threshold.")
+        if generation_rows is None or not isinstance(generation_rows, pd.DataFrame):
+            return "No history available yet.\n", False
+
+
 
         summary_lines: list[str] = []
 
@@ -376,11 +384,9 @@ class PromptBuilder:
             history_block.append("No history available yet.")
 
         escape_required = False
-        if last_generation_row is None and internal_history is not None and not internal_history.empty:
+        if last_generation_row is None and generation_rows is not None and not generation_rows.empty:
             try:
-                generation_rows = internal_history[internal_history['type'] == 'generation']
-                if not generation_rows.empty:
-                    last_generation_row = generation_rows.iloc[-1]
+                last_generation_row = generation_rows.iloc[-1]
             except Exception:
                 last_generation_row = None
 

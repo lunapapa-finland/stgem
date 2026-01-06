@@ -53,21 +53,21 @@ def test_arch_comp_LLMGvsOGAN():
 
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
-    # target_sut_names = ["AT", ]
-    # target_requirements = [ "AT1", "AT2", "AT51", "AT52", "AT53", "AT54", "AT6ABC"] 
-
+    target_sut_names = ["AT", ]
+    target_requirements = ["AT6B", "AT6C", "AT6ABC"] 
     # target_sut_names = ["PM"]
     # target_requirements = ["PM"]
 
     # target_sut_names = ["SC"]
     # target_requirements = ["SC"]
 
-    target_sut_names = ["NN"]
-    target_requirements = ["NNB"]
+    # target_sut_names = ["CC"]
+    # target_requirements = ["CC4"]
 
-    execution_budget = 50
-    seeds = range(2, 3)
-    identifiler = "default_rsl_uniform" 
+    execution_budget = 200
+    seeds = range(1,2)
+    # identifiler = "default_rs_uniform" 
+    identifiler = "openai_gpt-5_low_rs_uniform" 
     # default_rsl_uniform, openai_gpt-5_low_rsl_uniform
     #  default_<token>_<RandomSearchMethod> → mock LLM with arm token combination, RandomSearchMethod must be uniform.
     #  openai_<model>_<effort>_<token>_<RandomSearchMethod> → Real(openai) LLM with arm token combination, RandomSearchMethod must be uniform.
@@ -93,6 +93,7 @@ def test_arch_comp_LLMGvsOGAN():
                             tsg_parameters = get_llm_parameters(identifier=identifiler, execution_budget=execution_budget)
                             tsg_parameters['client_parameters']['log_base_dir'] = results_dir
                             tsg_parameters['generator_type'] = "LLM_as_Generator" # ensure generator type is set
+                            tsg_parameters['prompt_parameters']['history_hidden_threshold'] = None
                             # tsg_parameters['check_point_id'] = 'ec816d62-cb6c-49a4-b48a-e94c3dec3931'  # to continue from a previous run, set to None to start fresh    
                             tsg_class = LLM_TestSuiteGenerator
                         else:
