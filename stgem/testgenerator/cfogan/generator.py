@@ -1,14 +1,13 @@
 from typing import List
-from copy import deepcopy
 
 from stgem.testgenerator.ogan.generator import OGAN
 from stgem.testgenerator.cfogan.model import ContinousFalsification_Model
-from stgem.testsuitegenerator.parameters import get_parameters
 
 class ContinousFalsification(OGAN):
     """Implements the test generator for the Continous Falsification algorithm with transfer learning capabilities."""
 
     def __init__(self,
+                # pylint: disable=too-many-arguments,too-many-positional-arguments
                 models: List[ContinousFalsification_Model] | ContinousFalsification_Model = None,
                 parameters: dict = None,
                 model_parameters: dict = None,
@@ -49,7 +48,7 @@ class ContinousFalsification(OGAN):
                     discriminator_path=self.discriminator_pretrained
                 )
         if self.freeze_except_last:
-                if self.verbose:
-                    print("Applying layer freezing for transfer learning")
-                for model in self.models:
-                    model.freeze_layers()
+            if self.verbose:
+                print("Applying layer freezing for transfer learning")
+            for model in self.models:
+                model.freeze_layers()
