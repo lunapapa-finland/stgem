@@ -16,6 +16,7 @@ def build_transfer_parameters(
     pretrained_root: str = "pretrained_models",
     verbose: bool = False,
 ) -> dict:
+    # pylint: disable=too-many-arguments
     """Build CF-OGAN transfer-learning parameters for a mutated model revision."""
     if model_idx <= 0:
         return deepcopy(base_parameters)
@@ -23,86 +24,23 @@ def build_transfer_parameters(
     adapted_parameters = deepcopy(base_parameters)
     model_parameters = adapted_parameters["model_parameters"]
 
-    base_hidden_neurons = model_parameters["generator_mlm_parameters"]["hidden_neurons"]
-    base_neurons = base_hidden_neurons[-1]
-
-    adaptation_layers = []
-    if adaptation_mode in ["both", "generator"]:
-        for i in range(model_idx):
-            layer_shrink = shrink_factor ** (i + 1)
-            adaptation_neurons = max(base_neurons * 0.5, int(base_neurons * layer_shrink))
-            adaptation_layers.append(adaptation_neurons)
-        hidden_neurons = base_hidden_neurons + adaptation_layers
-        model_parameters["generator_mlm_parameters"]["hidden_neurons"] = hidden_neurons
-        if verbose:
-            print(f"Generator hidden neurons (with adaptation): {hidden_neurons}")
-    else:
-        if verbose:
-            print(f"Generator hidden neurons (no adaptation): {base_hidden_neurons}")
-
-    if model_parameters.get("discriminator_mlm") == "DiscriminatorNetwork1dConv":
-        base_feature_maps = model_parameters["discriminator_mlm_parameters"]["feature_maps"]
-        base_kernel_sizes = model_parameters["discriminator_mlm_parameters"]["kernel_sizes"]
-        base_dense_neurons = model_parameters["discriminator_mlm_parameters"]["dense_neurons"]
-
-        if adaptation_mode in ["both", "discriminator"]:
-            adaptation_feature_maps = []
-            adaptation_kernel_sizes = []
-            for i in range(model_idx):
-                layer_shrink = shrink_factor ** (i + 1)
-                feature_count = max(
-                    base_feature_maps[-1] * 0.5,
-                    int(base_feature_maps[-1] * layer_shrink),
-                )
-                adaptation_feature_maps.append(feature_count)
-                adaptation_kernel_sizes.append([2, 2])
-
-            model_parameters["discriminator_mlm_parameters"].update(
-                {
-                    "feature_maps": base_feature_maps + adaptation_feature_maps,
-                    "kernel_sizes": base_kernel_sizes + adaptation_kernel_sizes,
-                    "dense_neurons": base_dense_neurons,
-                }
-            )
-            if verbose:
-                print(
-                    "Discriminator feature maps (with adaptation): "
-                    f"{base_feature_maps + adaptation_feature_maps}"
-                )
-        else:
-            model_parameters["discriminator_mlm_parameters"].update(
-                {
-                    "feature_maps": base_feature_maps,
-                    "kernel_sizes": base_kernel_sizes,
-                    "dense_neurons": base_dense_neurons,
-                }
-            )
-            if verbose:
-                print(f"Discriminator feature maps (no adaptation): {base_feature_maps}")
-    else:
-        if adaptation_mode in ["both", "discriminator"]:
-            discriminator_adaptation_layers = []
-            for i in range(model_idx):
-                layer_shrink = shrink_factor ** (i + 1)
-                adaptation_neurons = max(base_neurons * 0.5, int(base_neurons * layer_shrink))
-                discriminator_adaptation_layers.append(adaptation_neurons)
-
-            if adaptation_mode == "both":
-                discriminator_hidden_neurons = base_hidden_neurons + adaptation_layers
-            else:
-                discriminator_hidden_neurons = base_hidden_neurons + discriminator_adaptation_layers
-
-            model_parameters["discriminator_mlm_parameters"]["hidden_neurons"] = (
-                discriminator_hidden_neurons
-            )
-            if verbose:
-                print(
-                    "Discriminator hidden neurons (with adaptation): "
-                    f"{discriminator_hidden_neurons}"
-                )
-        else:
-            if verbose:
-                print(f"Discriminator hidden neurons (no adaptation): {base_hidden_neurons}")
+    base_hidden_neurons, base_neurons, adaptation_layers = _apply_generator_adaptation(
+        model_parameters=model_parameters,
+        model_idx=model_idx,
+        shrink_factor=shrink_factor,
+        adaptation_mode=adaptation_mode,
+        verbose=verbose,
+    )
+    _apply_discriminator_adaptation(
+        model_parameters=model_parameters,
+        model_idx=model_idx,
+        shrink_factor=shrink_factor,
+        adaptation_mode=adaptation_mode,
+        base_hidden_neurons=base_hidden_neurons,
+        base_neurons=base_neurons,
+        adaptation_layers=adaptation_layers,
+        verbose=verbose,
+    )
 
     generator_path, discriminator_path = pretrained_weight_paths(
         pretrained_root=pretrained_root,
@@ -119,6 +57,152 @@ def build_transfer_parameters(
 
     adapted_parameters["exploration_warm_up"] = 0
     return adapted_parameters
+
+
+def _apply_generator_adaptation(
+    *,
+    model_parameters: dict,
+    model_idx: int,
+    shrink_factor: float,
+    adaptation_mode: str,
+    verbose: bool,
+):
+    base_hidden_neurons = model_parameters["generator_mlm_parameters"]["hidden_neurons"]
+    base_neurons = base_hidden_neurons[-1]
+    adaptation_layers = []
+
+    if adaptation_mode in ["both", "generator"]:
+        for i in range(model_idx):
+            layer_shrink = shrink_factor ** (i + 1)
+            adaptation_neurons = max(base_neurons * 0.5, int(base_neurons * layer_shrink))
+            adaptation_layers.append(adaptation_neurons)
+        hidden_neurons = base_hidden_neurons + adaptation_layers
+        model_parameters["generator_mlm_parameters"]["hidden_neurons"] = hidden_neurons
+        if verbose:
+            print(f"Generator hidden neurons (with adaptation): {hidden_neurons}")
+    else:
+        if verbose:
+            print(f"Generator hidden neurons (no adaptation): {base_hidden_neurons}")
+
+    return base_hidden_neurons, base_neurons, adaptation_layers
+
+
+def _apply_discriminator_adaptation(
+    *,
+    model_parameters: dict,
+    model_idx: int,
+    shrink_factor: float,
+    adaptation_mode: str,
+    base_hidden_neurons: list,
+    base_neurons: int,
+    adaptation_layers: list,
+    verbose: bool,
+):
+    # pylint: disable=too-many-arguments
+    if model_parameters.get("discriminator_mlm") == "DiscriminatorNetwork1dConv":
+        _apply_conv_discriminator_adaptation(
+            model_parameters=model_parameters,
+            model_idx=model_idx,
+            shrink_factor=shrink_factor,
+            adaptation_mode=adaptation_mode,
+            verbose=verbose,
+        )
+        return
+    _apply_dense_discriminator_adaptation(
+        model_parameters=model_parameters,
+        model_idx=model_idx,
+        shrink_factor=shrink_factor,
+        adaptation_mode=adaptation_mode,
+        base_hidden_neurons=base_hidden_neurons,
+        base_neurons=base_neurons,
+        adaptation_layers=adaptation_layers,
+        verbose=verbose,
+    )
+
+
+def _apply_conv_discriminator_adaptation(
+    *,
+    model_parameters: dict,
+    model_idx: int,
+    shrink_factor: float,
+    adaptation_mode: str,
+    verbose: bool,
+):
+    base_feature_maps = model_parameters["discriminator_mlm_parameters"]["feature_maps"]
+    base_kernel_sizes = model_parameters["discriminator_mlm_parameters"]["kernel_sizes"]
+    base_dense_neurons = model_parameters["discriminator_mlm_parameters"]["dense_neurons"]
+
+    if adaptation_mode in ["both", "discriminator"]:
+        adaptation_feature_maps = []
+        adaptation_kernel_sizes = []
+        for i in range(model_idx):
+            layer_shrink = shrink_factor ** (i + 1)
+            feature_count = max(
+                base_feature_maps[-1] * 0.5,
+                int(base_feature_maps[-1] * layer_shrink),
+            )
+            adaptation_feature_maps.append(feature_count)
+            adaptation_kernel_sizes.append([2, 2])
+
+        model_parameters["discriminator_mlm_parameters"].update(
+            {
+                "feature_maps": base_feature_maps + adaptation_feature_maps,
+                "kernel_sizes": base_kernel_sizes + adaptation_kernel_sizes,
+                "dense_neurons": base_dense_neurons,
+            }
+        )
+        if verbose:
+            print(
+                "Discriminator feature maps (with adaptation): "
+                f"{base_feature_maps + adaptation_feature_maps}"
+            )
+    else:
+        model_parameters["discriminator_mlm_parameters"].update(
+            {
+                "feature_maps": base_feature_maps,
+                "kernel_sizes": base_kernel_sizes,
+                "dense_neurons": base_dense_neurons,
+            }
+        )
+        if verbose:
+            print(f"Discriminator feature maps (no adaptation): {base_feature_maps}")
+
+
+def _apply_dense_discriminator_adaptation(
+    *,
+    model_parameters: dict,
+    model_idx: int,
+    shrink_factor: float,
+    adaptation_mode: str,
+    base_hidden_neurons: list,
+    base_neurons: int,
+    adaptation_layers: list,
+    verbose: bool,
+):
+    # pylint: disable=too-many-arguments
+    if adaptation_mode in ["both", "discriminator"]:
+        discriminator_adaptation_layers = []
+        for i in range(model_idx):
+            layer_shrink = shrink_factor ** (i + 1)
+            adaptation_neurons = max(base_neurons * 0.5, int(base_neurons * layer_shrink))
+            discriminator_adaptation_layers.append(adaptation_neurons)
+
+        if adaptation_mode == "both":
+            discriminator_hidden_neurons = base_hidden_neurons + adaptation_layers
+        else:
+            discriminator_hidden_neurons = base_hidden_neurons + discriminator_adaptation_layers
+
+        model_parameters["discriminator_mlm_parameters"]["hidden_neurons"] = (
+            discriminator_hidden_neurons
+        )
+        if verbose:
+            print(
+                "Discriminator hidden neurons (with adaptation): "
+                f"{discriminator_hidden_neurons}"
+            )
+    else:
+        if verbose:
+            print(f"Discriminator hidden neurons (no adaptation): {base_hidden_neurons}")
 
 
 def pretrained_weight_paths(
