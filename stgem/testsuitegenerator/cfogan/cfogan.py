@@ -14,6 +14,7 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
     default_parameters = {}
 
     def __init__(self,
+                 # pylint: disable=too-many-arguments,too-many-positional-arguments,unused-argument
                  *,
                 sut: SystemUnderTest | None = None,
                 goal: Monitor | None = None,
@@ -35,9 +36,21 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
             if verbose:
                 print("WARNING: No parameters provided to ContinousFalsificationAlgorithm, using defaults")
             parameters = get_parameters(identifier="cf", execution_budget=1000, network_type="convolution")
+            if generator_parameters is not None:
+                parameters["generator_parameters"] = generator_parameters
+            if model_parameters is not None:
+                parameters["model_parameters"] = model_parameters
+            if random_search_proportion is not None:
+                parameters["random_search_proportion"] = random_search_proportion
         else:
             if verbose:
                 print(f"Using provided parameters with execution_budget: {parameters.get('execution_budget', 'unknown')}")
+            if generator_parameters is not None:
+                parameters["generator_parameters"] = generator_parameters
+            if model_parameters is not None:
+                parameters["model_parameters"] = model_parameters
+            if random_search_proportion is not None:
+                parameters["random_search_proportion"] = random_search_proportion
 
 
         # Initialize with parent constructor
@@ -58,7 +71,7 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
         TestSuiteGenerator.initialize(self)
 
         if self.search_space is None:
-            raise Exception("Search space not set up when initializing the test suite generator.")
+            raise RuntimeError("Search space not set up when initializing the test suite generator.")
 
         self.random_search_limit = (1 - self.random_search_proportion) * self.limit.remaining()
         random_search = self.random_search.lower()
@@ -67,7 +80,7 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
         elif random_search == "lhs":
             random_model = LHS({"samples": self.lhs_samples})
         else:
-            raise ValueError("Unknown random search type '{}'.".format(random_search))
+            raise ValueError(f"Unknown random search type '{random_search}'.")
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
 
@@ -112,7 +125,11 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
             generator = self.random_generator
             self.perform_generator_training = False
         else:
-            if self.random_exploration and self.cfogan_selected > self.exploration_warm_up and self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability:
+            if (
+                self.random_exploration
+                and self.cfogan_selected > self.exploration_warm_up
+                and self.search_space.get_rng("numpy").uniform() <= self.random_exploration_probability
+            ):
                 generator = self.explore_generator
                 self.perform_generator_training = False
             else:
@@ -122,5 +139,6 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
                 self.cfogan_selected += 1
     
         return generator
+
 
 ContinousFalsificationAlgorithm = ContinousFalsification_TestSuiteGenerator
