@@ -1,9 +1,7 @@
-import copy
 import importlib
 
 import torch
-import torch.nn as nn
-from stgem import config, filter_arguments, logging, SearchSpace
+from stgem import config, filter_arguments, logging
 from stgem.testgenerator.ogan.model import OGAN_Model
 from stgem.testgenerator.cfogan.mlm import (
     ContinousFalsificationGeneratorNetwork,
@@ -11,12 +9,11 @@ from stgem.testgenerator.cfogan.mlm import (
     ContinousFalsificationDiscriminatorNetwork1dConv,
 )
 
-import numpy as np
-
 class ContinousFalsification_Model(OGAN_Model):
     """Implements the model for Continous Falsification with layer freezing for transfer learning."""
 
     def __init__(self, 
+                # pylint: disable=too-many-arguments,too-many-positional-arguments
                 parameters=None, 
                 adaptation_mode="both", 
                 shrink_factor=None,
@@ -32,7 +29,10 @@ class ContinousFalsification_Model(OGAN_Model):
         self.verbose = verbose
         
         if adaptation_mode not in ["both", "generator", "discriminator", None]:
-            raise ValueError(f"Invalid adaptation mode: {adaptation_mode}. Choose from 'both', 'generator', or 'discriminator.")
+            raise ValueError(
+                f"Invalid adaptation mode: {adaptation_mode}. "
+                "Choose from 'both', 'generator', or 'discriminator'."
+            )
     
         if verbose:
             print(f"ContinousFalsification initialized with adaptation_mode: {adaptation_mode}")
@@ -69,7 +69,7 @@ class ContinousFalsification_Model(OGAN_Model):
                 loss = torch.nn.MSELoss()
             elif loss_s == "l1":
                 loss = torch.nn.L1Loss()
-            elif loss_s == "mse,logit" or loss_s == "l1,logit":
+            elif loss_s in ("mse,logit", "l1,logit"):
                 # When doing regression with values in [0, 1], we can use a
                 # logit transformation to map the values from [0, 1] to \R
                 # to make errors near 0 and 1 more drastic. Since logit is
@@ -85,20 +85,17 @@ class ContinousFalsification_Model(OGAN_Model):
                         return (torch.abs(g(0.98*X + 0.01) - g(0.98*Y + 0.01)) + L*torch.abs(g((1 + X - Y) / 2))).mean()
                 loss = f
             else:
-                raise Exception("Unknown loss function '{}'.".format(loss_s))
+                raise ValueError(f"Unknown loss function '{loss_s}'.")
 
             return loss
 
-        try:
-            self.lossG = get_loss(self.generator_loss)
-            self.lossD = get_loss(self.discriminator_loss)
-        except:
-            raise
+        self.lossG = get_loss(self.generator_loss)
+        self.lossD = get_loss(self.discriminator_loss)
 
 
     def _generate_test(self, N=1, max_retries=3):
         if self.modelG is None:
-            raise Exception("No machine learning models available. Has the model been setup correctly?")
+            raise RuntimeError("No machine learning models available. Has the model been setup correctly?")
 
         if N <= 0:
             raise ValueError("The number of tests should be positive.")
@@ -125,8 +122,7 @@ class ContinousFalsification_Model(OGAN_Model):
                     result = torch.nan_to_num(result, nan=0.5, posinf=1.0, neginf=-1.0)
                     logging.debug(f"Replaced invalid values in generated test (attempt {attempts+1}/{max_retries})")
                     break
-                else:
-                    break
+                break
             except Exception as e:
                 logging.debug(f"Error during test generation (attempt {attempts+1}/{max_retries}): {str(e)}")
             
@@ -152,8 +148,7 @@ class ContinousFalsification_Model(OGAN_Model):
             # Only keep the newest adaptation layers, not all of them
             # If adaptation layers exist, keep only 1 (the newest), otherwise keep 1 for basic transfer learning
             return 1 if adaptation_layers > 0 else 1
-        else:
-            return 1
+        return 1
     
     def _calculate_discriminator_adaptation_layers(self):
         """Calculate the number of adaptation layers for the discriminator."""
@@ -169,20 +164,19 @@ class ContinousFalsification_Model(OGAN_Model):
             # If adaptation layers exist, keep only 1 (the newest), otherwise keep 1 for basic transfer learning
             if adaptation_layers > 0:
                 return 1  # Only the newest adaptation layer
-            else:
-                # For baseline networks, keep 1 layer but ensure we freeze at least one
-                return min(1, max(0, total_conv_layers - 1))
-        elif hasattr(self.modelD, 'layers'):
+            # For baseline networks, keep 1 layer but ensure we freeze at least one
+            return min(1, max(0, total_conv_layers - 1))
+        if hasattr(self.modelD, 'layers'):
             # Dense discriminator
             baseline_dense_layers = 3  # Standard [128, 128, 128]
             total_discriminator_layers = len(self.modelD.layers)
             adaptation_layers = max(0, total_discriminator_layers - baseline_dense_layers)
             # Only keep the newest adaptation layer, not all of them
             return 1 if adaptation_layers > 0 else 1
-        else:
-            return 1
+        return 1
 
     def _calculate_num_adaptation_layers(self):
+        # pylint: disable=too-many-branches
         """Calculate the number of adaptation layers based on network architecture.
         
         For dense networks, we assume the baseline is [128, 128, 128] (3 layers).
@@ -224,12 +218,12 @@ class ContinousFalsification_Model(OGAN_Model):
         # If adaptation layers detected, use the actual number but ensure it's reasonable
         if generator_adaptation_layers == 0 and discriminator_adaptation_layers == 0:
             return 1  # Default: keep last layer + output trainable
-        else:
-            # Use the maximum but cap it reasonably
-            calculated_layers = max(generator_adaptation_layers, discriminator_adaptation_layers)
-            return min(max(calculated_layers, 1), 3)  # between 1 and 3
+        # Use the maximum but cap it reasonably
+        calculated_layers = max(generator_adaptation_layers, discriminator_adaptation_layers)
+        return min(max(calculated_layers, 1), 3)  # between 1 and 3
 
-    def freeze_layers(self):
+    def freeze_layers(self):  # noqa: C901
+        # pylint: disable=too-many-branches
         """Freeze networks that ARE being adapted (keeping only adaptation layers trainable)."""
 
         if self.verbose:
@@ -249,82 +243,92 @@ class ContinousFalsification_Model(OGAN_Model):
         if self.verbose:
             print(f"Generator adaptation layers: {generator_adaptation_layers}")
             print(f"Discriminator adaptation layers: {discriminator_adaptation_layers}")
-        
-        # Freeze generator if it IS being adapted (keeping only adaptation layers trainable)
-        if isinstance(self.modelG, ContinousFalsificationGeneratorNetwork) and self.adaptation_mode in ["both", "generator"]:
+
+        self._freeze_generator_layers(generator_adaptation_layers)
+        self._freeze_discriminator_layers(discriminator_adaptation_layers)
+        self._frozen = True
+
+        self._rebuild_optimizers()
+
+        # Count trainable parameters to verify
+        g_trainable = sum(p.numel() for p in self.modelG.parameters() if p.requires_grad)
+        d_trainable = sum(p.numel() for p in self.modelD.parameters() if p.requires_grad)
+
+        if self.verbose:
+            print(f"After freezing - Generator trainable: {g_trainable}/{g_trainable_before}")
+            print(f"After freezing - Discriminator trainable: {d_trainable}/{d_trainable_before}")
+
+        self._log_freeze_warnings(
+            g_trainable_before=g_trainable_before,
+            d_trainable_before=d_trainable_before,
+            g_trainable=g_trainable,
+            d_trainable=d_trainable,
+        )
+
+    def _freeze_generator_layers(self, generator_adaptation_layers):
+        if not isinstance(self.modelG, ContinousFalsificationGeneratorNetwork):
+            return
+        if self.adaptation_mode in ["both", "generator"]:
             if self.verbose:
                 print("Freezing generator layers (keeping adaptation layers trainable)")
-            self.modelG.freeze_except_last_layer(num_adaptation_layers=generator_adaptation_layers, verbose=self.verbose)
-        elif isinstance(self.modelG, ContinousFalsificationGeneratorNetwork) and self.adaptation_mode in ["discriminator"]:
+            self.modelG.freeze_except_last_layer(
+                num_adaptation_layers=generator_adaptation_layers,
+                verbose=self.verbose,
+            )
+        elif self.adaptation_mode in ["discriminator"]:
             if self.verbose:
                 print("Keeping all generator layers trainable (not being adapted)")
 
-        # Freeze discriminator if it IS being adapted (keeping only adaptation layers trainable)
-        if (
-            isinstance(self.modelD, ContinousFalsificationDiscriminatorNetwork1dConv)
-            or isinstance(self.modelD, ContinousFalsificationDiscriminatorNetwork)
-        ) and self.adaptation_mode in ["both", "discriminator"]:
+    def _freeze_discriminator_layers(self, discriminator_adaptation_layers):
+        if not isinstance(
+            self.modelD,
+            (ContinousFalsificationDiscriminatorNetwork1dConv, ContinousFalsificationDiscriminatorNetwork),
+        ):
+            return
+        if self.adaptation_mode in ["both", "discriminator"]:
             if self.verbose:
                 print("Freezing discriminator layers (keeping adaptation layers trainable)")
-            self.modelD.freeze_except_last_layer(num_adaptation_layers=discriminator_adaptation_layers, verbose=self.verbose)
-        elif (
-            isinstance(self.modelD, ContinousFalsificationDiscriminatorNetwork1dConv)
-            or isinstance(self.modelD, ContinousFalsificationDiscriminatorNetwork)
-        ) and self.adaptation_mode in ["generator"]:
+            self.modelD.freeze_except_last_layer(
+                num_adaptation_layers=discriminator_adaptation_layers,
+                verbose=self.verbose,
+            )
+        elif self.adaptation_mode in ["generator"]:
             if self.verbose:
                 print("Keeping all discriminator layers trainable (not being adapted)")
-        
-        self._frozen = True
 
-        # Recreate optimizers with only trainable parameters
+    def _rebuild_optimizers(self):
         self.optimizerG = torch.optim.AdamW(
             filter(lambda p: p.requires_grad, self.modelG.parameters()),
-            lr=self.generator_lr
+            lr=self.generator_lr,
         )
-        
+
         if self.verbose:
             print(f"Generator LR rate: {self.generator_lr}")
 
         self.optimizerD = torch.optim.AdamW(
             filter(lambda p: p.requires_grad, self.modelD.parameters()),
-            lr=self.discriminator_lr
+            lr=self.discriminator_lr,
         )
 
         if self.verbose:
             print(f"Discriminator LR rate: {self.discriminator_lr}")
 
-        #print("Recreated optimizers with only trainable parameters")
-        
-        # Count trainable parameters to verify
-        g_trainable = sum(p.numel() for p in self.modelG.parameters() if p.requires_grad)
-        d_trainable = sum(p.numel() for p in self.modelD.parameters() if p.requires_grad)
-        
-        if self.verbose:
-            print(f"After freezing - Generator trainable: {g_trainable}/{g_trainable_before}")
-            print(f"After freezing - Discriminator trainable: {d_trainable}/{d_trainable_before}")
-        
-        # Verify the expected behavior
+    def _log_freeze_warnings(self, *, g_trainable_before, d_trainable_before, g_trainable, d_trainable):
         if self.adaptation_mode == "generator":
-            if g_trainable >= g_trainable_before:
-                if self.verbose:
-                    print("WARNING: Generator should have frozen layers when adaptation_mode='generator'")
-            if d_trainable < d_trainable_before:
-                if self.verbose:
-                    print("WARNING: Discriminator should not be frozen when adaptation_mode='generator'")
+            if g_trainable >= g_trainable_before and self.verbose:
+                print("WARNING: Generator should have frozen layers when adaptation_mode='generator'")
+            if d_trainable < d_trainable_before and self.verbose:
+                print("WARNING: Discriminator should not be frozen when adaptation_mode='generator'")
         elif self.adaptation_mode == "discriminator":
-            if d_trainable >= d_trainable_before:
-                if self.verbose:
-                    print("WARNING: Discriminator should have frozen layers when adaptation_mode='discriminator'")
-            if g_trainable < g_trainable_before:
-                if self.verbose:
-                    print("WARNING: Generator should not be frozen when adaptation_mode='discriminator'")
+            if d_trainable >= d_trainable_before and self.verbose:
+                print("WARNING: Discriminator should have frozen layers when adaptation_mode='discriminator'")
+            if g_trainable < g_trainable_before and self.verbose:
+                print("WARNING: Generator should not be frozen when adaptation_mode='discriminator'")
         elif self.adaptation_mode == "both":
-            if g_trainable >= g_trainable_before:
-                if self.verbose:
-                    print("WARNING: Generator should have frozen layers when adaptation_mode='both'")
-            if d_trainable >= d_trainable_before:
-                if self.verbose:
-                    print("WARNING: Discriminator should have frozen layers when adaptation_mode='both'")
+            if g_trainable >= g_trainable_before and self.verbose:
+                print("WARNING: Generator should have frozen layers when adaptation_mode='both'")
+            if d_trainable >= d_trainable_before and self.verbose:
+                print("WARNING: Discriminator should have frozen layers when adaptation_mode='both'")
 
     def save_pretrained_weights(self, generator_path=None, discriminator_path=None):
         """Save model weights for transfer learning."""
@@ -338,71 +342,39 @@ class ContinousFalsification_Model(OGAN_Model):
 
     def load_pretrained_weights(self, generator_path=None, discriminator_path=None):
         """Load pretrained weights for transfer learning."""
-        if generator_path and self.modelG is not None:
-            try:
-                loaded_model = torch.load(generator_path, map_location=torch.device('cpu'))
-                
-                if hasattr(loaded_model, 'state_dict'):
-                    loaded_state_dict = loaded_model.state_dict()
-                else:
-                    loaded_state_dict = loaded_model
-                    
-                current_state_dict = self.modelG.state_dict()
-                
-                compatible_state_dict = {}
-                for key in loaded_state_dict:
-                    if key in current_state_dict and loaded_state_dict[key].shape == current_state_dict[key].shape:
-                        compatible_state_dict[key] = loaded_state_dict[key]
-                        if self.verbose:
-                            print(f"Loaded generator parameter: {key}")
-                    else:
-                        if key in current_state_dict:
-                            if self.verbose:
-                                print(f"Skipped incompatible generator layer: {key}")
-                        else:
-                            if self.verbose:
-                                print(f"Skipped missing generator key: {key}")
-                
-                self.modelG.load_state_dict(compatible_state_dict, strict=False)
-                if self.verbose:
-                    print(f"Loaded {len(compatible_state_dict)} compatible generator parameters")
-                
-            except Exception as e:
-                if self.verbose:
-                    print(f"Error loading generator weights: {e}")
-        
-        if discriminator_path and self.modelD is not None:
-            try:
-                loaded_model = torch.load(discriminator_path, map_location=torch.device('cpu'))
-                
-                if hasattr(loaded_model, 'state_dict'):
-                    loaded_state_dict = loaded_model.state_dict()
-                else:
-                    loaded_state_dict = loaded_model
-                    
-                current_state_dict = self.modelD.state_dict()
-                
-                compatible_state_dict = {}
-                for key in loaded_state_dict:
-                    if key in current_state_dict and loaded_state_dict[key].shape == current_state_dict[key].shape:
-                        compatible_state_dict[key] = loaded_state_dict[key]
-                        if self.verbose:
-                            print(f"Loaded discriminator parameter: {key}")
-                    else:
-                        if key in current_state_dict:
-                            if self.verbose:
-                                print(f"Skipped incompatible discriminator layer: {key}")
-                        else:
-                            if self.verbose:
-                                print(f"Skipped missing discriminator key: {key}")
-                
-                self.modelD.load_state_dict(compatible_state_dict, strict=False)
-                if self.verbose:
-                    print(f"Loaded {len(compatible_state_dict)} compatible discriminator parameters")
-                
-            except Exception as e:
-                if self.verbose:
-                    print(f"Error loading discriminator weights: {e}")
+        self._load_pretrained_state(self.modelG, generator_path, "generator")
+        self._load_pretrained_state(self.modelD, discriminator_path, "discriminator")
         
         return self
 
+    def _load_pretrained_state(self, model, model_path, label):
+        if not model_path or model is None:
+            return
+        try:
+            loaded_model = torch.load(model_path, map_location=torch.device('cpu'))
+            if hasattr(loaded_model, "state_dict"):
+                loaded_state_dict = loaded_model.state_dict()
+            else:
+                loaded_state_dict = loaded_model
+
+            current_state_dict = model.state_dict()
+            compatible_state_dict = {}
+
+            for key, value in loaded_state_dict.items():
+                if key in current_state_dict and value.shape == current_state_dict[key].shape:
+                    compatible_state_dict[key] = value
+                    if self.verbose:
+                        print(f"Loaded {label} parameter: {key}")
+                elif key in current_state_dict:
+                    if self.verbose:
+                        print(f"Skipped incompatible {label} layer: {key}")
+                else:
+                    if self.verbose:
+                        print(f"Skipped missing {label} key: {key}")
+
+            model.load_state_dict(compatible_state_dict, strict=False)
+            if self.verbose:
+                print(f"Loaded {len(compatible_state_dict)} compatible {label} parameters")
+        except Exception as e:
+            if self.verbose:
+                print(f"Error loading {label} weights: {e}")
