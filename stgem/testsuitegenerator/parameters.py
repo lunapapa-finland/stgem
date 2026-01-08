@@ -100,7 +100,13 @@ def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="co
         
     return tsg_parameters
 
-def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolution", theta_constant=0.25, random_search_proportion=0.05):
+def get_OGAN_parameters(  # pylint: disable=too-many-locals
+    identifier,
+    execution_budget=None,
+    network_type="convolution",
+    theta_constant=0.25,
+    random_search_proportion=0.05,
+):
     """Returns preset OGAN test suite generator parameters according to the given
     identifier. Different initial random searches can be specified
     with a suffix like '_lhs'. The default initial random search is uniform
@@ -369,7 +375,7 @@ def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolu
                     "train_settings": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32}
                 }
             else:
-                raise ValueError("Unknown network type '{}'.".format(network_type))
+                raise ValueError(f"Unknown network type '{network_type}'.")
 
             tsg_parameters = {
                 "execution_budget":               execution_budget,
