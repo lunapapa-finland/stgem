@@ -32,3 +32,11 @@ docs/build
 
 # Demo output
 demo/powertrain*
+
+# CF-OGAN ouput
+pretrained_models*
+slprj
+results
+
+# Ignored folder
+ignored

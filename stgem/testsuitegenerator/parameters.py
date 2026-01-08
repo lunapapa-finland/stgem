@@ -100,7 +100,7 @@ def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="co
         
     return tsg_parameters
 
-def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolution"):
+def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolution", theta_constant=0.25, random_search_proportion=0.05):
     """Returns preset OGAN test suite generator parameters according to the given
     identifier. Different initial random searches can be specified
     with a suffix like '_lhs'. The default initial random search is uniform
@@ -301,14 +301,106 @@ def get_OGAN_parameters(identifier, execution_budget=None, network_type="convolu
                 "generator_parameters":           generator_parameters,
                 "model_parameters":               model_parameters
             }
+        case "cf":
+            execution_budget = 1000 if execution_budget is None else execution_budget
+            random_search_samples = int(random_search_proportion * execution_budget)
+            theta = round((theta_constant * execution_budget - random_search_samples) / (execution_budget - random_search_samples), 2)
+
+            model_sampler = "RejectionSampler"
+            model_sampler_parameters = {
+                "objective_coef": 0.95,
+                "invalid_threshold": 100
+            }
+
+            generator_parameters = {
+                "model_sampler": model_sampler,
+                "model_sampler_parameters": model_sampler_parameters
+            }
+
+            network_type_l = network_type.lower()
+            if network_type_l == "convolution":
+                model_parameters = {
+                    "optimizer": "Adam",
+                    "discriminator_lr": 0.001,
+                    "discriminator_betas": [0.9, 0.999],
+                    "generator_lr": 0.0001,
+                    "generator_betas": [0.9, 0.999],
+                    "noise_batch_size": 8192,
+                    "generator_loss": "MSE,Logit",
+                    "discriminator_loss": "MSE,Logit",
+                    "generator_mlm": "GeneratorNetwork",
+                    "generator_mlm_parameters": {
+                        "noise_dim": 20,
+                        "hidden_neurons": [128, 128, 128],
+                        "hidden_activation": "leaky_relu"
+                    },
+                    "discriminator_mlm": "DiscriminatorNetwork1dConv",
+                    "discriminator_mlm_parameters": {
+                        "feature_maps": [16, 16],
+                        "kernel_sizes": [[2, 2], [2, 2]],
+                        "convolution_activation": "leaky_relu",
+                        "dense_neurons": 128
+                    },
+                    "train_settings_init": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32},
+                    "train_settings": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32}
+                }
+            elif network_type_l == "dense":
+                model_parameters = {
+                    "optimizer": "Adam",
+                    "discriminator_lr": 0.001,
+                    "discriminator_betas": [0.9, 0.999],
+                    "generator_lr": 0.0001,
+                    "generator_betas": [0.9, 0.999],
+                    "noise_batch_size": 8192,
+                    "generator_loss": "MSE,Logit",
+                    "discriminator_loss": "MSE,Logit",
+                    "generator_mlm": "GeneratorNetwork",
+                    "generator_mlm_parameters": {
+                        "noise_dim": 20,
+                        "hidden_neurons": [128, 128, 128],
+                        "hidden_activation": "leaky_relu"
+                    },
+                    "discriminator_mlm": "DiscriminatorNetwork",
+                    "discriminator_mlm_parameters": {
+                        "hidden_neurons": [128, 128, 128],
+                        "hidden_activation": "leaky_relu"
+                    },
+                    "train_settings_init": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32},
+                    "train_settings": {"epochs": 1, "discriminator_epochs": 15, "generator_batch_size": 32}
+                }
+            else:
+                raise ValueError("Unknown network type '{}'.".format(network_type))
+
+            tsg_parameters = {
+                "execution_budget":               execution_budget,
+                "random_search_proportion":       random_search_proportion,
+                "random_search":                  "lhs",
+                "lhs_samples":                    random_search_samples,
+                "random_exploration_probability": theta,
+                "exploration_warm_up":            30,
+                "reset_each_training":            True,
+                "train_delay":                    1,
+                "generator_parameters":           generator_parameters,
+                "model_parameters":               model_parameters
+            }
         case _:
             raise ValueError(f"Unknown identifier '{identifier}'.")
-    
     # small is the same as default, but we adjust one parameter for faster execution.
     if __debug__ and config.faster_parameters:
         tsg_parameters["model_parameters"]["noise_batch_size"] = 512
 
     return tsg_parameters
+
+
+def get_parameters(identifier, execution_budget=None, network_type="convolution", theta_constant=0.25, random_search_proportion=0.05):
+    """Compatibility wrapper for CF-OGAN parameter loading."""
+    return get_OGAN_parameters(
+        identifier,
+        execution_budget=execution_budget,
+        network_type=network_type,
+        theta_constant=theta_constant,
+        random_search_proportion=random_search_proportion
+    )
 
 def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convolution"):
     """Returns preset WOGAN test suite generator parameters according to the
