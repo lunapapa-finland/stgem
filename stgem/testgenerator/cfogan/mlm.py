@@ -1,14 +1,12 @@
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from stgem.testgenerator.ogan.mlm import GeneratorNetwork, DiscriminatorNetwork, DiscriminatorNetwork1dConv
-
-from torchinfo import summary
 
 class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
     """Generator network with adaptation layer capabilities."""
 
     def __init__(self, 
+                # pylint: disable=too-many-arguments,too-many-positional-arguments
                 noise_dim, 
                 output_shape, 
                 hidden_neurons, 
@@ -19,13 +17,13 @@ class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
         self.pretrained_model = pretrained_model
 
         hidden_activation_name = hidden_activation
-        if hidden_activation == F.leaky_relu:
+        if hidden_activation is F.leaky_relu:
             hidden_activation_name = "leaky_relu"
-        elif hidden_activation == F.relu:
+        elif hidden_activation is F.relu:
             hidden_activation_name = "relu"
-        elif hidden_activation == F.sigmoid:
+        elif hidden_activation is F.sigmoid:
             hidden_activation_name = "sigmoid"
-        elif hidden_activation == F.tanh:
+        elif hidden_activation is F.tanh:
             hidden_activation_name = "tanh"        
         # Always call the parent constructor first
         super().__init__(noise_dim, output_shape, hidden_neurons, hidden_activation_name, rng)
@@ -79,6 +77,7 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
     """Discriminator network with adaptation layer capabilities."""
     
     def __init__(self,
+                # pylint: disable=too-many-arguments,too-many-positional-arguments
                 input_shape, 
                 hidden_neurons, 
                 hidden_activation,
@@ -90,13 +89,13 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
 
 
         hidden_activation_name = hidden_activation
-        if hidden_activation == F.leaky_relu:
+        if hidden_activation is F.leaky_relu:
             hidden_activation_name = "leaky_relu"
-        elif hidden_activation == F.relu:
+        elif hidden_activation is F.relu:
             hidden_activation_name = "relu"
-        elif hidden_activation == F.sigmoid:
+        elif hidden_activation is F.sigmoid:
             hidden_activation_name = "sigmoid"
-        elif hidden_activation == F.tanh:
+        elif hidden_activation is F.tanh:
             hidden_activation_name = "tanh"
 
         super().__init__(input_shape, hidden_neurons, hidden_activation_name, discriminator_output_activation, rng)
@@ -147,6 +146,7 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
 
 class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dConv):
     def __init__(self,
+                # pylint: disable=too-many-arguments,too-many-positional-arguments
                 input_shape,
                 feature_maps, 
                 kernel_sizes,
@@ -155,6 +155,7 @@ class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dCon
                 rng=None,
                 pretrained_model=None):
                 
+        self.pretrained_model = pretrained_model
         super().__init__(input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng)
 
     def freeze_except_last_layer(self, num_adaptation_layers=1, verbose=False):
