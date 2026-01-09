@@ -11,6 +11,7 @@ from stgem.testsuitegenerator.llm import LLM_TestSuiteGenerator
 import pandas as pd
 import subprocess
 from stgem.monitor.stl import as_robustness_monitor
+import time
 
 def dynamic_import_models():
     package_name = "models"
@@ -54,7 +55,7 @@ def test_arch_comp_LLMGvsOGAN():
     #config for both LLMG and OGAN
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
     target_sut_names = ["AT", ]
-    target_requirements = ["AT6B", "AT6C", "AT6ABC"] 
+    target_requirements = ["AT51", "AT52", "AT53", "AT54"] 
     # target_sut_names = ["PM"]
     # target_requirements = ["PM"]
 
@@ -64,8 +65,8 @@ def test_arch_comp_LLMGvsOGAN():
     # target_sut_names = ["CC"]
     # target_requirements = ["CC4"]
 
-    execution_budget = 200
-    seeds = range(1,2)
+    execution_budget = 1500
+    seeds = range(2,11)
     # identifiler = "default_rs_uniform" 
     identifiler = "openai_gpt-5_low_rs_uniform" 
     # default_rsl_uniform, openai_gpt-5_low_rsl_uniform
@@ -139,7 +140,7 @@ def test_arch_comp_LLMGvsOGAN():
                                     print(f"Unexpected error running parse_llm_json.py: {str(e)}")
                             else:
                                 print(f"Script {parse_script_path} not found, continuing...")
-
+                        time.sleep(5)
 
 
 

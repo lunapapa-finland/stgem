@@ -211,51 +211,68 @@ def run(tsg: TestSuiteGenerator,
     assert tsg is not None
 
     data = pd.DataFrame()
+    try:
+        tsg.setup(seed=seed)
+        tsg.initialize()
 
-    tsg.setup(seed=seed)
-    tsg.initialize()
+        checkpoints = None
+        if checkpoint_name:
+            exists = os.path.exists(checkpoint_name)
+            checkpoints = _CheckpointRecorder(checkpoint_name, tsg)
+            if exists:
+                tsg, data = checkpoints.resume()
 
-    checkpoints = None
-    if checkpoint_name:
-        exists = os.path.exists(checkpoint_name)
-        checkpoints = _CheckpointRecorder(checkpoint_name, tsg)
-        if exists:
-            tsg, data = checkpoints.resume()
-
-    def get_bar_text(limit, step_result):
-        if step_result is None or "robustness" not in step_result:
-            return str(limit)
-        else:
-            if "estimated_robustness" in step_result:
-                return f"{limit} O:{step_result['robustness']:.3f} ({step_result['estimated_robustness']:.3f})"
+        def get_bar_text(limit, step_result):
+            if step_result is None or "robustness" not in step_result:
+                return str(limit)
             else:
-                return f"{limit} O:{step_result['robustness']:.3f}"
+                if "estimated_robustness" in step_result:
+                    return f"{limit} O:{step_result['robustness']:.3f} ({step_result['estimated_robustness']:.3f})"
+                else:
+                    return f"{limit} O:{step_result['robustness']:.3f}"
 
-    # This loops forever if the step method does not ensure that the
-    # stopping condition is eventually satisfied.
-    logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
-    step_result = None
-    with logging_display as bar:
-        while not tsg.limit.finished():
-            step_result = tsg.step()
-            tsg.limit.add("generated_tests")
-            data = tsg._append_data(data, step_result)
-            tsg.finalize_step(data, step_result)
+        # This loops forever if the step method does not ensure that the
+        # stopping condition is eventually satisfied.
+        logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
+        step_result = None
+        with logging_display as bar:
+            while not tsg.limit.finished():
+                step_result = tsg.step()
+                tsg.limit.add("generated_tests")
+                data = tsg._append_data(data, step_result)
+                tsg.finalize_step(data, step_result)
+                bar.text(get_bar_text(tsg.limit, step_result))
+                bar(1 - tsg.limit.remaining())
+
+                if checkpoints:
+                    checkpoints.record(data)
+
             bar.text(get_bar_text(tsg.limit, step_result))
-            bar(1 - tsg.limit.remaining())
+            bar(1)
 
-            if checkpoints:
-                checkpoints.record(data)
+        if checkpoints:
+            checkpoints.done()
 
-        bar.text(get_bar_text(tsg.limit, step_result))
-        bar(1)
+        tsg.finalize_run(data)
+        data = data.infer_objects()
+        return data
+    finally:
+        try:
+            sut = getattr(tsg, "sut", None)
+            if sut is not None and hasattr(sut, "close"):
+                sut.close()
+        except Exception as exc:  # pragma: no cover - best-effort cleanup
+            logging.warning(f"Error while closing SUT: {exc}")
 
-    if checkpoints:
-        checkpoints.done()
+        # Drop strong references to help the Matlab engine (or similar) GC
+        try:
+            tsg.sut = None
+            tsg.goal = None
+            tsg.search_space = None
+        except Exception:
+            pass
 
-    tsg.finalize_run(data)
-    data = data.infer_objects()
-    return data
+        gc.collect()
 
 
 def run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_workers=1):

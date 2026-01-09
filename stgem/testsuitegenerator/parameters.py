@@ -705,6 +705,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
         # Prompt: cap the number of words the model may use in the 'reason' field per candidate
         "reason_words_limit": 20,
         "history_hidden_threshold": None,  # Or None, so that all history is visible.
+        "no_of_candidates": 1, # Number of candidates to request from the LLM per generation call.
     }
 
     
@@ -818,7 +819,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
                         # RANGE: 0.90–1.0 typical (1.0 disables decay).
                         # EFFECT: Values <1 slowly forget old preferences so exploration can rebound after plateaus.
 
-        "exp3_stagnation_patience": 12,  # PURPOSE: steps without meaningful gains before triggering stagnation handling.
+        "exp3_stagnation_patience": 1500,  # PURPOSE: steps without meaningful gains before triggering stagnation handling.
                 # RANGE: 4–30 typical.
                 # EFFECT: Longer patience waits for progress; shorter reacts quicker to slowdowns.
 
@@ -954,7 +955,7 @@ def get_LLM_parameters(identifier, execution_budget=None):
                                     # RANGE: 0.0–0.3 typical (0 disables effect even if prior_enabled=True).
                                     # EFFECT: Higher alpha = stronger nudge toward LLM near τ.
 
-        "exp3_suggestion_interval": 100,  # PURPOSE: emit EXP3 tuning metrics/suggestions every N steps (None disables).
+        "exp3_suggestion_interval": 1500,  # PURPOSE: emit EXP3 tuning metrics/suggestions every N steps (None disables).
                         # RANGE: None or positive int (e.g., 100).
                         # EFFECT: When set, controller logs data-driven parameter advice without mutating state.
 

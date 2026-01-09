@@ -1,0 +1,37 @@
+"""OpenAI client that pulls credentials from environment variables by default."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from stgem.testgenerator.llm.clients.real_inloop import LLMClientInLoopReal
+
+
+class LLMClientInLoopOpenAIEnv(LLMClientInLoopReal):
+    """OpenAI client variant that defaults to environment-based credentials."""
+
+    default_parameters = {
+        **LLMClientInLoopReal.default_parameters,
+        "model_type": "openai_env",
+        "env_api_key_var": "OPENAI_API_KEY",
+        "env_base_url_var": "OPENAI_BASE_URL",
+    }
+
+    def _get_client(self):  # pragma: no cover - network dependency
+        try:
+            import openai
+        except ImportError as exc:  # pragma: no cover - optional dependency
+            raise RuntimeError("openai package is required for LLMClientInLoopOpenAIEnv") from exc
+
+        api_key = self.parameters.get("api_key") or os.getenv(self.parameters.get("env_api_key_var", "OPENAI_API_KEY"))
+        if not api_key:
+            raise RuntimeError("OPENAI_API_KEY must be set or provided via parameters for OpenAI replay")
+
+        base_url = self.parameters.get("base_url") or os.getenv(self.parameters.get("env_base_url_var", "OPENAI_BASE_URL"))
+        if base_url:
+            return openai.OpenAI(api_key=api_key, base_url=base_url)
+        return openai.OpenAI(api_key=api_key)
+
+
+__all__ = ["LLMClientInLoopOpenAIEnv"]

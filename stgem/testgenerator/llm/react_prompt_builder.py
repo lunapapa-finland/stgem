@@ -704,8 +704,8 @@ class ReactPromptBuilder:
         if not comment and isinstance(result, Mapping):
             raw_comment = result.get("comment")
             comment = raw_comment if isinstance(raw_comment, str) else None
-        if comment:
-            lines.append(f"  Comment: {comment}")
+        # if comment:
+        #     lines.append(f"  Comment: {comment}")
         hint_lines = self._format_hint_lines(result.get("stl_hint")) if isinstance(result, Mapping) else []
         if hint_lines:
             # Align hint indentation with the surrounding block.

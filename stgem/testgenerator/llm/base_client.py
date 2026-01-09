@@ -49,6 +49,10 @@ class LLMClientBase:
         self.outputs = output_features or {}
         self._interaction_id = 0
 
+        # Allow deterministic sampling by honoring a configured seed; fall back to a stable default.
+        seed = int(self.parameters.get("seed", 999))
+        self.test_rng = random.Random(seed)
+
         run_id = self.parameters.get("run_id") or str(uuid.uuid4())
         self.parameters["run_id"] = run_id
 

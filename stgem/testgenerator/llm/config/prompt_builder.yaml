@@ -33,7 +33,7 @@ body: |
 
   Constraints:
   1. Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. 
-  2. The unevaluated test-input pair should be wired with 'input', lineage trial id should be wired with 'lineage_step' and the reason why choose test-input pair should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, refer to the "Exploitation Guidelines" for setting 'lineage_step'.
+  2. The unevaluated test-input pair should be wired with 'input', the esitmated robustness should be wired with 'est_r', the lineage trial id should be wired with 'lineage_step' and the reason why choose test-input pair should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, refer to the "Exploitation Guidelines" for setting 'lineage_step'.
   
   
 

@@ -103,7 +103,7 @@ def test_arch_comp_LLMGvsOGAN_react():
 		react_parameters["experiment"]["targets"] = [{"benchmark": benchmark, "requirements": [requirement]}]
 
 		base_budget = react_parameters["limit"].get("max_executions", 50)
-		execution_budget = min(base_budget, 15)
+		execution_budget = base_budget
 		react_parameters["limit"]["max_executions"] = execution_budget
 		react_parameters["limit"]["stl_monitor_invocations"] = execution_budget
 

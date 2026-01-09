@@ -114,6 +114,7 @@ class PromptBuilder:
         self.output_resample_frequency = output_resample_frequency
         self.training_patience = training_patience
         self.stl_equation = stl_equation
+        self.no_of_candidates = self.parameters.get("number_of_candidates", 1)
 
         self.inputs = inputs
         self.outputs = outputs
@@ -346,8 +347,8 @@ class PromptBuilder:
                         summary_lines.append(f"Latest REF pattern: {ref_summary}.")
 
         history_block: list[str] = []
-        if summary_lines:
-            history_block.append("Recent Summary:\n" + "\n".join(summary_lines))
+        # if summary_lines:
+        #     history_block.append("Recent Summary:\n" + "\n".join(summary_lines))
 
         last_generation_row: pd.Series | None = None
         for _, row in generation_rows.iterrows():
@@ -368,14 +369,14 @@ class PromptBuilder:
                     f" Tested Inputs: {inputs_str}\n"
                     f" Resampled Outputs: {resampled_outputs_str}\n"
                     f" Robustness: {robustness_str}\n"
-                    f" Reason: {reason_str}"
+                    # f" Reason: {reason_str}"
                 )
             else:
                 line = (
                     f"#{row.get('step')} Evaluation\n"
                     f" Tested Inputs: {inputs_str}\n"
                     f" Robustness: {robustness_str}\n"
-                    f" Reason: {reason_str}"
+                    # f" Reason: {reason_str}"
                 )
             history_block.append(line)
             last_generation_row = row
@@ -792,7 +793,7 @@ class PromptBuilder:
                 history_block=history_block,
                 exploitation_content=exploitation_content_formatted,
                 total_executions=total_executions,
-                no_of_candidates=1,
+                no_of_candidates=self.no_of_candidates,
                 input_keys_string=self.input_keys_string,
             )
         except Exception as exc:

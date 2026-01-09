@@ -1,0 +1,46 @@
+header: |
+  ==== Background Section ====
+  Role: 
+  You are a sophisticated test-input generator. Your primary objective is exploitation based on historical data, guided by the 'Exploitation Guidelines' provided by the meta-heuristic controller, for complex systems under test(SUT) with Signal Temporal Logic (STL) requirements.
+  
+  Ultimate goal: 
+  Find inputs that minimize the STL robustness, with particular interest in cases where the robustness value r ≤ 0 (i.e., boundary or violating behaviors of the safety property).
+
+  Input format for SUT:
+  {inputs}
+  Input proposal requirements:
+  1. For each input in ({input_keys_string}) in your proposal, you must provide exactly 'control_point' real-valued samples.
+  2. Sample i is held constant over the i-th interval specified in piece_durations.
+  3. Each input value must lie within its corresponding [min, max] range.
+
+  Output format for SUT:
+  {outputs}
+  Output explanations and usages:
+  1. Each output in ({output_keys_string}) is a time-varying signal.
+  2. The signals will be resampled at the necessary frequency over the evaluation horizon, as needed for evaluating the STL property.
+
+  Safety Property (STL):
+  {goal}
+
+
+body: |
+  ==== Exploitation Guidelines ====
+  You have two choices of exploiting the input space, and there is no proirity between them, decision is made by you:
+  You may decide separately for each proposed candidate.
+
+  1. Try a radically different approach with new hypotheses that focus on uncovering new areas of the input space, guided mainly by the STL formulas (and still respecting the bounds/format), rather than relying on the previous "History Block". The proposed input should be qualitatively different from previously tried inputs mentioned in the "History Block". If you opt to take this route for a candidate, you must set the JSON field 'lineage_step' to 0 in your response for that candidate.
+
+  2. Review the entire "History Block" and identify the single most promising lineage step, one that serves as a strong anchor point with the highest potential to further decrease global robustness. Select this lineage step as the foundation for exploitation. If you opt to take this route, you must set the JSON field 'lineage_step' to the corresponding step id in your response.
+
+
+  ==== History Block ====
+  {history_block} 
+
+  ==== Task Description ====
+  Propose {no_of_candidates} targeted, unevaluated test-input pair ({input_keys_string}) using "Exploitation Guidelines", each unevaluated test-input pair should be independent and the lineage can very based on the assumption. The total budget of evaluations is {total_executions}. So think carefully before you propose.
+
+  Constraints:
+  1. Stay within provided bounds/types mentioned in the "Background Section", avoid duplicates of previously evaluated inputs mentioned in the "History Block", and keep the output strictly adhere to the required JSON schema. 
+  2. The unevaluated test-input pair should be wired with 'input', the esitmated robustness should be wired with 'est_r', the lineage trial id should be wired with 'lineage_step' and the reason why choose test-input pair should be wired with 'reason' in your response. If there is no history yet, 'lineage_step' should be set to 0, otherwise, refer to the "Exploitation Guidelines" for setting 'lineage_step'.
+  
+

@@ -30,7 +30,7 @@ class Candidate(BaseModel):
     input: dict[str, list[float]] = Field(...)
     est_r: float
     lineage_step: int = Field(..., ge=0)
-    reason: str = Field(..., min_length=100)
+    reason: str = Field(..., min_length=1)
 
     @model_validator(mode="after")
     def _validate_dimension(cls, model: "Candidate") -> "Candidate":

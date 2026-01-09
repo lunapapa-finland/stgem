@@ -120,6 +120,16 @@ class SystemUnderTest:
 
         raise NotImplementedError
 
+    def close(self):
+        """Release any resources held by the SUT.
+
+        Subclasses should override when they allocate external resources
+        (e.g., processes, file handles). Default is a no-op so callers can
+        safely invoke unconditionally.
+        """
+
+        return None
+
 
 
 class PythonFunctionSystemUnderTest(SystemUnderTest):

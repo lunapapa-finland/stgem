@@ -160,8 +160,24 @@ class Matlab(SystemUnderTest):
         return fv
 
     def __del__(self):
-        if hasattr(self, "engine"):
-            self.engine.quit()
+        try:
+            self.close()
+        except Exception:
+            # Avoid raising during interpreter shutdown
+            pass
+
+    def close(self):
+        """Shut down the Matlab engine if it was started."""
+
+        engine = getattr(self, "engine", None)
+        if engine is None:
+            return
+
+        try:
+            engine.quit()
+        finally:
+            # Make it idempotent and help GC drop references
+            self.engine = None
 
     def _execute_vector_vector(self, inputs):
         """Executes the values from execute_test with vector inputs and vector
