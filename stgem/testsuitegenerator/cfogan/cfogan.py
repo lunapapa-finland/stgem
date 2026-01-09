@@ -1,3 +1,5 @@
+import os
+
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
 from stgem.testgenerator.cfogan.generator import ContinousFalsification
 from stgem.limit import Limit
@@ -5,6 +7,7 @@ from stgem.monitor import Monitor
 from stgem.sut import SystemUnderTest
 from stgem.testsuitegenerator.parameters import get_parameters
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
+from stgem.testsuitegenerator.cfogan.helpers import pretrained_weight_paths, save_cfogan_weights
 
 from stgem.testsuitegenerator import TestSuiteGenerator
 
@@ -27,8 +30,13 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
                 discriminator_pretrained: str = None,
                 adaptation_mode: str = "both",
                 random_search_proportion: float = None,
-                training_first_requirement: bool = False,
                 shrink_factor: float = 0.85,
+                pretrained_root: str = "pretrained_models",
+                replica_idx: int = 0,
+                formula_idx: int = 0,
+                model_idx: int = 0,
+                auto_transfer: bool = True,
+                auto_save_weights: bool = True,
                 verbose: bool = False):
         
         # Only create default parameters if none are provided
@@ -64,6 +72,14 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
         self.verbose = verbose
         self.shrink_factor = shrink_factor
         self.cfogan_selected = 0
+        self.pretrained_root = pretrained_root
+        self.replica_idx = replica_idx
+        self.formula_idx = formula_idx
+        self.model_idx = model_idx
+        self.auto_transfer = auto_transfer
+        self.auto_save_weights = auto_save_weights
+        self._auto_generator_path = None
+        self._auto_discriminator_path = None
         
     def initialize(self):
         if self.has_been_initialized: return
@@ -94,10 +110,30 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
         generator_parameters = self.parameters["generator_parameters"] if "generator_parameters" in self.parameters else None
         model_parameters = self.parameters["model_parameters"] if "model_parameters" in self.parameters else None
 
-        if "generator_pretrained" in generator_parameters:
-            self.generator_pretrained = generator_parameters.pop("generator_pretrained")
-        if "discriminator_pretrained" in generator_parameters:
-            self.discriminator_pretrained = generator_parameters.pop("discriminator_pretrained")
+        if isinstance(generator_parameters, dict):
+            if "generator_pretrained" in generator_parameters:
+                self.generator_pretrained = generator_parameters.pop("generator_pretrained")
+            if "discriminator_pretrained" in generator_parameters:
+                self.discriminator_pretrained = generator_parameters.pop("discriminator_pretrained")
+
+        if self.auto_transfer and self.generator_pretrained is None and self.discriminator_pretrained is None:
+            if self.model_idx > 0:
+                prev_gen, prev_disc = pretrained_weight_paths(
+                    pretrained_root=self.pretrained_root,
+                    replica_idx=self.replica_idx,
+                    formula_idx=self.formula_idx,
+                    model_idx=self.model_idx - 1,
+                )
+                self.generator_pretrained = prev_gen if os.path.exists(prev_gen) else None
+                self.discriminator_pretrained = prev_disc if os.path.exists(prev_disc) else None
+
+        if self.auto_save_weights:
+            self._auto_generator_path, self._auto_discriminator_path = pretrained_weight_paths(
+                pretrained_root=self.pretrained_root,
+                replica_idx=self.replica_idx,
+                formula_idx=self.formula_idx,
+                model_idx=self.model_idx,
+            )
 
         # Create ContinousFalsification generator with the specified parameters
         self.cfogan_generator = ContinousFalsification(
@@ -119,6 +155,14 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
     def get_generator(self):
         """Returns the underlying ContinousFalsification generator."""
         return self.cfogan_generator
+
+    def finalize_run(self, data):
+        if self.auto_save_weights and self._auto_generator_path and self._auto_discriminator_path:
+            save_cfogan_weights(
+                tsg=self,
+                generator_path=self._auto_generator_path,
+                discriminator_path=self._auto_discriminator_path,
+            )
 
     def select_generator(self):
         if self.limit.remaining() > self.random_search_limit:

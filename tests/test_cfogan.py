@@ -1,6 +1,7 @@
 """Toy example for CF-OGAN transfer across simple MO3D revisions. 
 Check https://gitlab.abo.fi/stc/experiments/cf-ogan for a more comprehensive example."""
 
+import os
 import tempfile
 
 from stgem.limit import CriticalTestCount, ExecutionCount
@@ -12,7 +13,6 @@ from stgem.testsuitegenerator.cfogan import (
     ContinousFalsificationAlgorithm,
     build_transfer_parameters,
     pretrained_weight_paths,
-    save_cfogan_weights,
 )
 
 
@@ -49,7 +49,13 @@ def test_cfogan_revisions():
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        tsg = ContinousFalsificationAlgorithm(parameters=base_parameters)
+        tsg = ContinousFalsificationAlgorithm(
+            parameters=base_parameters,
+            pretrained_root=tmpdir,
+            replica_idx=0,
+            formula_idx=0,
+            model_idx=0,
+        )
         _run_revision(tsg, MO3D(), formula, limit, seed)
         gen_path, disc_path = pretrained_weight_paths(
             pretrained_root=tmpdir,
@@ -57,7 +63,8 @@ def test_cfogan_revisions():
             formula_idx=0,
             model_idx=0,
         )
-        save_cfogan_weights(tsg=tsg, generator_path=gen_path, discriminator_path=disc_path)
+        assert os.path.exists(gen_path)
+        assert os.path.exists(disc_path)
 
         rev2_parameters = build_transfer_parameters(
             base_parameters=base_parameters,
@@ -72,6 +79,10 @@ def test_cfogan_revisions():
             parameters=rev2_parameters,
             adaptation_mode="both",
             freeze_except_last=True,
+            pretrained_root=tmpdir,
+            replica_idx=0,
+            formula_idx=0,
+            model_idx=1,
         )
         _run_revision(tsg, MO3DRev2(), formula, limit, seed)
         gen_path, disc_path = pretrained_weight_paths(
@@ -80,7 +91,8 @@ def test_cfogan_revisions():
             formula_idx=0,
             model_idx=1,
         )
-        save_cfogan_weights(tsg=tsg, generator_path=gen_path, discriminator_path=disc_path)
+        assert os.path.exists(gen_path)
+        assert os.path.exists(disc_path)
 
         rev3_parameters = build_transfer_parameters(
             base_parameters=base_parameters,
@@ -95,5 +107,17 @@ def test_cfogan_revisions():
             parameters=rev3_parameters,
             adaptation_mode="both",
             freeze_except_last=True,
+            pretrained_root=tmpdir,
+            replica_idx=0,
+            formula_idx=0,
+            model_idx=2,
         )
         _run_revision(tsg, MO3DRev3(), formula, limit, seed)
+        gen_path, disc_path = pretrained_weight_paths(
+            pretrained_root=tmpdir,
+            replica_idx=0,
+            formula_idx=0,
+            model_idx=2,
+        )
+        assert os.path.exists(gen_path)
+        assert os.path.exists(disc_path)
