@@ -335,6 +335,17 @@ def run_experiments_on_multiple_models(
                 print(
                     f"\n=== Model {model_idx + 1}/{len(model_files)}: {model_file} ==="
                 )
+                if use_transfer_learning and model_idx > 0:
+                    prev_gen, prev_disc = pretrained_weight_paths(
+                        pretrained_root=PRETRAINED_ROOT,
+                        replica_idx=replica_idx,
+                        formula_idx=formula_idx,
+                        model_idx=model_idx - 1,
+                    )
+                    if not (os.path.exists(prev_gen) or os.path.exists(prev_disc)):
+                        raise RuntimeError(
+                            "CF-OGAN transfer requires pretrained weights for model_idx > 0."
+                        )
                 start_time = time.time()
                 model_digit = model_idx % MODEL_SEED_MULTIPLIER
                 structured_seed = replica_seed_prefix + model_digit
@@ -376,21 +387,7 @@ def run_experiments_on_multiple_models(
                     random_search_proportion=current_random_search_proportion,
                 )
 
-                if is_transfer_model:
-                    current_parameters = modify_parameters(
-                        model_idx=model_idx,
-                        replica_idx=replica_idx,
-                        formula_idx=formula_idx,
-                        shrink_factor=shrink_factor,
-                        budget=iteration_budget,
-                        network_type=network_type,
-                        theta_constant=current_theta_constant,
-                        adaptation_mode=adaptation_mode or "both",
-                        random_search_proportion=current_random_search_proportion,
-                        verbose=verbose,
-                    )
-                else:
-                    current_parameters = base_parameters
+                current_parameters = base_parameters
 
                 generator_parameters = current_parameters["generator_parameters"]
                 model_parameters = current_parameters["model_parameters"]
