@@ -373,8 +373,17 @@ class ContinousFalsification_Model(OGAN_Model):
                         print(f"Skipped missing {label} key: {key}")
 
             model.load_state_dict(compatible_state_dict, strict=False)
-            if self.verbose:
-                print(f"Loaded {len(compatible_state_dict)} compatible {label} parameters")
+            if compatible_state_dict:
+                logging.info(
+                    f"Loaded {len(compatible_state_dict)} compatible {label} parameters from {model_path}"
+                )
+                if self.verbose:
+                    print(f"Loaded {len(compatible_state_dict)} compatible {label} parameters")
+            else:
+                logging.warning(
+                    f"No compatible {label} parameters found in {model_path}"
+                )
         except Exception as e:
+            logging.warning(f"Failed to load {label} weights from {model_path}: {e}")
             if self.verbose:
                 print(f"Error loading {label} weights: {e}")
