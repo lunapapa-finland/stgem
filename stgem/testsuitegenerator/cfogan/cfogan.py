@@ -1,5 +1,7 @@
 import os
+from copy import deepcopy
 
+from stgem import logging
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
 from stgem.testgenerator.cfogan.generator import ContinousFalsification
 from stgem.limit import Limit
@@ -7,7 +9,11 @@ from stgem.monitor import Monitor
 from stgem.sut import SystemUnderTest
 from stgem.testsuitegenerator.parameters import get_parameters
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
-from stgem.testsuitegenerator.cfogan.helpers import pretrained_weight_paths, save_cfogan_weights
+from stgem.testsuitegenerator.cfogan.helpers import (
+    apply_transfer_adaptation,
+    pretrained_weight_paths,
+    save_cfogan_weights,
+)
 
 from stgem.testsuitegenerator import TestSuiteGenerator
 
@@ -109,23 +115,82 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
 
         generator_parameters = self.parameters["generator_parameters"] if "generator_parameters" in self.parameters else None
         model_parameters = self.parameters["model_parameters"] if "model_parameters" in self.parameters else None
+        if generator_parameters is None:
+            generator_parameters = {}
+            self.parameters["generator_parameters"] = generator_parameters
+        if model_parameters is None:
+            model_parameters = {}
+            self.parameters["model_parameters"] = model_parameters
+        if isinstance(generator_parameters, dict):
+            generator_parameters = generator_parameters.copy()
+            self.parameters["generator_parameters"] = generator_parameters
+        if isinstance(model_parameters, dict):
+            model_parameters = deepcopy(model_parameters)
+            self.parameters["model_parameters"] = model_parameters
+
+        has_transfer_params = isinstance(generator_parameters, dict) and (
+            "generator_pretrained" in generator_parameters
+            or "discriminator_pretrained" in generator_parameters
+        )
+
+        if self.model_idx == 0:
+            self.generator_pretrained = None
+            self.discriminator_pretrained = None
+            self.freeze_except_last = False
 
         if isinstance(generator_parameters, dict):
             if "generator_pretrained" in generator_parameters:
-                self.generator_pretrained = generator_parameters.pop("generator_pretrained")
+                if self.model_idx > 0:
+                    self.generator_pretrained = generator_parameters.pop("generator_pretrained")
+                else:
+                    generator_parameters.pop("generator_pretrained")
             if "discriminator_pretrained" in generator_parameters:
-                self.discriminator_pretrained = generator_parameters.pop("discriminator_pretrained")
+                if self.model_idx > 0:
+                    self.discriminator_pretrained = generator_parameters.pop("discriminator_pretrained")
+                else:
+                    generator_parameters.pop("discriminator_pretrained")
 
-        if self.auto_transfer and self.generator_pretrained is None and self.discriminator_pretrained is None:
-            if self.model_idx > 0:
-                prev_gen, prev_disc = pretrained_weight_paths(
-                    pretrained_root=self.pretrained_root,
-                    replica_idx=self.replica_idx,
-                    formula_idx=self.formula_idx,
-                    model_idx=self.model_idx - 1,
+        transfer_available = False
+        if self.model_idx > 0:
+            if self.generator_pretrained and not os.path.exists(self.generator_pretrained):
+                logging.warning(f"generator_pretrained not found: {self.generator_pretrained}")
+                self.generator_pretrained = None
+            if self.discriminator_pretrained and not os.path.exists(self.discriminator_pretrained):
+                logging.warning(f"discriminator_pretrained not found: {self.discriminator_pretrained}")
+                self.discriminator_pretrained = None
+            transfer_available = self.generator_pretrained is not None or self.discriminator_pretrained is not None
+
+        if self.auto_transfer and self.model_idx > 0 and not has_transfer_params:
+            prev_gen, prev_disc = pretrained_weight_paths(
+                pretrained_root=self.pretrained_root,
+                replica_idx=self.replica_idx,
+                formula_idx=self.formula_idx,
+                model_idx=self.model_idx - 1,
+            )
+            if os.path.exists(prev_gen):
+                self.generator_pretrained = prev_gen
+            if os.path.exists(prev_disc):
+                self.discriminator_pretrained = prev_disc
+            transfer_available = self.generator_pretrained is not None or self.discriminator_pretrained is not None
+            if not transfer_available:
+                logging.warning("No pretrained weights found for transfer model_idx > 0.")
+
+        if self.model_idx > 0 and not transfer_available:
+            raise RuntimeError("CF-OGAN transfer requires pretrained weights for model_idx > 0.")
+
+        if transfer_available:
+            if not isinstance(model_parameters, dict):
+                raise RuntimeError(
+                    "CF-OGAN transfer requires model_parameters to apply adaptation layers."
                 )
-                self.generator_pretrained = prev_gen if os.path.exists(prev_gen) else None
-                self.discriminator_pretrained = prev_disc if os.path.exists(prev_disc) else None
+            apply_transfer_adaptation(
+                model_parameters=model_parameters,
+                model_idx=self.model_idx,
+                shrink_factor=self.shrink_factor,
+                adaptation_mode=self.adaptation_mode,
+                verbose=self.verbose,
+            )
+            self.parameters["exploration_warm_up"] = 0
 
         if self.auto_save_weights:
             self._auto_generator_path, self._auto_discriminator_path = pretrained_weight_paths(
@@ -184,5 +249,45 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
     
         return generator
 
+    def setup(self, *args, **kwargs):
+        super().setup(*args, **kwargs)
+        self._preflight_transfer()
+
+    def _preflight_transfer(self):
+        if self.model_idx <= 0 or not self.auto_transfer:
+            return
+
+        generator_parameters = self.parameters.get("generator_parameters", {})
+        generator_pretrained = self.generator_pretrained
+        discriminator_pretrained = self.discriminator_pretrained
+        if isinstance(generator_parameters, dict):
+            generator_pretrained = (
+                generator_pretrained
+                or generator_parameters.get("generator_pretrained")
+            )
+            discriminator_pretrained = (
+                discriminator_pretrained
+                or generator_parameters.get("discriminator_pretrained")
+            )
+
+        if generator_pretrained and not os.path.exists(generator_pretrained):
+            logging.warning(f"generator_pretrained not found: {generator_pretrained}")
+            raise RuntimeError("CF-OGAN transfer requires pretrained weights for model_idx > 0.")
+        if discriminator_pretrained and not os.path.exists(discriminator_pretrained):
+            logging.warning(f"discriminator_pretrained not found: {discriminator_pretrained}")
+            raise RuntimeError("CF-OGAN transfer requires pretrained weights for model_idx > 0.")
+
+        if generator_pretrained or discriminator_pretrained:
+            return
+
+        prev_gen, prev_disc = pretrained_weight_paths(
+            pretrained_root=self.pretrained_root,
+            replica_idx=self.replica_idx,
+            formula_idx=self.formula_idx,
+            model_idx=self.model_idx - 1,
+        )
+        if not (os.path.exists(prev_gen) or os.path.exists(prev_disc)):
+            logging.warning("No pretrained weights found for transfer model_idx > 0.")
+            raise RuntimeError("CF-OGAN transfer requires pretrained weights for model_idx > 0.")
 
 ContinousFalsificationAlgorithm = ContinousFalsification_TestSuiteGenerator
