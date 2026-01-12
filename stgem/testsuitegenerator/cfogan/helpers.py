@@ -59,6 +59,38 @@ def build_transfer_parameters(
     return adapted_parameters
 
 
+def apply_transfer_adaptation(
+    *,
+    model_parameters: dict,
+    model_idx: int,
+    shrink_factor: float = 0.9,
+    adaptation_mode: str = "both",
+    verbose: bool = False,
+) -> dict:
+    """Apply CF-OGAN adaptation layers to model parameters in-place."""
+    if model_idx <= 0:
+        return model_parameters
+
+    base_hidden_neurons, base_neurons, adaptation_layers = _apply_generator_adaptation(
+        model_parameters=model_parameters,
+        model_idx=model_idx,
+        shrink_factor=shrink_factor,
+        adaptation_mode=adaptation_mode,
+        verbose=verbose,
+    )
+    _apply_discriminator_adaptation(
+        model_parameters=model_parameters,
+        model_idx=model_idx,
+        shrink_factor=shrink_factor,
+        adaptation_mode=adaptation_mode,
+        base_hidden_neurons=base_hidden_neurons,
+        base_neurons=base_neurons,
+        adaptation_layers=adaptation_layers,
+        verbose=verbose,
+    )
+    return model_parameters
+
+
 def _apply_generator_adaptation(
     *,
     model_parameters: dict,
