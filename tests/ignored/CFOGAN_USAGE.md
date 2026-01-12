@@ -48,6 +48,17 @@ Baseline (non-transfer) CLI run:
 ```bash
 python tests/ignored/cfogan_experiment_runs.py --type baseline --benchmarks AT --replicas 1
 ```
+
+Pickle output selection (counterexamples vs. full results):
+
+```bash
+python tests/ignored/cfogan_experiment_runs.py --pickle-mode counterexamples
+python tests/ignored/cfogan_experiment_runs.py --pickle-mode full
+```
+
+`counterexamples` saves only the counterexample dataframe (`cr`), while `full`
+saves the entire `(cr, ar, tsg)` tuple using `dill`.
+
 ## 2) Test suite generator parameters (CF-OGAN)
 
 `ContinousFalsificationAlgorithm(...)` accepts the following keyword parameters:
@@ -130,6 +141,7 @@ transfer_params = build_transfer_parameters(
 ```
 
 What it does:
+
 - Expands generator/discriminator architectures by appending adaptation layers.
 - Sets `exploration_warm_up = 0` for transfer models.
 - Injects `generator_pretrained` and `discriminator_pretrained` paths.
@@ -196,6 +208,7 @@ run_revision(cfogan, sut_rev2)
 - For convolutional discriminators, adaptation is applied to feature maps and
   kernel sizes; for dense discriminators, adaptation appends hidden layers.
 - `shrink_factor` reduces the size of each added adaptation layer.
+
 ## 7) Defaults
 
 - If `parameters` is omitted, `ContinousFalsificationAlgorithm` will build

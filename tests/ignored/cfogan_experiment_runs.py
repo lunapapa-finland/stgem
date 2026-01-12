@@ -259,6 +259,7 @@ def run_experiments_on_multiple_models(
     network_type: str,
     shrink_factor: float,
     theta_constant: float,
+    pickle_mode: str,
     verbose: bool,
 ) -> str | None:
     """Run experiments across multiple models for the requested algorithm type."""
@@ -483,8 +484,11 @@ def run_experiments_on_multiple_models(
                     pickle_filename = os.path.join(
                         pickle_dir, f"{model_file}_model{model_idx}.pkl"
                     )
-                    with open(pickle_filename, "wb") as handle:
-                        pickle.dump(test_result, handle)
+                    if pickle_mode == "full":
+                        with open(pickle_filename, "wb") as handle:
+                            pickle.dump(test_result, handle)
+                    else:
+                        cr.to_pickle(pickle_filename)
                 except Exception as exc:
                     min_robustness = 1.0
                     falsified = False
@@ -592,6 +596,12 @@ def parse_args() -> argparse.Namespace:
     default="cfogan",
         help="Select which experiment pipeline to execute (default: cfogan).",
     )
+    parser.add_argument(
+        "--pickle-mode",
+        choices=["counterexamples", "full"],
+        default="counterexamples",
+        help="Save only counterexamples or the full test_result tuple.",
+    )
 
     args = parser.parse_args()
     args.benchmark_list = [
@@ -634,6 +644,7 @@ def main() -> None:
                 network_type="dense" if model_pattern == "run_f16*" else DEFAULT_NETWORK_TYPE,
                 shrink_factor=DEFAULT_SHRINK_FACTOR,
                 theta_constant=theta_constant,
+                pickle_mode=args.pickle_mode,
                 verbose=args.verbose,
             )
         else:
@@ -649,6 +660,7 @@ def main() -> None:
                 network_type="dense" if model_pattern == "run_f16*" else DEFAULT_NETWORK_TYPE,
                 shrink_factor=DEFAULT_SHRINK_FACTOR,
                 theta_constant=theta_constant,
+                pickle_mode=args.pickle_mode,
                 verbose=args.verbose,
             )
         csv_files.append(csv_file)
