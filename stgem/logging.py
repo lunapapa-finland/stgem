@@ -41,6 +41,16 @@ def info(msg):
         return
     print(msg)
 
+def warning(msg):
+    if level > WARNING:
+        return
+    print(f"WARNING: {msg}")
+
+def error(msg):
+    if level > ERROR:
+        return
+    print(f"ERROR: {msg}")
+
 
 def info_bar(*args, **kwargs):
     if level > INFO:
