@@ -21,6 +21,7 @@ from stgem.testsuitegenerator import parameters
 from stgem.testsuitegenerator.cfogan import (
     ContinousFalsificationAlgorithm,
     build_transfer_parameters,
+    pretrained_weight_paths,
 )
 
 
