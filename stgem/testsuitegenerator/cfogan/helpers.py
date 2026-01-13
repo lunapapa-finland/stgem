@@ -106,7 +106,9 @@ def _apply_generator_adaptation(
     if adaptation_mode in ["both", "generator"]:
         for i in range(model_idx):
             layer_shrink = shrink_factor ** (i + 1)
-            adaptation_neurons = max(base_neurons * 0.5, int(base_neurons * layer_shrink))
+            adaptation_neurons = int(
+                max(base_neurons * 0.5, int(base_neurons * layer_shrink))
+            )
             adaptation_layers.append(adaptation_neurons)
         hidden_neurons = base_hidden_neurons + adaptation_layers
         model_parameters["generator_mlm_parameters"]["hidden_neurons"] = hidden_neurons
@@ -169,9 +171,11 @@ def _apply_conv_discriminator_adaptation(
         adaptation_kernel_sizes = []
         for i in range(model_idx):
             layer_shrink = shrink_factor ** (i + 1)
-            feature_count = max(
-                base_feature_maps[-1] * 0.5,
-                int(base_feature_maps[-1] * layer_shrink),
+            feature_count = int(
+                max(
+                    base_feature_maps[-1] * 0.5,
+                    int(base_feature_maps[-1] * layer_shrink),
+                )
             )
             adaptation_feature_maps.append(feature_count)
             adaptation_kernel_sizes.append([2, 2])
@@ -216,7 +220,9 @@ def _apply_dense_discriminator_adaptation(
         discriminator_adaptation_layers = []
         for i in range(model_idx):
             layer_shrink = shrink_factor ** (i + 1)
-            adaptation_neurons = max(base_neurons * 0.5, int(base_neurons * layer_shrink))
+            adaptation_neurons = int(
+                max(base_neurons * 0.5, int(base_neurons * layer_shrink))
+            )
             discriminator_adaptation_layers.append(adaptation_neurons)
 
         if adaptation_mode == "both":
