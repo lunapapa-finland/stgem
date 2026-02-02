@@ -35,9 +35,11 @@ class ContinousFalsification_Model(OGAN_Model):
             )
     
         if verbose:
-            print(f"ContinousFalsification initialized with adaptation_mode: {adaptation_mode}")
+            logging.info(
+                f"ContinousFalsification initialized with adaptation_mode: {adaptation_mode}"
+            )
             if num_adaptation_layers is not None:
-                print(f"Number of adaptation layers: {num_adaptation_layers}")
+                logging.info(f"Number of adaptation layers: {num_adaptation_layers}")
 
     def _initialize(self, hard_reset=False):
         module = importlib.import_module("stgem.testgenerator.cfogan.mlm")
@@ -212,7 +214,10 @@ class ContinousFalsification_Model(OGAN_Model):
             discriminator_adaptation_layers = 0
         
         if self.verbose:
-            print(f"Auto-calculated adaptation layers - Generator: {generator_adaptation_layers}, Discriminator: {discriminator_adaptation_layers}")
+            logging.info(
+                "Auto-calculated adaptation layers - Generator: "
+                f"{generator_adaptation_layers}, Discriminator: {discriminator_adaptation_layers}"
+            )
         
         # If no adaptation layers detected, use 1 (keep 1 layer + output trainable)
         # If adaptation layers detected, use the actual number but ensure it's reasonable
@@ -227,22 +232,30 @@ class ContinousFalsification_Model(OGAN_Model):
         """Freeze networks that ARE being adapted (keeping only adaptation layers trainable)."""
 
         if self.verbose:
-            print(f"Applying freeze_layers with adaptation_mode: {self.adaptation_mode}")
+            logging.info(
+                f"Applying freeze_layers with adaptation_mode: {self.adaptation_mode}"
+            )
         
         # Count trainable parameters before freezing
         g_trainable_before = sum(p.numel() for p in self.modelG.parameters() if p.requires_grad)
         d_trainable_before = sum(p.numel() for p in self.modelD.parameters() if p.requires_grad)
         if self.verbose:
-            print(f"Before freezing - Generator trainable parameters: {g_trainable_before}")
-            print(f"Before freezing - Discriminator trainable parameters: {d_trainable_before}")
+            logging.info(
+                f"Before freezing - Generator trainable parameters: {g_trainable_before}"
+            )
+            logging.info(
+                f"Before freezing - Discriminator trainable parameters: {d_trainable_before}"
+            )
         
         # Calculate adaptation layers for each network separately
         generator_adaptation_layers = self._calculate_generator_adaptation_layers()
         discriminator_adaptation_layers = self._calculate_discriminator_adaptation_layers()
         
         if self.verbose:
-            print(f"Generator adaptation layers: {generator_adaptation_layers}")
-            print(f"Discriminator adaptation layers: {discriminator_adaptation_layers}")
+            logging.info(f"Generator adaptation layers: {generator_adaptation_layers}")
+            logging.info(
+                f"Discriminator adaptation layers: {discriminator_adaptation_layers}"
+            )
 
         self._freeze_generator_layers(generator_adaptation_layers)
         self._freeze_discriminator_layers(discriminator_adaptation_layers)
@@ -255,8 +268,12 @@ class ContinousFalsification_Model(OGAN_Model):
         d_trainable = sum(p.numel() for p in self.modelD.parameters() if p.requires_grad)
 
         if self.verbose:
-            print(f"After freezing - Generator trainable: {g_trainable}/{g_trainable_before}")
-            print(f"After freezing - Discriminator trainable: {d_trainable}/{d_trainable_before}")
+            logging.info(
+                f"After freezing - Generator trainable: {g_trainable}/{g_trainable_before}"
+            )
+            logging.info(
+                f"After freezing - Discriminator trainable: {d_trainable}/{d_trainable_before}"
+            )
 
         self._log_freeze_warnings(
             g_trainable_before=g_trainable_before,
@@ -270,14 +287,16 @@ class ContinousFalsification_Model(OGAN_Model):
             return
         if self.adaptation_mode in ["both", "generator"]:
             if self.verbose:
-                print("Freezing generator layers (keeping adaptation layers trainable)")
+                logging.info(
+                    "Freezing generator layers (keeping adaptation layers trainable)"
+                )
             self.modelG.freeze_except_last_layer(
                 num_adaptation_layers=generator_adaptation_layers,
                 verbose=self.verbose,
             )
         elif self.adaptation_mode in ["discriminator"]:
             if self.verbose:
-                print("Keeping all generator layers trainable (not being adapted)")
+                logging.info("Keeping all generator layers trainable (not being adapted)")
 
     def _freeze_discriminator_layers(self, discriminator_adaptation_layers):
         if not isinstance(
@@ -287,14 +306,18 @@ class ContinousFalsification_Model(OGAN_Model):
             return
         if self.adaptation_mode in ["both", "discriminator"]:
             if self.verbose:
-                print("Freezing discriminator layers (keeping adaptation layers trainable)")
+                logging.info(
+                    "Freezing discriminator layers (keeping adaptation layers trainable)"
+                )
             self.modelD.freeze_except_last_layer(
                 num_adaptation_layers=discriminator_adaptation_layers,
                 verbose=self.verbose,
             )
         elif self.adaptation_mode in ["generator"]:
             if self.verbose:
-                print("Keeping all discriminator layers trainable (not being adapted)")
+                logging.info(
+                    "Keeping all discriminator layers trainable (not being adapted)"
+                )
 
     def _rebuild_optimizers(self):
         self.optimizerG = torch.optim.AdamW(
@@ -303,7 +326,7 @@ class ContinousFalsification_Model(OGAN_Model):
         )
 
         if self.verbose:
-            print(f"Generator LR rate: {self.generator_lr}")
+            logging.info(f"Generator LR rate: {self.generator_lr}")
 
         self.optimizerD = torch.optim.AdamW(
             filter(lambda p: p.requires_grad, self.modelD.parameters()),
@@ -311,24 +334,36 @@ class ContinousFalsification_Model(OGAN_Model):
         )
 
         if self.verbose:
-            print(f"Discriminator LR rate: {self.discriminator_lr}")
+            logging.info(f"Discriminator LR rate: {self.discriminator_lr}")
 
     def _log_freeze_warnings(self, *, g_trainable_before, d_trainable_before, g_trainable, d_trainable):
         if self.adaptation_mode == "generator":
             if g_trainable >= g_trainable_before and self.verbose:
-                print("WARNING: Generator should have frozen layers when adaptation_mode='generator'")
+                logging.warning(
+                    "Generator should have frozen layers when adaptation_mode='generator'"
+                )
             if d_trainable < d_trainable_before and self.verbose:
-                print("WARNING: Discriminator should not be frozen when adaptation_mode='generator'")
+                logging.warning(
+                    "Discriminator should not be frozen when adaptation_mode='generator'"
+                )
         elif self.adaptation_mode == "discriminator":
             if d_trainable >= d_trainable_before and self.verbose:
-                print("WARNING: Discriminator should have frozen layers when adaptation_mode='discriminator'")
+                logging.warning(
+                    "Discriminator should have frozen layers when adaptation_mode='discriminator'"
+                )
             if g_trainable < g_trainable_before and self.verbose:
-                print("WARNING: Generator should not be frozen when adaptation_mode='discriminator'")
+                logging.warning(
+                    "Generator should not be frozen when adaptation_mode='discriminator'"
+                )
         elif self.adaptation_mode == "both":
             if g_trainable >= g_trainable_before and self.verbose:
-                print("WARNING: Generator should have frozen layers when adaptation_mode='both'")
+                logging.warning(
+                    "Generator should have frozen layers when adaptation_mode='both'"
+                )
             if d_trainable >= d_trainable_before and self.verbose:
-                print("WARNING: Discriminator should have frozen layers when adaptation_mode='both'")
+                logging.warning(
+                    "Discriminator should have frozen layers when adaptation_mode='both'"
+                )
 
     def save_pretrained_weights(self, generator_path=None, discriminator_path=None):
         """Save model weights for transfer learning."""
@@ -364,13 +399,13 @@ class ContinousFalsification_Model(OGAN_Model):
                 if key in current_state_dict and value.shape == current_state_dict[key].shape:
                     compatible_state_dict[key] = value
                     if self.verbose:
-                        print(f"Loaded {label} parameter: {key}")
+                        logging.info(f"Loaded {label} parameter: {key}")
                 elif key in current_state_dict:
                     if self.verbose:
-                        print(f"Skipped incompatible {label} layer: {key}")
+                        logging.info(f"Skipped incompatible {label} layer: {key}")
                 else:
                     if self.verbose:
-                        print(f"Skipped missing {label} key: {key}")
+                        logging.info(f"Skipped missing {label} key: {key}")
 
             model.load_state_dict(compatible_state_dict, strict=False)
             if compatible_state_dict:
@@ -378,7 +413,9 @@ class ContinousFalsification_Model(OGAN_Model):
                     f"Loaded {len(compatible_state_dict)} compatible {label} parameters from {model_path}"
                 )
                 if self.verbose:
-                    print(f"Loaded {len(compatible_state_dict)} compatible {label} parameters")
+                    logging.info(
+                        f"Loaded {len(compatible_state_dict)} compatible {label} parameters"
+                    )
             else:
                 logging.warning(
                     f"No compatible {label} parameters found in {model_path}"
@@ -386,4 +423,4 @@ class ContinousFalsification_Model(OGAN_Model):
         except Exception as e:
             logging.warning(f"Failed to load {label} weights from {model_path}: {e}")
             if self.verbose:
-                print(f"Error loading {label} weights: {e}")
+                logging.warning(f"Error loading {label} weights: {e}")

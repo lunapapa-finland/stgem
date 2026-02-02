@@ -48,7 +48,9 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
         # Only create default parameters if none are provided
         if parameters is None:
             if verbose:
-                print("WARNING: No parameters provided to ContinousFalsificationAlgorithm, using defaults")
+                logging.warning(
+                    "No parameters provided to ContinousFalsificationAlgorithm, using defaults"
+                )
             parameters = get_parameters(identifier="cf", execution_budget=1000, network_type="convolution")
             if generator_parameters is not None:
                 parameters["generator_parameters"] = generator_parameters
@@ -58,7 +60,10 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
                 parameters["random_search_proportion"] = random_search_proportion
         else:
             if verbose:
-                print(f"Using provided parameters with execution_budget: {parameters.get('execution_budget', 'unknown')}")
+                logging.info(
+                    "Using provided parameters with execution_budget: "
+                    f"{parameters.get('execution_budget', 'unknown')}"
+                )
             if generator_parameters is not None:
                 parameters["generator_parameters"] = generator_parameters
             if model_parameters is not None:

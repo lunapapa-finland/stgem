@@ -4,6 +4,7 @@ from copy import deepcopy
 import os
 from typing import Tuple
 
+from stgem import logging
 
 def build_transfer_parameters(
     *,
@@ -113,10 +114,10 @@ def _apply_generator_adaptation(
         hidden_neurons = base_hidden_neurons + adaptation_layers
         model_parameters["generator_mlm_parameters"]["hidden_neurons"] = hidden_neurons
         if verbose:
-            print(f"Generator hidden neurons (with adaptation): {hidden_neurons}")
+            logging.info(f"Generator hidden neurons (with adaptation): {hidden_neurons}")
     else:
         if verbose:
-            print(f"Generator hidden neurons (no adaptation): {base_hidden_neurons}")
+            logging.info(f"Generator hidden neurons (no adaptation): {base_hidden_neurons}")
 
     return base_hidden_neurons, base_neurons, adaptation_layers
 
@@ -188,7 +189,7 @@ def _apply_conv_discriminator_adaptation(
             }
         )
         if verbose:
-            print(
+            logging.info(
                 "Discriminator feature maps (with adaptation): "
                 f"{base_feature_maps + adaptation_feature_maps}"
             )
@@ -201,7 +202,7 @@ def _apply_conv_discriminator_adaptation(
             }
         )
         if verbose:
-            print(f"Discriminator feature maps (no adaptation): {base_feature_maps}")
+            logging.info(f"Discriminator feature maps (no adaptation): {base_feature_maps}")
 
 
 def _apply_dense_discriminator_adaptation(
@@ -234,13 +235,13 @@ def _apply_dense_discriminator_adaptation(
             discriminator_hidden_neurons
         )
         if verbose:
-            print(
+            logging.info(
                 "Discriminator hidden neurons (with adaptation): "
                 f"{discriminator_hidden_neurons}"
             )
     else:
         if verbose:
-            print(f"Discriminator hidden neurons (no adaptation): {base_hidden_neurons}")
+            logging.info(f"Discriminator hidden neurons (no adaptation): {base_hidden_neurons}")
 
 
 def pretrained_weight_paths(

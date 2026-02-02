@@ -1,5 +1,6 @@
 import torch
 import torch.nn.functional as F
+from stgem import logging
 from stgem.testgenerator.ogan.mlm import GeneratorNetwork, DiscriminatorNetwork, DiscriminatorNetwork1dConv
 
 class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
@@ -46,7 +47,7 @@ class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
             verbose: Whether to print verbose output
         """
         if verbose:
-            print(f"Generator freezing: {len(self.layers)} total layers")
+            logging.info(f"Generator freezing: {len(self.layers)} total layers")
         
         # Calculate how many layers to keep trainable
         # We want to keep: adaptation layers + output layer
@@ -59,19 +60,19 @@ class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
                 for param in self.layers[i].parameters():
                     param.requires_grad = False
                 if verbose:
-                    print(f"Frozen generator layer {i}")
+                    logging.info(f"Frozen generator layer {i}")
         
         # Keep adaptation layers and output layer trainable
         if verbose:
             for i in range(freeze_up_to_layer, len(self.layers)):
-                print(f"Keeping generator layer {i} trainable")
+                logging.info(f"Keeping generator layer {i} trainable")
         
         # Show parameter counts for all layers
         if verbose:
             for i, layer in enumerate(self.layers):
                 params = sum(p.numel() for p in layer.parameters())
                 trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
-                print(f"Generator layer {i}: {params} total, {trainable} trainable")
+                logging.info(f"Generator layer {i}: {params} total, {trainable} trainable")
 
 class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
     """Discriminator network with adaptation layer capabilities."""
@@ -117,7 +118,7 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
             verbose: Whether to print verbose output
         """
         if verbose:
-            print(f"Discriminator freezing: {len(self.layers)} total layers")
+            logging.info(f"Discriminator freezing: {len(self.layers)} total layers")
         
         # Calculate how many layers to keep trainable
         # We want to keep: adaptation layers + output layer
@@ -130,19 +131,19 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
                 for param in self.layers[i].parameters():
                     param.requires_grad = False
                 if verbose:
-                    print(f"Frozen discriminator layer {i}")
+                    logging.info(f"Frozen discriminator layer {i}")
         
         # Keep adaptation layers and output layer trainable
         if verbose:
             for i in range(freeze_up_to_layer, len(self.layers)):
-                print(f"Keeping discriminator layer {i} trainable")
+                logging.info(f"Keeping discriminator layer {i} trainable")
         
         # Show parameter counts for all layers
         if verbose:
             for i, layer in enumerate(self.layers):
                 params = sum(p.numel() for p in layer.parameters())
                 trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
-                print(f"Discriminator layer {i}: {params} total, {trainable} trainable")
+                logging.info(f"Discriminator layer {i}: {params} total, {trainable} trainable")
 
 class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dConv):
     def __init__(self,
@@ -166,7 +167,7 @@ class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dCon
             verbose: Whether to print verbose output
         """
         if verbose:
-            print(f"Discriminator (conv) freezing: {len(self.conv_layers)} conv layers")
+            logging.info(f"Discriminator (conv) freezing: {len(self.conv_layers)} conv layers")
         
         # Calculate how many conv layers to keep trainable
         freeze_up_to_layer = len(self.conv_layers) - num_adaptation_layers
@@ -177,24 +178,24 @@ class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dCon
                 for param in self.conv_layers[i].parameters():
                     param.requires_grad = False
                 if verbose:
-                    print(f"Frozen conv layer {i}")
+                    logging.info(f"Frozen conv layer {i}")
         
         # Keep adaptation conv layers trainable
         if verbose:
             for i in range(freeze_up_to_layer, len(self.conv_layers)):
-                print(f"Keeping conv layer {i} trainable")
+                logging.info(f"Keeping conv layer {i} trainable")
         
         # Keep dense layer trainable as it is the output layer
         if verbose:
-            print("Keeping dense layer trainable")
+            logging.info("Keeping dense layer trainable")
         
         if verbose:
             for i, layer in enumerate(self.conv_layers):
                 params = sum(p.numel() for p in layer.parameters())
                 trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
-                print(f"Conv layer {i}: {params} total, {trainable} trainable")
+                logging.info(f"Conv layer {i}: {params} total, {trainable} trainable")
 
             dense_params = sum(p.numel() for p in self.dense_layer.parameters())
             dense_trainable = sum(p.numel() for p in self.dense_layer.parameters() if p.requires_grad)
-            print(f"Dense layer: {dense_params} total, {dense_trainable} trainable")
+            logging.info(f"Dense layer: {dense_params} total, {dense_trainable} trainable")
         

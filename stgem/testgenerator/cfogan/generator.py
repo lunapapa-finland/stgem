@@ -1,5 +1,6 @@
 from typing import List
 
+from stgem import logging
 from stgem.testgenerator.ogan.generator import OGAN
 from stgem.testgenerator.cfogan.model import ContinousFalsification_Model
 
@@ -41,7 +42,10 @@ class ContinousFalsification(OGAN):
 
         if self.generator_pretrained or self.discriminator_pretrained:
             if self.verbose:
-                print(f"Loading pretrained weights - Generator: {self.generator_pretrained}, Discriminator: {self.discriminator_pretrained}")
+                logging.info(
+                    "Loading pretrained weights - Generator: "
+                    f"{self.generator_pretrained}, Discriminator: {self.discriminator_pretrained}"
+                )
             for model in self.models:
                 model.load_pretrained_weights(
                     generator_path=self.generator_pretrained,
@@ -49,6 +53,6 @@ class ContinousFalsification(OGAN):
                 )
         if self.freeze_except_last:
             if self.verbose:
-                print("Applying layer freezing for transfer learning")
+                logging.info("Applying layer freezing for transfer learning")
             for model in self.models:
                 model.freeze_layers()
