@@ -39,15 +39,9 @@ class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
         return x
 
 
-    def freeze_except_last_layer(self, num_adaptation_layers=1, verbose=False):
-        """Freeze all layers except the last N adaptation layers plus output layer.
-        
-        Args:
-            num_adaptation_layers: Number of adaptation layers to keep trainable (default: 1)
-            verbose: Whether to print verbose output
-        """
-        if verbose:
-            logging.info(f"Generator freezing: {len(self.layers)} total layers")
+    def freeze_except_last_layer(self, num_adaptation_layers=1):
+        """Freeze all layers except the last N adaptation layers plus output layer."""
+        logging.debug(f"Generator freezing: {len(self.layers)} total layers")
         
         # Calculate how many layers to keep trainable
         # We want to keep: adaptation layers + output layer
@@ -59,20 +53,17 @@ class ContinousFalsificationGeneratorNetwork(GeneratorNetwork):
             if i < len(self.layers):
                 for param in self.layers[i].parameters():
                     param.requires_grad = False
-                if verbose:
-                    logging.info(f"Frozen generator layer {i}")
+                logging.debug(f"Frozen generator layer {i}")
         
         # Keep adaptation layers and output layer trainable
-        if verbose:
-            for i in range(freeze_up_to_layer, len(self.layers)):
-                logging.info(f"Keeping generator layer {i} trainable")
+        for i in range(freeze_up_to_layer, len(self.layers)):
+            logging.debug(f"Keeping generator layer {i} trainable")
         
         # Show parameter counts for all layers
-        if verbose:
-            for i, layer in enumerate(self.layers):
-                params = sum(p.numel() for p in layer.parameters())
-                trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
-                logging.info(f"Generator layer {i}: {params} total, {trainable} trainable")
+        for i, layer in enumerate(self.layers):
+            params = sum(p.numel() for p in layer.parameters())
+            trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
+            logging.debug(f"Generator layer {i}: {params} total, {trainable} trainable")
 
 class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
     """Discriminator network with adaptation layer capabilities."""
@@ -110,15 +101,9 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
 
         return x
 
-    def freeze_except_last_layer(self, num_adaptation_layers=1, verbose=False):
-        """Freeze all layers except the last N adaptation layers plus output layer.
-        
-        Args:
-            num_adaptation_layers: Number of adaptation layers to keep trainable (default: 1)
-            verbose: Whether to print verbose output
-        """
-        if verbose:
-            logging.info(f"Discriminator freezing: {len(self.layers)} total layers")
+    def freeze_except_last_layer(self, num_adaptation_layers=1):
+        """Freeze all layers except the last N adaptation layers plus output layer."""
+        logging.debug(f"Discriminator freezing: {len(self.layers)} total layers")
         
         # Calculate how many layers to keep trainable
         # We want to keep: adaptation layers + output layer
@@ -130,20 +115,17 @@ class ContinousFalsificationDiscriminatorNetwork(DiscriminatorNetwork):
             if i < len(self.layers):
                 for param in self.layers[i].parameters():
                     param.requires_grad = False
-                if verbose:
-                    logging.info(f"Frozen discriminator layer {i}")
+                logging.debug(f"Frozen discriminator layer {i}")
         
         # Keep adaptation layers and output layer trainable
-        if verbose:
-            for i in range(freeze_up_to_layer, len(self.layers)):
-                logging.info(f"Keeping discriminator layer {i} trainable")
+        for i in range(freeze_up_to_layer, len(self.layers)):
+            logging.debug(f"Keeping discriminator layer {i} trainable")
         
         # Show parameter counts for all layers
-        if verbose:
-            for i, layer in enumerate(self.layers):
-                params = sum(p.numel() for p in layer.parameters())
-                trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
-                logging.info(f"Discriminator layer {i}: {params} total, {trainable} trainable")
+        for i, layer in enumerate(self.layers):
+            params = sum(p.numel() for p in layer.parameters())
+            trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
+            logging.debug(f"Discriminator layer {i}: {params} total, {trainable} trainable")
 
 class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dConv):
     def __init__(self,
@@ -159,15 +141,11 @@ class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dCon
         self.pretrained_model = pretrained_model
         super().__init__(input_shape, feature_maps, kernel_sizes, convolution_activation, dense_neurons, rng)
 
-    def freeze_except_last_layer(self, num_adaptation_layers=1, verbose=False):
-        """Freeze all layers except the last N adaptation layers.
-        
-        Args:
-            num_adaptation_layers: Number of adaptation conv layers to keep trainable (default: 1)
-            verbose: Whether to print verbose output
-        """
-        if verbose:
-            logging.info(f"Discriminator (conv) freezing: {len(self.conv_layers)} conv layers")
+    def freeze_except_last_layer(self, num_adaptation_layers=1):
+        """Freeze all layers except the last N adaptation layers."""
+        logging.debug(
+            f"Discriminator (conv) freezing: {len(self.conv_layers)} conv layers"
+        )
         
         # Calculate how many conv layers to keep trainable
         freeze_up_to_layer = len(self.conv_layers) - num_adaptation_layers
@@ -177,25 +155,21 @@ class ContinousFalsificationDiscriminatorNetwork1dConv(DiscriminatorNetwork1dCon
             if i < len(self.conv_layers):
                 for param in self.conv_layers[i].parameters():
                     param.requires_grad = False
-                if verbose:
-                    logging.info(f"Frozen conv layer {i}")
+                logging.debug(f"Frozen conv layer {i}")
         
         # Keep adaptation conv layers trainable
-        if verbose:
-            for i in range(freeze_up_to_layer, len(self.conv_layers)):
-                logging.info(f"Keeping conv layer {i} trainable")
+        for i in range(freeze_up_to_layer, len(self.conv_layers)):
+            logging.debug(f"Keeping conv layer {i} trainable")
         
         # Keep dense layer trainable as it is the output layer
-        if verbose:
-            logging.info("Keeping dense layer trainable")
+        logging.debug("Keeping dense layer trainable")
         
-        if verbose:
-            for i, layer in enumerate(self.conv_layers):
-                params = sum(p.numel() for p in layer.parameters())
-                trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
-                logging.info(f"Conv layer {i}: {params} total, {trainable} trainable")
+        for i, layer in enumerate(self.conv_layers):
+            params = sum(p.numel() for p in layer.parameters())
+            trainable = sum(p.numel() for p in layer.parameters() if p.requires_grad)
+            logging.debug(f"Conv layer {i}: {params} total, {trainable} trainable")
 
-            dense_params = sum(p.numel() for p in self.dense_layer.parameters())
-            dense_trainable = sum(p.numel() for p in self.dense_layer.parameters() if p.requires_grad)
-            logging.info(f"Dense layer: {dense_params} total, {dense_trainable} trainable")
+        dense_params = sum(p.numel() for p in self.dense_layer.parameters())
+        dense_trainable = sum(p.numel() for p in self.dense_layer.parameters() if p.requires_grad)
+        logging.debug(f"Dense layer: {dense_params} total, {dense_trainable} trainable")
         

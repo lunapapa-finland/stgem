@@ -15,7 +15,6 @@ def build_transfer_parameters(
     shrink_factor: float = 0.9,
     adaptation_mode: str = "both",
     pretrained_root: str = "pretrained_models",
-    verbose: bool = False,
 ) -> dict:
     # pylint: disable=too-many-arguments
     """Build CF-OGAN transfer-learning parameters for a mutated model revision."""
@@ -30,7 +29,6 @@ def build_transfer_parameters(
         model_idx=model_idx,
         shrink_factor=shrink_factor,
         adaptation_mode=adaptation_mode,
-        verbose=verbose,
     )
     _apply_discriminator_adaptation(
         model_parameters=model_parameters,
@@ -40,7 +38,6 @@ def build_transfer_parameters(
         base_hidden_neurons=base_hidden_neurons,
         base_neurons=base_neurons,
         adaptation_layers=adaptation_layers,
-        verbose=verbose,
     )
 
     generator_path, discriminator_path = pretrained_weight_paths(
@@ -66,7 +63,6 @@ def apply_transfer_adaptation(
     model_idx: int,
     shrink_factor: float = 0.9,
     adaptation_mode: str = "both",
-    verbose: bool = False,
 ) -> dict:
     """Apply CF-OGAN adaptation layers to model parameters in-place."""
     if model_idx <= 0:
@@ -77,7 +73,6 @@ def apply_transfer_adaptation(
         model_idx=model_idx,
         shrink_factor=shrink_factor,
         adaptation_mode=adaptation_mode,
-        verbose=verbose,
     )
     _apply_discriminator_adaptation(
         model_parameters=model_parameters,
@@ -87,7 +82,6 @@ def apply_transfer_adaptation(
         base_hidden_neurons=base_hidden_neurons,
         base_neurons=base_neurons,
         adaptation_layers=adaptation_layers,
-        verbose=verbose,
     )
     return model_parameters
 
@@ -98,7 +92,6 @@ def _apply_generator_adaptation(
     model_idx: int,
     shrink_factor: float,
     adaptation_mode: str,
-    verbose: bool,
 ):
     base_hidden_neurons = model_parameters["generator_mlm_parameters"]["hidden_neurons"]
     base_neurons = base_hidden_neurons[-1]
@@ -113,11 +106,9 @@ def _apply_generator_adaptation(
             adaptation_layers.append(adaptation_neurons)
         hidden_neurons = base_hidden_neurons + adaptation_layers
         model_parameters["generator_mlm_parameters"]["hidden_neurons"] = hidden_neurons
-        if verbose:
-            logging.info(f"Generator hidden neurons (with adaptation): {hidden_neurons}")
+        logging.debug(f"Generator hidden neurons (with adaptation): {hidden_neurons}")
     else:
-        if verbose:
-            logging.info(f"Generator hidden neurons (no adaptation): {base_hidden_neurons}")
+        logging.debug(f"Generator hidden neurons (no adaptation): {base_hidden_neurons}")
 
     return base_hidden_neurons, base_neurons, adaptation_layers
 
@@ -131,17 +122,15 @@ def _apply_discriminator_adaptation(
     base_hidden_neurons: list,
     base_neurons: int,
     adaptation_layers: list,
-    verbose: bool,
 ):
     # pylint: disable=too-many-arguments
     if model_parameters.get("discriminator_mlm") == "DiscriminatorNetwork1dConv":
         _apply_conv_discriminator_adaptation(
-            model_parameters=model_parameters,
-            model_idx=model_idx,
-            shrink_factor=shrink_factor,
-            adaptation_mode=adaptation_mode,
-            verbose=verbose,
-        )
+        model_parameters=model_parameters,
+        model_idx=model_idx,
+        shrink_factor=shrink_factor,
+        adaptation_mode=adaptation_mode,
+    )
         return
     _apply_dense_discriminator_adaptation(
         model_parameters=model_parameters,
@@ -151,7 +140,6 @@ def _apply_discriminator_adaptation(
         base_hidden_neurons=base_hidden_neurons,
         base_neurons=base_neurons,
         adaptation_layers=adaptation_layers,
-        verbose=verbose,
     )
 
 
@@ -161,7 +149,6 @@ def _apply_conv_discriminator_adaptation(
     model_idx: int,
     shrink_factor: float,
     adaptation_mode: str,
-    verbose: bool,
 ):
     base_feature_maps = model_parameters["discriminator_mlm_parameters"]["feature_maps"]
     base_kernel_sizes = model_parameters["discriminator_mlm_parameters"]["kernel_sizes"]
@@ -188,11 +175,10 @@ def _apply_conv_discriminator_adaptation(
                 "dense_neurons": base_dense_neurons,
             }
         )
-        if verbose:
-            logging.info(
-                "Discriminator feature maps (with adaptation): "
-                f"{base_feature_maps + adaptation_feature_maps}"
-            )
+        logging.debug(
+            "Discriminator feature maps (with adaptation): "
+            f"{base_feature_maps + adaptation_feature_maps}"
+        )
     else:
         model_parameters["discriminator_mlm_parameters"].update(
             {
@@ -201,8 +187,7 @@ def _apply_conv_discriminator_adaptation(
                 "dense_neurons": base_dense_neurons,
             }
         )
-        if verbose:
-            logging.info(f"Discriminator feature maps (no adaptation): {base_feature_maps}")
+        logging.debug(f"Discriminator feature maps (no adaptation): {base_feature_maps}")
 
 
 def _apply_dense_discriminator_adaptation(
@@ -214,7 +199,6 @@ def _apply_dense_discriminator_adaptation(
     base_hidden_neurons: list,
     base_neurons: int,
     adaptation_layers: list,
-    verbose: bool,
 ):
     # pylint: disable=too-many-arguments
     if adaptation_mode in ["both", "discriminator"]:
@@ -234,14 +218,12 @@ def _apply_dense_discriminator_adaptation(
         model_parameters["discriminator_mlm_parameters"]["hidden_neurons"] = (
             discriminator_hidden_neurons
         )
-        if verbose:
-            logging.info(
-                "Discriminator hidden neurons (with adaptation): "
-                f"{discriminator_hidden_neurons}"
-            )
+        logging.debug(
+            "Discriminator hidden neurons (with adaptation): "
+            f"{discriminator_hidden_neurons}"
+        )
     else:
-        if verbose:
-            logging.info(f"Discriminator hidden neurons (no adaptation): {base_hidden_neurons}")
+        logging.debug(f"Discriminator hidden neurons (no adaptation): {base_hidden_neurons}")
 
 
 def pretrained_weight_paths(

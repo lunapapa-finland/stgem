@@ -42,15 +42,13 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
                 formula_idx: int = 0,
                 model_idx: int = 0,
                 auto_transfer: bool = True,
-                auto_save_weights: bool = True,
-                verbose: bool = False):
+                auto_save_weights: bool = True):
         
         # Only create default parameters if none are provided
         if parameters is None:
-            if verbose:
-                logging.warning(
-                    "No parameters provided to ContinousFalsificationAlgorithm, using defaults"
-                )
+            logging.debug(
+                "No parameters provided to ContinousFalsificationAlgorithm, using defaults"
+            )
             parameters = get_parameters(identifier="cf", execution_budget=1000, network_type="convolution")
             if generator_parameters is not None:
                 parameters["generator_parameters"] = generator_parameters
@@ -59,11 +57,10 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
             if random_search_proportion is not None:
                 parameters["random_search_proportion"] = random_search_proportion
         else:
-            if verbose:
-                logging.info(
-                    "Using provided parameters with execution_budget: "
-                    f"{parameters.get('execution_budget', 'unknown')}"
-                )
+            logging.debug(
+                "Using provided parameters with execution_budget: "
+                f"{parameters.get('execution_budget', 'unknown')}"
+            )
             if generator_parameters is not None:
                 parameters["generator_parameters"] = generator_parameters
             if model_parameters is not None:
@@ -80,7 +77,6 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
         self.generator_pretrained = generator_pretrained
         self.discriminator_pretrained = discriminator_pretrained
         self.adaptation_mode = adaptation_mode
-        self.verbose = verbose
         self.shrink_factor = shrink_factor
         self.cfogan_selected = 0
         self.pretrained_root = pretrained_root
@@ -189,12 +185,11 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
                     "CF-OGAN transfer requires model_parameters to apply adaptation layers."
                 )
             apply_transfer_adaptation(
-                model_parameters=model_parameters,
-                model_idx=self.model_idx,
-                shrink_factor=self.shrink_factor,
-                adaptation_mode=self.adaptation_mode,
-                verbose=self.verbose,
-            )
+            model_parameters=model_parameters,
+            model_idx=self.model_idx,
+            shrink_factor=self.shrink_factor,
+            adaptation_mode=self.adaptation_mode,
+        )
             self.parameters["exploration_warm_up"] = 0
 
         if self.auto_save_weights:
@@ -214,7 +209,6 @@ class ContinousFalsification_TestSuiteGenerator(OGAN_TestSuiteGenerator):
             discriminator_pretrained=self.discriminator_pretrained,
             adaptation_mode=self.adaptation_mode,
             shrink_factor=self.shrink_factor,
-            verbose=self.verbose
         )
         self.cfogan_generator.setup(search_space=self.search_space)
 
