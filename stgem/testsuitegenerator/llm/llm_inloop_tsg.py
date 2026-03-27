@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Real, Signal
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.search import SearchSpace
@@ -31,6 +31,15 @@ def _build_input_features(sut: SystemUnderTest) -> Dict[str, Dict[str, Any]]:
                 "control_point": feature._N_control_points,  # pylint: disable=protected-access
                 "duration": sum(feature._piece_durations),  # pylint: disable=protected-access
                 "piece_durations": list(feature._piece_durations),  # pylint: disable=protected-access
+            }
+        elif isinstance(feature, Real):
+            min_value = feature._min_value  # pylint: disable=protected-access
+            max_value = feature._max_value  # pylint: disable=protected-access
+            inputs[feature.name] = {
+                "type": feature.__class__.__name__,
+                "min": float(min_value) if min_value is not None else None,
+                "max": float(max_value) if max_value is not None else None,
+                "control_point": 1,
             }
         else:
             # Unsupported feature types are skipped for now.
@@ -129,7 +138,16 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
         fv = self.search_space.new_ifv()
         for name, values in (candidate.get("input") or {}).items():
             try:
-                fv.feature(name).set(values)
+                feature = fv.feature(name)
+                coerced = values
+                if isinstance(values, list):
+                    if len(values) == 1 and not isinstance(feature, PiecewiseConstantSignal):
+                        coerced = values[0]
+                    else:
+                        coerced = list(values)
+                elif isinstance(values, (tuple, set)):
+                    coerced = list(values)
+                feature.set(coerced)
             except Exception:
                 continue
         return fv
@@ -201,10 +219,27 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
         # unreachable
 
     def finalize_step(self, data, step_result):
-        # Expand the dataframe so that each executed test counts as a row, aligning iteration count with executed_tests for shared task reporting.
-        executed_count = len(step_result.get("results", []))
-        if executed_count <= 1:
+        # Expand the dataframe so each executed test is a distinct row with its own robustness/status.
+        exec_results = step_result.get("results", []) or []
+        if not exec_results:
             return
-        last_idx = data.index.max()
-        for i in range(executed_count - 1):
-            data.loc[last_idx + 1 + i] = data.loc[last_idx]
+
+        # Ensure the row we just appended reflects the first executed result.
+        base_idx = data.index.max()
+        base_row_id = data.loc[base_idx, "idx"] if "idx" in data.columns else base_idx
+        first = exec_results[0]
+        data.loc[base_idx, "robustness"] = first.get("robustness")
+        data.loc[base_idx, "result_status"] = (
+            STATUS_FALSIFIED if float(first.get("robustness", float("inf"))) <= 0.0 else step_result.get("status")
+        )
+
+        # Duplicate the row structure for the remaining results, adjusting idx/robustness per result.
+        for offset, res in enumerate(exec_results[1:], start=1):
+            target_idx = base_idx + offset
+            data.loc[target_idx] = data.loc[base_idx]
+            if "idx" in data.columns:
+                data.loc[target_idx, "idx"] = base_row_id + offset
+            data.loc[target_idx, "robustness"] = res.get("robustness")
+            data.loc[target_idx, "result_status"] = (
+                STATUS_FALSIFIED if float(res.get("robustness", float("inf"))) <= 0.0 else step_result.get("status")
+            )

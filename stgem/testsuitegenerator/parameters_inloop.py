@@ -23,6 +23,8 @@ DEFAULT_CLIENT_PARAMETERS: Dict[str, Any] = {
     "model": "mock_inloop",
     # Hint for OpenAI reasoning models to prefer cheaper calls when supported.
     "effort": "low",
+    # Per-request timeout (seconds) for OpenAI calls; lifted to reasoning models.
+    "request_timeout": 500,
 }
 
 DEFAULT_PROMPT_PARAMETERS: Dict[str, Any] = {
@@ -33,18 +35,18 @@ DEFAULT_PROMPT_PARAMETERS: Dict[str, Any] = {
 }
 
 DEFAULT_SCHEDULER: Dict[str, Any] = {
-    "eta": 0.3,  # paper: eta
-    "q_min": 0.1,  # paper: q_min lower bound on LLM proposer prob
+    "eta": 0.0,  # paper: eta
+    "q_min": 1.0,  # paper: q_min lower bound on LLM proposer prob
 }
 
 DEFAULT_LOOP_PARAMETERS: Dict[str, Any] = {
     "execution_budget": 1500,  # paper: budget B
     "max_step": 5,  # paper: max iterations if budget not hit
     "history_limit": 15,  # implementation convenience; not fixed in paper
-    "max_candidates": 1,  # paper: batch cap M
+    "max_candidates": 8,  # paper: batch cap M
     "retry_limit": 5,  # paper: retry cap T_max
     "novelty_tol": 0.00,  # implementation: near-duplicate filter tolerance
-    "initial_weights": {"LLM": 4.0, "Stochastic": 1.0},  # starting weights for scheduler (paper w_L, w_S)
+    "initial_weights": {"LLM": 1.0, "Stochastic": 0.0},  # starting weights for scheduler (paper w_L, w_S)
 }
 
 

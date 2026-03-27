@@ -104,10 +104,12 @@ class LLMClientInLoopReal(LLMClientBase):
         model_name = self.parameters.get("model")
         is_reasoning_model = isinstance(model_name, str) and model_name.startswith(("gpt-5", "o1", "o3"))
         max_tokens = self.parameters.get("max_tokens")
+        request_timeout = self.parameters.get("request_timeout") or self.parameters.get("timeout")
 
         response_endpoint = "responses" if is_reasoning_model else "chat.completions"
         usage_dict: dict[str, Any] = {}
 
+        response_effort = None
         try:
             if is_reasoning_model:
                 # Use Responses API to surface cached tokens and reasoning usage details.
@@ -115,6 +117,8 @@ class LLMClientInLoopReal(LLMClientBase):
                     "model": model_name,
                     "input": prompt,
                 }
+                response_model = None
+
                 if cache_key is not None:
                     response_kwargs["prompt_cache_key"] = str(cache_key)
                 if isinstance(max_tokens, (int, float)):
@@ -122,9 +126,13 @@ class LLMClientInLoopReal(LLMClientBase):
                     effort = self.parameters.get("effort")
                     if effort:
                         response_kwargs["reasoning"] = {"effort": str(effort)}
+                        response_effort = str(effort)
+                if request_timeout:
+                    response_kwargs["timeout"] = float(request_timeout)
                 resp = client.responses.create(**response_kwargs)
                 response_text = self._response_to_text(resp)
                 usage_dict = self._usage_to_dict(getattr(resp, "usage", None))
+                response_model = getattr(resp, "model", None)
             else:
                 completion_kwargs = {
                     "model": model_name,
@@ -140,27 +148,34 @@ class LLMClientInLoopReal(LLMClientBase):
                     completion_kwargs["max_tokens"] = int(max_tokens)
                 if cache_key is not None:
                     completion_kwargs["prompt_cache_key"] = str(cache_key)
+                if request_timeout:
+                    completion_kwargs["timeout"] = float(request_timeout)
                 completion = client.chat.completions.create(**completion_kwargs)
                 response_text = completion.choices[0].message.content or "[]"
                 usage_dict = self._usage_to_dict(getattr(completion, "usage", None))
+                response_model = getattr(completion, "model", None)
         except Exception as exc:
             if is_reasoning_model:
                 # Retry without cache/effort if responses endpoint rejects them.
                 try:
                     response_kwargs.pop("prompt_cache_key", None)
+                    response_kwargs.pop("timeout", None)
                     resp = client.responses.create(**response_kwargs)
                     response_text = self._response_to_text(resp)
                     usage_dict = self._usage_to_dict(getattr(resp, "usage", None))
+                    response_model = getattr(resp, "model", None)
                 except Exception:
                     raise exc
             else:
                 # Backends may reject cache key or temperature; retry without them.
                 completion_kwargs.pop("prompt_cache_key", None)
                 completion_kwargs.pop("temperature", None)
+                completion_kwargs.pop("timeout", None)
                 try:
                     completion = client.chat.completions.create(**completion_kwargs)
                     response_text = completion.choices[0].message.content or "[]"
                     usage_dict = self._usage_to_dict(getattr(completion, "usage", None))
+                    response_model = getattr(completion, "model", None)
                 except Exception:
                     raise exc
         try:
@@ -176,6 +191,10 @@ class LLMClientInLoopReal(LLMClientBase):
                 context["cached_tokens"] = cached
         context["request_endpoint"] = response_endpoint
         context["prompt_cache_key"] = cache_key
+        if response_model:
+            context["response_model"] = response_model
+        if response_effort:
+            context["response_effort"] = response_effort
 
         self._log_interaction(prompt_type, prompt, candidates, context)
         if isinstance(candidates, str):

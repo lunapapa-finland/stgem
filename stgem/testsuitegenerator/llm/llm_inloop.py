@@ -783,6 +783,14 @@ class LLMInLoop:
                 }
             )
 
+            # Prefer response-provided model/effort when available, fall back to configured defaults.
+            model_logged = context.get("response_model") or client_params.get("model")
+            effort_logged = (
+                context.get("response_effort")
+                or client_params.get("effort")
+                or client_params.get("generating_reasoning", {}).get("effort")
+            )
+
             lines.append(f"file_path: {self.run_dir / 'llm_interactions.jsonl'}")
             lines.append(f"id: {context.get('id', f'{iteration}-{attempt_no}')}")
             lines.append(f"ts: {ts}")
@@ -790,8 +798,8 @@ class LLMInLoop:
             lines.append("jsonl_line: -")
             lines.append(f"run_id: {self.run_uuid}")
             lines.append(f"model_type: {client_params.get('model_type')}")
-            lines.append(f"model: {client_params.get('model')}")
-            lines.append(f"effort: {client_params.get('effort', '-')}")
+            lines.append(f"model: {model_logged}")
+            lines.append(f"effort: {effort_logged if effort_logged is not None else '-'}")
             lines.append("prompt_type: generation")
             lines.append("prompt:")
             lines.append("---")

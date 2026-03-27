@@ -172,13 +172,18 @@ class LLMClientBase:
         try:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             self._interaction_id += 1
+            response_model = (context or {}).get("response_model") if context else None
+            response_effort = (context or {}).get("response_effort") if context else None
+
             record = {
                 "ts": time.time(),
                 "run_id": self.parameters.get("run_id"),
                 "id": self._interaction_id,
                 "model_type": self.parameters.get("model_type"),
-                "model": self.parameters.get("model"),
-                "effort": self.parameters.get("generating_reasoning", {}).get("effort"),
+                "model": response_model or self.parameters.get("model"),
+                "effort": response_effort
+                or self.parameters.get("effort")
+                or self.parameters.get("generating_reasoning", {}).get("effort"),
                 "prompt_type": prompt_type,
                 "prompt": prompt,
                 "response": response,

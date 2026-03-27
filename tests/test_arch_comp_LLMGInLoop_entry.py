@@ -58,7 +58,7 @@ def test_arch_comp_LLMGInLoop_entry():
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
 
     target_sut_names = ["AT"]
-    target_requirements = [ "AT6C","AT54", "AT6ABC"]
+    target_requirements = [  "AT52", "AT53", "AT54", "AT6A", "AT6B", "AT6C", "AT6ABC"]
 
     execution_budget = 1500
     seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -73,7 +73,7 @@ def test_arch_comp_LLMGInLoop_entry():
                 if requirement not in target_requirements:
                     continue
 
-                results_dir = f"./Experiments/LLM_InLoop_Results/{benchmark}_{requirement}_{identifiler}_results"
+                results_dir = f"./Experiments/LLM_Only/{benchmark}_{requirement}_{identifiler}_results"
                 if identifiler == "mock":
                     # Mock setup
                     tsg_parameters = get_LLM_inloop_parameters("default")
@@ -87,8 +87,8 @@ def test_arch_comp_LLMGInLoop_entry():
                     tsg_parameters["max_candidates"] = 8
                     tsg_parameters["client_parameters"].update({
                         "model_type": "openai_env",   # 
-                        "model": "gpt-5",
-                        "max_tokens": 5120,
+                        "model": "gpt-5-2025-08-07",
+                        "max_tokens": 25000,
                         # set environment variable OPENAI_API_KEY
                         "log_base_dir": results_dir,
                     })
@@ -128,12 +128,18 @@ def test_arch_comp_LLMGInLoop_entry():
 
                 run_dir = Path(results_dir) / tsg.parameters.get("run_uuid", tsg.parameters.get("run_id", "run"))
                 run_dir.mkdir(parents=True, exist_ok=True)
-                pd.DataFrame(all_tests).to_csv(
-                    run_dir / f"{benchmark}_{requirement}_seed{seed}_inloop.csv"
+
+                export_inloop_csv = bool(
+                    tsg_parameters.get("export_inloop_csv")
+                    or os.environ.get("EXPORT_INLOOP_CSV")
                 )
-                pd.DataFrame(tester.internal_results).to_csv(
-                    run_dir / f"{benchmark}_{requirement}_seed{seed}_inloop_internal.csv"
-                )
+                if export_inloop_csv:
+                    pd.DataFrame(all_tests).to_csv(
+                        run_dir / f"{benchmark}_{requirement}_seed{seed}_inloop.csv"
+                    )
+                    pd.DataFrame(tester.internal_results).to_csv(
+                        run_dir / f"{benchmark}_{requirement}_seed{seed}_inloop_internal.csv"
+                    )
 
                 # Emit lineage plot directly from history.csv; skip DOT/Graphviz artifacts.
                 try:

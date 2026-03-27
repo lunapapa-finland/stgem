@@ -56,10 +56,18 @@ def _validate_input(candidate_input: Dict[str, Any], input_features: Dict[str, D
             continue
         vals = candidate_input.get(name)
         cp = int(meta.get("control_point", 1))
-        if not isinstance(vals, list) or len(vals) != cp:
+        if isinstance(vals, (int, float)):
+            vals_iter = [float(vals)]
+        elif isinstance(vals, list):
+            vals_iter = vals
+        else:
+            return f"SchemaViolation: {name} type"
+
+        if len(vals_iter) != cp:
             return f"ConstraintViolation: {name} shape"
+
         lo, hi = float(meta.get("min", -math.inf)), float(meta.get("max", math.inf))
-        for v in vals:
+        for v in vals_iter:
             if not isinstance(v, (int, float)) or math.isnan(v) or math.isinf(v):
                 return f"ConstraintViolation: {name} non-finite"
             if v < lo or v > hi:
@@ -114,7 +122,12 @@ def gate_candidate(
     for name, vals in (cand_input or {}).items():
         if name not in input_features:
             continue
-        normalized_input[name] = [float(x) for x in vals]
+        if isinstance(vals, (int, float)):
+            normalized_input[name] = [float(vals)]
+        elif isinstance(vals, list):
+            normalized_input[name] = [float(x) for x in vals]
+        else:
+            continue
 
     hashed = stable_hash(normalized_input)
     if hashed in seen_batch:
