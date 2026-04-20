@@ -76,6 +76,8 @@ class LLMInLoop:
         # Force client logging to stay inside the run directory with the same UUID.
         client_params = dict(self.parameters.get("client_parameters", {}))
         client_params.setdefault("interaction_log_filename", "llm_interactions.jsonl")
+        if "seed" in self.parameters and "seed" not in client_params:
+            client_params["seed"] = self.parameters["seed"]
         client_params.update(
             {
                 "run_id": self.run_uuid,
@@ -243,10 +245,25 @@ class LLMInLoop:
         self.run_dir = self.ledger.path.parent
         self.parameters.setdefault("client_parameters", {})["log_base_dir"] = str(self.run_dir)
 
-    def setup(self, input_features: dict[str, Any], output_features: dict[str, Any] | None = None) -> None:
+    def setup(
+        self,
+        input_features: dict[str, Any],
+        output_features: dict[str, Any] | None = None,
+        llm_input_features: dict[str, Any] | None = None,
+        llm_output_features: dict[str, Any] | None = None,
+        interface_alias_map: dict[str, Any] | None = None,
+    ) -> None:
         self.input_features = dict(input_features or {})
         self.output_features = dict(output_features or {})
-        self.generator.setup(input_features=self.input_features, output_features=self.output_features)
+        llm_inputs = dict(llm_input_features or self.input_features)
+        llm_outputs = dict(llm_output_features or self.output_features)
+
+        self.generator.setup(
+            input_features=llm_inputs,
+            output_features=llm_outputs,
+            canonical_input_features=self.input_features,
+            interface_alias_map=interface_alias_map,
+        )
         # Align prompt id if resuming
         if self._restored_prompt_id:
             self.generator.prompt_id = self._restored_prompt_id
@@ -267,6 +284,17 @@ class LLMInLoop:
                 replay_hint={"model_type": "replay", "ledger_path": str(self.ledger.path)},
             )
             self._write_schemas()
+            self._write_interface_alias_map(interface_alias_map)
+
+    def _write_interface_alias_map(self, interface_alias_map: dict[str, Any] | None) -> None:
+        if not interface_alias_map:
+            return
+        filename = str((self.parameters.get("interface_aliasing", {}) or {}).get("dump_filename") or "interface_alias_map.json")
+        path = self.run_dir / filename
+        try:
+            path.write_text(json.dumps(interface_alias_map, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            return
 
     def _propose_stochastic(
         self,
@@ -282,7 +310,7 @@ class LLMInLoop:
             return accepted, rejected, {"prompt_id": None, "batch_size": 1, "allow_lineage": [0], "llm_io": [], "gate_outcomes": []}
 
         inp: dict[str, list[float]] = {}
-        for name, meta in self.generator.input_features.items():
+        for name, meta in self.generator.canonical_input_features.items():
             count = int(meta.get("control_point", 1))
             lo, hi = float(meta.get("min", -1.0)), float(meta.get("max", 1.0))
             inp[name] = [self.rng.uniform(lo, hi) for _ in range(count)]
@@ -300,7 +328,7 @@ class LLMInLoop:
         novelty_tol = float(self.parameters.get("novelty_tol", 0.0))
         normalized, outcome = gate_candidate(
             cand,
-            input_features=self.generator.input_features,
+            input_features=self.generator.canonical_input_features,
             allow_features=allow_features,
             allow_lineage=allow_lineage,
             history_hashes=history_hashes,

@@ -41,12 +41,23 @@ DEFAULT_SCHEDULER: Dict[str, Any] = {
 
 DEFAULT_LOOP_PARAMETERS: Dict[str, Any] = {
     "execution_budget": 1500,  # paper: budget B
+    'record_traces': False,  # whether to record generated traces; not in paper
+    "stop_on_falsification": True,  # If False, continue until Limit says stop.
     "max_step": 5,  # paper: max iterations if budget not hit
     "history_limit": 15,  # implementation convenience; not fixed in paper
     "max_candidates": 8,  # paper: batch cap M
     "retry_limit": 5,  # paper: retry cap T_max
     "novelty_tol": 0.00,  # implementation: near-duplicate filter tolerance
     "initial_weights": {"LLM": 1.0, "Stochastic": 0.0},  # starting weights for scheduler (paper w_L, w_S)
+}
+
+
+# Optional interface aliasing layer for LLM-facing prompts/schemas.
+# When enabled, the LLM sees IN_i / OUT_i names while runtime still evaluates
+# on original feature names.
+DEFAULT_INTERFACE_ALIASING: Dict[str, Any] = {
+    "enabled": False,
+    "dump_filename": "interface_alias_map.json",
 }
 
 
@@ -60,6 +71,7 @@ def get_LLM_inloop_parameters(identifier: str = "default") -> dict[str, Any]:
                 "scheduler": dict(DEFAULT_SCHEDULER),
                 "client_parameters": dict(DEFAULT_CLIENT_PARAMETERS),
                 "prompt_parameters": dict(DEFAULT_PROMPT_PARAMETERS),
+                "interface_aliasing": dict(DEFAULT_INTERFACE_ALIASING),
             }
             return params
         case _:
@@ -71,6 +83,7 @@ __all__ = [
     "DEFAULT_PROMPT_PARAMETERS",
     "DEFAULT_SCHEDULER",
     "DEFAULT_LOOP_PARAMETERS",
+    "DEFAULT_INTERFACE_ALIASING",
     "STATUS_RUNNING",
     "STATUS_FALSIFIED",
     "STATUS_BUDGET_EXHAUSTED",

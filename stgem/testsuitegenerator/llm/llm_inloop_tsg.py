@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any, Dict
 
-from stgem.features import FeatureVector, PiecewiseConstantSignal, Real, Signal
+import numpy as np
+
+from stgem.features import FeatureVector, PiecewiseConstantSignal, Real, Signal, SignalRepresentation
 from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.search import SearchSpace
@@ -73,6 +77,47 @@ def _build_output_features(sut: SystemUnderTest) -> Dict[str, Dict[str, Any]]:
     return outputs
 
 
+def _build_interface_aliasing(
+    input_features: Dict[str, Dict[str, Any]],
+    output_features: Dict[str, Dict[str, Any]],
+    *,
+    enabled: bool,
+) -> tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]], dict[str, Any] | None]:
+    if not enabled:
+        return dict(input_features), dict(output_features), None
+
+    input_original_to_alias = {
+        name: f"IN_{idx}"
+        for idx, name in enumerate(input_features.keys(), start=1)
+    }
+    output_original_to_alias = {
+        name: f"OUT_{idx}"
+        for idx, name in enumerate(output_features.keys(), start=1)
+    }
+
+    llm_input_features = {
+        alias: dict(input_features[orig])
+        for orig, alias in input_original_to_alias.items()
+    }
+    llm_output_features = {
+        alias: dict(output_features[orig])
+        for orig, alias in output_original_to_alias.items()
+    }
+
+    alias_bundle = {
+        "enabled": True,
+        "inputs": {
+            "original_to_alias": input_original_to_alias,
+            "alias_to_original": {v: k for k, v in input_original_to_alias.items()},
+        },
+        "outputs": {
+            "original_to_alias": output_original_to_alias,
+            "alias_to_original": {v: k for k, v in output_original_to_alias.items()},
+        },
+    }
+    return llm_input_features, llm_output_features, alias_bundle
+
+
 class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
     """Thin adapter that evaluates LLMInLoop candidates on a SUT/goal."""
 
@@ -97,6 +142,7 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
         self.input_features: Dict[str, Dict[str, Any]] = {}
         self.output_features: Dict[str, Dict[str, Any]] = {}
         self.internal_results: list[dict[str, Any]] = []
+        self.trace_and_raw_robustness_records: list[dict[str, Any]] = []
 
     def _exhaust_limit(self):
         def exhaust(lim):
@@ -123,6 +169,12 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
 
         self.input_features = _build_input_features(self.sut)
         self.output_features = _build_output_features(self.sut)
+        alias_cfg = self.parameters.get("interface_aliasing", {}) or {}
+        llm_input_features, llm_output_features, alias_bundle = _build_interface_aliasing(
+            self.input_features,
+            self.output_features,
+            enabled=bool(alias_cfg.get("enabled", False)),
+        )
         prompt_params = self.parameters.setdefault("prompt_parameters", {})
         prompt_params.setdefault("goal_text", str(self.goal))
         # Align the already-constructed prompt builder with the resolved goal text.
@@ -132,7 +184,13 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
                 self.llm_loop.generator.prompt_builder.parameters["goal_text"] = prompt_params["goal_text"]
         except Exception:  # pylint: disable=broad-except
             pass
-        self.llm_loop.setup(input_features=self.input_features, output_features=self.output_features)
+        self.llm_loop.setup(
+            input_features=self.input_features,
+            output_features=self.output_features,
+            llm_input_features=llm_input_features,
+            llm_output_features=llm_output_features,
+            interface_alias_map=alias_bundle,
+        )
 
     def _candidate_to_ifv(self, candidate: dict) -> FeatureVector:
         fv = self.search_space.new_ifv()
@@ -151,6 +209,84 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
             except Exception:
                 continue
         return fv
+
+    def record_trace_and_raw_robustness(self, input_fv, output_fv, robustness):
+        def _to_list(arr):
+            try:
+                return np.asarray(arr).tolist()
+            except Exception:
+                return [arr]
+
+        def _coerce(obj):
+            if isinstance(obj, (str, int, float, bool)) or obj is None:
+                return obj
+            if isinstance(obj, (list, tuple)):
+                return [_coerce(o) for o in obj]
+            if isinstance(obj, dict):
+                return {str(k): _coerce(v) for k, v in obj.items()}
+            return str(obj)
+
+        def _serialize_fv(fv: FeatureVector | None):
+            if fv is None:
+                return {}
+            payload: dict[str, Any] = {}
+            ranges = getattr(fv, "ranges", {}) or {}
+            for name in getattr(fv, "names", []):
+                try:
+                    feature = fv.feature(name)
+                    value = fv[name]
+                    if isinstance(feature, Signal):
+                        timestamps = value[0, :] if hasattr(value, "__getitem__") else value[0]
+                        values = value[1, :] if hasattr(value, "__getitem__") else value[1]
+                    elif isinstance(feature, SignalRepresentation):
+                        timestamps, values = feature.synthesize_signal()
+                    elif np.isscalar(value):
+                        timestamps = [0]
+                        values = [value]
+                    else:
+                        continue
+                    payload[name] = {
+                        "type": feature.__class__.__name__,
+                        "timestamps": _to_list(timestamps),
+                        "values": _to_list(values),
+                        "range": ranges.get(name),
+                    }
+                except Exception:
+                    continue
+            return payload
+
+        try:
+            scalar = robustness
+
+            if isinstance(robustness, (tuple, list)):
+                ValueError("Expected scalar robustness for recording, got tuple/list.")
+            record = {
+                "k": len(self.trace_and_raw_robustness_records) + 1,
+                "input": _serialize_fv(input_fv),
+                "output": _serialize_fv(output_fv),
+                "robustness_raw": scalar,
+            }
+
+            # try:
+            #     record["robustness_scalar"] = float(scalar)
+            # except Exception:
+            #     record["robustness_scalar"] = _coerce(scalar)
+
+            # if hint is not None:
+            #     record["robustness_hint"] = _coerce(hint)
+
+            self.trace_and_raw_robustness_records.append(record)
+
+            run_dir = getattr(self.llm_loop, "run_dir", None)
+            if run_dir:
+                out_path = Path(run_dir) / "trace_and_raw_robustness.jsonl"
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.touch(exist_ok=True)
+                with out_path.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(record) + "\n")
+        except Exception:
+            # Keep recording non-fatal.
+            return
 
     def step(self):
         if not self.has_been_initialized:
@@ -178,6 +314,7 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
         rewards: list[float] = []
         exec_results: list[dict[str, Any]] = []
         status = STATUS_RUNNING
+        stop_on_falsification = bool(self.parameters.get("stop_on_falsification", True))
         execution_budget = int(self.parameters.get("execution_budget", 0))
         for cand in accepted:
             if len(self.llm_loop.history) + len(exec_results) >= execution_budget:
@@ -188,6 +325,10 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
             if self.limit:
                 self.limit.add("executed_tests")
             robustness = self.goal(input_fv | output_fv)
+            if self.parameters.get('record_traces', False):
+                # Need a way to record the input, output and raw robustness
+                self.record_trace_and_raw_robustness(input_fv, output_fv, robustness)
+
             if isinstance(robustness, (tuple, list)):
                 robustness = robustness[0]
             reward = 1.0 - float(robustness)
@@ -196,12 +337,16 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
             self.search_space.record(input_fv, robustness)
             self.min_robustness = min(self.min_robustness, robustness)
             if robustness <= 0.0:
-                status = STATUS_FALSIFIED
-                break
+                if stop_on_falsification:
+                    status = STATUS_FALSIFIED
+                    break
 
         # Pass the full accepted batch so the ledger can record unexecuted suffixes for provenance.
         self.llm_loop.observe(proposer, meta.get("prompt_id"), accepted, rewards, status)
-        if status != STATUS_RUNNING or self.llm_loop.status != STATUS_RUNNING:
+        hard_stop = status in {STATUS_BUDGET_EXHAUSTED, STATUS_INTERACTION_FAILURE}
+        if stop_on_falsification and status == STATUS_FALSIFIED:
+            hard_stop = True
+        if hard_stop or self.llm_loop.status != STATUS_RUNNING:
             self.llm_loop.status = status
             self._exhaust_limit()
         robustness_summary = min((r.get("robustness", float("inf")) for r in exec_results), default=float("inf"))

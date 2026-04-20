@@ -38,3 +38,12 @@ demo/powertrain*
 
 runs/
 Experiments/
+tools/config_openai_env.sh
+
+
+*.log
+lib*
+*cfg
+python
+python3
+python3.10

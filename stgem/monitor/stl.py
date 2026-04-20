@@ -217,13 +217,13 @@ class STLRobustness(Monitor):
                    scale: bool = None):
         """Compute the (traditional) STL robustness signal."""
 
+
         if strict_horizon_check is None:
             strict_horizon_check = self.default_strict_horizon_check
         if sampling_period is None:
             sampling_period = self.default_sampling_period
         if scale is None:
             scale = self.default_scale
-
         if isinstance(obj, FeatureVector):
             return self._evaluate_signal_fv(obj, sampling_period=sampling_period,
                                             strict_horizon_check=strict_horizon_check, scale=scale)
@@ -415,7 +415,7 @@ class STLRobustness(Monitor):
             time_weight=time_weight,
         )
 
-        return robustness, stl_hint
+        return robustness
 
 
 

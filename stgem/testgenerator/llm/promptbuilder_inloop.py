@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 from pathlib import Path
 from typing import Any, Iterable, List, Tuple
 
@@ -20,6 +21,8 @@ class PromptBuilderInLoop:
         self.log_jsonl_path: str | None = None
         self.input_features: dict[str, Any] = {}
         self.output_features: dict[str, Any] = {}
+        self.interface_alias_map: dict[str, Any] = {}
+        self._original_to_alias: dict[str, str] = {}
         self._template_header: str | None = None
         self._template_body: str | None = None
         self._load_template()
@@ -31,6 +34,40 @@ class PromptBuilderInLoop:
     def set_feature_context(self, input_features: dict[str, Any], output_features: dict[str, Any] | None = None) -> None:
         self.input_features = dict(input_features or {})
         self.output_features = dict(output_features or {})
+
+    def set_interface_alias_map(self, interface_alias_map: dict[str, Any] | None) -> None:
+        self.interface_alias_map = dict(interface_alias_map or {})
+        self._original_to_alias = {}
+        for section in ("inputs", "outputs"):
+            mapping = (self.interface_alias_map.get(section, {}) or {}).get("original_to_alias", {})
+            if isinstance(mapping, dict):
+                for original, alias in mapping.items():
+                    if original and alias:
+                        self._original_to_alias[str(original)] = str(alias)
+
+    def _alias_text(self, text: str | None) -> str:
+        if not text or not self._original_to_alias:
+            return text or ""
+
+        rewritten = text
+        for original, alias in sorted(self._original_to_alias.items(), key=lambda item: len(item[0]), reverse=True):
+            rewritten = re.sub(rf"\b{re.escape(original)}\b", alias, rewritten)
+        return rewritten
+
+    def _alias_history_item(self, item: dict[str, Any]) -> dict[str, Any]:
+        if not self._original_to_alias:
+            return dict(item)
+
+        mapped = dict(item)
+        raw_input = mapped.get("input")
+        if isinstance(raw_input, dict):
+            mapped["input"] = {
+                self._original_to_alias.get(str(name), str(name)): values
+                for name, values in raw_input.items()
+            }
+        if isinstance(mapped.get("reason"), str):
+            mapped["reason"] = self._alias_text(mapped["reason"])
+        return mapped
 
     def _load_template(self) -> None:
         template_path = self.parameters.get("prompt_template_path") or "stgem/testgenerator/llm/inloop_template/inloop_prompt_builder.yaml"
@@ -86,6 +123,7 @@ class PromptBuilderInLoop:
             history_lines: List[str] = []
 
             for item in trimmed_history:
+                item = self._alias_history_item(item)
                 rho = item.get("rho")
                 rho_repr = f"{float(rho):.6f}" if isinstance(rho, (int, float)) else str(rho)
                 history_lines.append(f"#{item.get('k')} Evaluation")
@@ -108,7 +146,7 @@ class PromptBuilderInLoop:
                 "outputs": _fmt_features(self.output_features),
                 "input_keys_string": ", ".join(self.input_features.keys()) or "inputs",
                 "output_keys_string": ", ".join(self.output_features.keys()) or "outputs",
-                "goal": self.parameters.get("goal_text", "(goal not provided)"),
+                "goal": self._alias_text(self.parameters.get("goal_text", "(goal not provided)")),
                 "history_block": history_block,
                 "no_of_candidates": batch_size,
                 "total_executions": total_budget,
@@ -123,6 +161,7 @@ class PromptBuilderInLoop:
             if trimmed_history:
                 lines.append("OBSERVE: Executed history (ordered by low robustness):")
                 for item in trimmed_history:
+                    item = self._alias_history_item(item)
                     rho = item.get("rho")
                     rho_repr = f"{float(rho):.6f}" if isinstance(rho, (int, float)) else str(rho)
                     lines.append(f"#{item.get('k')} Evaluation")

@@ -57,11 +57,11 @@ def test_arch_comp_LLMGInLoop_entry():
     # Mirror of LLMGvsOGAN entry but targeting the new in-loop stack.
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
 
-    target_sut_names = ["AT"]
-    target_requirements = [  "AT52", "AT53", "AT54", "AT6A", "AT6B", "AT6C", "AT6ABC"]
+    target_sut_names = ["AFC", "CC", "NN", "PM", "AT"]
+    target_requirements = [ "AT6ABC" ]
 
     execution_budget = 1500
-    seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    seeds = [1, 2, 3 ,4, 5, 6, 7, 8, 9, 10]
     identifiler = "real" # "real" or "mock" or "replay"
 
 
@@ -73,16 +73,18 @@ def test_arch_comp_LLMGInLoop_entry():
                 if requirement not in target_requirements:
                     continue
 
-                results_dir = f"./Experiments/LLM_Only/{benchmark}_{requirement}_{identifiler}_results"
+                results_dir = f"./Experiments/LLM_Only_Ablation/{benchmark}_{requirement}_{identifiler}_results"
                 if identifiler == "mock":
                     # Mock setup
                     tsg_parameters = get_LLM_inloop_parameters("default")
+                    tsg_parameters["interface_aliasing"]["enabled"] = True
                     tsg_parameters["execution_budget"] = execution_budget
                     tsg_parameters["client_parameters"]["model_type"] = "mock"
                     tsg_parameters["client_parameters"]["log_base_dir"] = results_dir
                 elif identifiler == "real":
                     # Real setup
                     tsg_parameters = get_LLM_inloop_parameters("default")
+                    tsg_parameters["interface_aliasing"]["enabled"] = True
                     tsg_parameters["execution_budget"] = execution_budget
                     tsg_parameters["max_candidates"] = 8
                     tsg_parameters["client_parameters"].update({

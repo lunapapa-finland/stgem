@@ -52,21 +52,51 @@ class LLMGeneratorInLoop:
         self.prompt_id = 0
 
         self.input_features: dict[str, Any] = {}
+        self.canonical_input_features: dict[str, Any] = {}
         self.output_features: dict[str, Any] = {}
+        self.interface_alias_map: dict[str, Any] = {}
+        self.input_alias_to_original: dict[str, str] = {}
 
     def setup(
         self,
         input_features: dict[str, Any],
         output_features: dict[str, Any] | None = None,
+        canonical_input_features: dict[str, Any] | None = None,
+        interface_alias_map: dict[str, Any] | None = None,
     ) -> None:
         self.input_features = dict(input_features or {})
+        self.canonical_input_features = dict(canonical_input_features or self.input_features)
         self.output_features = dict(output_features or {})
+        self.interface_alias_map = dict(interface_alias_map or {})
+        self.input_alias_to_original = dict(
+            ((self.interface_alias_map.get("inputs", {}) or {}).get("alias_to_original", {}))
+        )
         self.client.setup(
             prompt_builder=self.prompt_builder,
             input_features=self.input_features,
             output_features=self.output_features,
         )
         self.prompt_builder.set_feature_context(self.input_features, self.output_features)
+        if hasattr(self.prompt_builder, "set_interface_alias_map"):
+            self.prompt_builder.set_interface_alias_map(self.interface_alias_map)
+
+    def _map_candidate_input_aliases(self, candidate: dict[str, Any]) -> dict[str, Any]:
+        if not self.input_alias_to_original:
+            return candidate
+        if not isinstance(candidate, dict):
+            return candidate
+        raw_input = candidate.get("input")
+        if not isinstance(raw_input, dict):
+            return candidate
+
+        mapped_input: dict[str, Any] = {}
+        for key, value in raw_input.items():
+            mapped_key = self.input_alias_to_original.get(str(key), str(key))
+            mapped_input[mapped_key] = value
+
+        mapped = dict(candidate)
+        mapped["input"] = mapped_input
+        return mapped
 
     def _parse_candidates(self, raw: Any) -> list[dict[str, Any]]:
         if raw is None:
@@ -99,9 +129,10 @@ class LLMGeneratorInLoop:
         seen_batch: set[str] = set()
 
         for idx, cand in enumerate(candidates):
+            cand = self._map_candidate_input_aliases(cand)
             normalized, outcome = gate_candidate(
                 cand,
-                input_features=self.input_features,
+                input_features=self.canonical_input_features,
                 allow_features=allow_features,
                 allow_lineage=allow_lineage,
                 history_hashes=history_hashes,
