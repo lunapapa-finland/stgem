@@ -182,9 +182,9 @@ def test_arch_comp_sota():
                     if requirement not in target_requirements:
                         continue
                     if alpha_renaming:
-                        results_dir = f"./Experiments_sota/{identifier}/{benchmark}_renamed_{requirement}_results"
+                        results_dir = f"./Experiments_sota/archcomp/{identifier}/{seed}/{benchmark}_renamed_{requirement}_results"
                     else:
-                        results_dir = f"./Experiments_sota/{identifier}/{benchmark}_unrenamed_{requirement}_results"
+                        results_dir = f"./Experiments_sota/archcomp/{identifier}/{seed}/{benchmark}_unrenamed_{requirement}_results"
 
                     tsg_parameters, tsg = _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha_renaming)
                     formulas, strict_horizon_check, sampling_period, mode = get_requirement(benchmark, requirement)
@@ -205,22 +205,21 @@ def test_arch_comp_sota():
                     run_dir = Path(results_dir) / tsg.parameters.get("run_uuid", tsg.parameters.get("run_id", "run"))
                     run_dir.mkdir(parents=True, exist_ok=True)
 
-                    # export_inloop_csv = bool(
-                    #     tsg_parameters.get("export_inloop_csv")
-                    #     or os.environ.get("EXPORT_INLOOP_CSV")
-                    # )
-                    # if export_inloop_csv:
-                    #     pd.DataFrame(all_tests).to_csv(
-                    #         run_dir / f"{benchmark}_{requirement}_seed{seed}_inloop.csv"
-                    #     )
-                    #     pd.DataFrame(tester.internal_results).to_csv(
-                    #         run_dir / f"{benchmark}_{requirement}_seed{seed}_inloop_internal.csv"
-                    #     )
-
-                    # Emit lineage plot directly from history.csv; skip DOT/Graphviz artifacts.
                     try:
-                        history_path = tester.llm_loop.ledger.projection_path
-                        if history_path.exists():
+                        history_path = None
+                        llm_loop = getattr(tester, "llm_loop", None)
+                        if llm_loop is not None:
+                            ledger = getattr(llm_loop, "ledger", None)
+                            projection_path = getattr(ledger, "projection_path", None) if ledger is not None else None
+                            if projection_path is not None and Path(projection_path).exists():
+                                history_path = Path(projection_path)
+
+                        if history_path is None:
+                            projected_history = run_dir / "history.csv"
+                            if projected_history.exists():
+                                history_path = projected_history
+
+                        if history_path is not None and history_path.exists():
                             df = load_history(history_path)
                             parents = build_parent_map(df)
                             depths = compute_depths(parents)

@@ -618,7 +618,7 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed):
     return tsg_parameters, tsg
 
 
-def test_generate_traces():
+def test_synthetic_benchmarks():
     target_sut_names = [ 'sut2']
     execution_budget = 1500
     seeds = [1]
