@@ -38,6 +38,7 @@ demo/powertrain*
 
 runs/
 Experiments/
+Experiments_sota/
 tools/config_openai_env.sh
 
 

@@ -129,7 +129,7 @@ def test_arch_comp_LLMGInLoop_entry():
                     if requirement not in target_requirements:
                         continue
 
-                    results_dir = f"./Experiments/{identifier}/{benchmark}_{requirement}_results"
+                    results_dir = f"./Experiments_sota/{identifier}/{benchmark}_{requirement}_results"
                     tsg_parameters, tsg = _build_tsg_parameters(identifier, results_dir, execution_budget, seed)
                     formulas, strict_horizon_check, sampling_period, mode = get_requirement(benchmark, requirement)
                     sut = get_sut(benchmark, mode)
