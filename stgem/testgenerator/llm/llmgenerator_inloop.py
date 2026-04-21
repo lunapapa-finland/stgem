@@ -23,6 +23,10 @@ def _make_client(params: dict[str, Any]):
         from stgem.testgenerator.llm.clients.openai_env import LLMClientInLoopOpenAIEnv
 
         return LLMClientInLoopOpenAIEnv(params)
+    if model_type in {"ollama", "ollama_env", "deepseek_ollama", "deepseek-r1-ollama"}:
+        from stgem.testgenerator.llm.clients.ollama_env import LLMClientInLoopOllamaEnv
+
+        return LLMClientInLoopOllamaEnv(params)
     if model_type == "replay":
         from stgem.testsuitegenerator.inloop.replay_client import ReplayLLMClient
 
@@ -169,7 +173,12 @@ class LLMGeneratorInLoop:
         rejected_all = list(rejected or [])
         allow_features = allow_features or list(self.input_features.keys())
 
-        batch_size = compute_batch_size(len(history), budget_remaining, max_candidates)
+        batch_size = compute_batch_size(
+            len(history),
+            budget_remaining,
+            max_candidates,
+            prompt_id=self.prompt_id,
+        )
         history_hashes = {stable_hash(item.get("input")) for item in history}
         history_inputs = [item for item in history if isinstance(item, dict)]
         novelty_tol = float(self.parameters.get("novelty_tol", 0.0))
@@ -187,7 +196,7 @@ class LLMGeneratorInLoop:
                 history=history,
                 rejected=[],
                 batch_size=batch_size,
-                attempt=0,
+                attempt=attempt,
                 run_seed=base_seed,
                 truncate_k=truncate_k,
                 truncate_k_prime=truncate_k_prime,

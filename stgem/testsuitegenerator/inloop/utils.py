@@ -33,9 +33,22 @@ def truncate_prompt_to_budget(prompt: str, max_tokens: int) -> str:
     return " ".join(tokens[:max_tokens]) + " ..."
 
 
-def compute_batch_size(history_len: int, budget_remaining: int, max_candidates: int) -> int:
+def compute_batch_size(
+    history_len: int,
+    budget_remaining: int,
+    max_candidates: int,
+    prompt_id: int | None = None,
+) -> int:
     max_c = max(1, int(max_candidates))
     budget = max(1, int(budget_remaining))
+
+    if prompt_id is not None:
+        # Provider-invariant schedule by request round: 1, 2, 4, 8, ... (capped).
+        round_index = max(0, int(prompt_id))
+        target = 1 << round_index
+        return max(1, min(max_c, target, budget))
+
+    # Backward-compatible fallback when prompt round is unavailable.
     return max(1, min(max_c, history_len + 1, budget))
 
 

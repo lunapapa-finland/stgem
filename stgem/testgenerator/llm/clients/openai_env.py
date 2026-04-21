@@ -14,13 +14,14 @@ class LLMClientInLoopOpenAIEnv(LLMClientInLoopReal):
     default_parameters = {
         **LLMClientInLoopReal.default_parameters,
         "model_type": "openai_env",
+        "provider": "openai",
         "env_api_key_var": "OPENAI_API_KEY",
         "env_base_url_var": "OPENAI_BASE_URL",
     }
 
     def _get_client(self):  # pragma: no cover - network dependency
         try:
-            import openai
+            import openai  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError("openai package is required for LLMClientInLoopOpenAIEnv") from exc
 

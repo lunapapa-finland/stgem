@@ -571,7 +571,7 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed):
         tsg_parameters["client_parameters"]["model_type"] = "mock"
         tsg_parameters["interface_aliasing"]["enabled"] = True
         tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
-    elif identifier == "LLM-ONLY":
+    elif identifier == "LLM-ONLY-GPT-5-2025-08-07":
         tsg_parameters["scheduler"]["q_min"] = 1.0
         tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
         tsg_parameters["max_candidates"] = 8
@@ -581,6 +581,27 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed):
                 "model_type": "openai_env",
                 "model": "gpt-5-2025-08-07",
                 "max_tokens": 25000,
+            }
+        )
+        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+    elif identifier == "LLM-ONLY-DEEPSEEK-R1-8B":
+        tsg_parameters["scheduler"]["q_min"] = 1.0
+        tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
+        tsg_parameters["retry_limit"] = 5
+        tsg_parameters["max_candidates"] = 8
+        tsg_parameters["interface_aliasing"]["enabled"] = True
+        tsg_parameters["client_parameters"].update(
+            {
+            "model_type": "ollama_env",
+            "model": "deepseek-r1:8b",
+            "base_url": "http://localhost:11434/v1",
+            "temperature": 0.0,
+            "top_p": 0.1,
+            "max_tokens": 4096,                 # mapped to Ollama num_predict
+            "request_timeout": 180,             # recommend lower than 500 to avoid long stalls
+            "ollama_response_format": "json_schema",
+            "ollama_think": False,              # key for reducing long reasoning
+            "ollama_debug_dump_raw_response": True,
             }
         )
         tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
@@ -601,8 +622,8 @@ def test_generate_traces():
     target_sut_names = [ 'sut2']
     execution_budget = 1500
     seeds = [1]
-    # identifiers = [ 'MOCK-LLM-ONLY', 'STOCHASTIC-ONLY'] # OGAN-ORIGINAL, MOCK_LLM_ONLY, STOCHASTIC_ONLY, LLM_ONLY
-    identifiers = [ 'LLM-ONLY']  
+    # identifiers = [ 'MOCK-LLM-ONLY', 'STOCHASTIC-ONLY'] # OGAN-ORIGINAL, MOCK-LLM-ONLY, STOCHASTIC-ONLY, LLM-ONLY-GPT-5-2025-08-07, LLM-ONLY-DEEPSEEK-R1-8B
+    identifiers = [ 'LLM-ONLY-DEEPSEEK-R1-8B']  
     # identifiers = [ 'OGAN-ORIGINAL',  'STOCHASTIC-ONLY', 'MOCK-LLM-ONLY']  
     for identifier in identifiers:
         for benchmark in benchmarks:

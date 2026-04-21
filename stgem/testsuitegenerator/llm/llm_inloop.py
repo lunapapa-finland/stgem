@@ -380,7 +380,17 @@ class LLMInLoop:
                 allow_lineage=[0],
             )
 
-        batch_size = compute_batch_size(len(self.history), budget_remaining, int(self.parameters.get("max_candidates", 1))) if proposer == "LLM" else 1
+        last_prompt_id = max(0, int(getattr(self.generator, "prompt_id", 1)) - 1)
+        batch_size = (
+            compute_batch_size(
+                len(self.history),
+                budget_remaining,
+                int(self.parameters.get("max_candidates", 1)),
+                prompt_id=last_prompt_id,
+            )
+            if proposer == "LLM"
+            else 1
+        )
         meta.setdefault("batch_size", batch_size)
         meta.setdefault("allow_lineage", [0])
         meta.setdefault("llm_io", [])

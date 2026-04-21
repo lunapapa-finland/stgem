@@ -6,6 +6,11 @@ import json
 from typing import Any
 
 from stgem.testgenerator.llm.base_client import LLMClientBase
+from stgem.testgenerator.llm.clients.provider_adapters import (
+    OpenAIProviderAdapter,
+    OllamaProviderAdapter,
+    ProviderAdapter,
+)
 
 
 class LLMClientInLoopReal(LLMClientBase):
@@ -13,6 +18,7 @@ class LLMClientInLoopReal(LLMClientBase):
 
     default_parameters = {
         "model_type": "openai",
+        "provider": "openai",
         "model": "gpt-4o-mini",
         "temperature": 0.3,
         "max_tokens": 512,
@@ -22,7 +28,7 @@ class LLMClientInLoopReal(LLMClientBase):
 
     def _get_client(self):  # pragma: no cover - network dependency
         try:
-            import openai
+            import openai  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError("openai package is required for LLMClientInLoopReal") from exc
 
@@ -34,150 +40,67 @@ class LLMClientInLoopReal(LLMClientBase):
             client = openai.OpenAI(api_key=api_key)
         return client
 
-    def _usage_to_dict(self, usage: Any) -> dict[str, Any]:
-        """Best-effort conversion of an OpenAI usage object to a plain dict."""
-        if usage is None:
-            return {}
-        if isinstance(usage, dict):
-            return usage
-        for attr in ("model_dump", "to_dict", "dict"):
-            fn = getattr(usage, attr, None)
-            if callable(fn):
-                try:
-                    data = fn()
-                    if isinstance(data, dict):
-                        return data
-                except Exception:
-                    pass
-        try:
-            return json.loads(json.dumps(usage, default=str))
-        except Exception:
-            return {}
+    def _is_ollama_like(self) -> bool:
+        model_type = str(self.parameters.get("model_type", "")).lower()
+        if model_type in {"ollama", "ollama_env", "deepseek_ollama", "deepseek-r1-ollama"}:
+            return True
+        base_url = str(self.parameters.get("base_url") or "").lower()
+        return "localhost:11434" in base_url or "127.0.0.1:11434" in base_url
 
-    def _response_to_text(self, resp: Any) -> str:
-        """Extract text content from a Responses API object, falling back to JSON."""
-        if resp is None:
-            return ""
-        for attr in ("output_text", "text"):
-            val = getattr(resp, attr, None)
-            if isinstance(val, str) and val.strip():
-                return val
-        try:
-            output = getattr(resp, "output", None)
-            if output:
-                first = output[0]
-                content = getattr(first, "content", None) or first.get("content")
-                if content:
-                    first_chunk = content[0]
-                    text_val = getattr(first_chunk, "text", None) or (
-                        first_chunk.get("text") if isinstance(first_chunk, dict) else None
-                    )
-                    if isinstance(text_val, str) and text_val.strip():
-                        return text_val
-                    if isinstance(text_val, list) and text_val:
-                        inner = text_val[0]
-                        if isinstance(inner, str) and inner.strip():
-                            return inner
-                        if isinstance(inner, dict) and isinstance(inner.get("text"), str):
-                            if inner["text"].strip():
-                                return inner["text"]
-        except Exception:
-            pass
-        try:
-            return json.dumps(resp.model_dump(), ensure_ascii=False)
-        except Exception:
-            try:
-                return json.dumps(resp, default=str)
-            except Exception:
-                return ""
+    def _make_provider_adapter(self) -> ProviderAdapter:
+        provider = str(self.parameters.get("provider") or "").strip().lower()
+        if provider == "ollama":
+            return OllamaProviderAdapter()
+        if provider == "openai":
+            return OpenAIProviderAdapter()
+        if self._is_ollama_like():
+            return OllamaProviderAdapter()
+        return OpenAIProviderAdapter()
 
     def send_request(self, prompt: str, context: dict[str, Any] | None = None) -> str:  # pragma: no cover - network dependency
         context = context or {}
         prompt_type = "generation"
-        client = self._get_client()
 
-        # Align with the non-inloop OpenAI client: provide a stable prompt_cache_key so the
-        # Responses API can reuse cached computation for identical prompts when supported.
-        # For chat.completions, the key is ignored by older backends but harmless.
-        cache_key = self.parameters.get("run_id") or self.parameters.get("prompt_cache_key")
+        adapter = self._make_provider_adapter()
+        request = adapter.build_primary_request(prompt, self.parameters, context=context)
+        response_endpoint = request.endpoint
+        executed_request = request
 
-        model_name = self.parameters.get("model")
-        is_reasoning_model = isinstance(model_name, str) and model_name.startswith(("gpt-5", "o1", "o3"))
-        max_tokens = self.parameters.get("max_tokens")
-        request_timeout = self.parameters.get("request_timeout") or self.parameters.get("timeout")
+        def _client_for(endpoint: str):
+            if endpoint.startswith("ollama.native"):
+                return None
+            return self._get_client()
 
-        response_endpoint = "responses" if is_reasoning_model else "chat.completions"
-        usage_dict: dict[str, Any] = {}
-
-        response_effort = None
+        provider_result = None
+        first_error: Exception | None = None
         try:
-            if is_reasoning_model:
-                # Use Responses API to surface cached tokens and reasoning usage details.
-                response_kwargs = {
-                    "model": model_name,
-                    "input": prompt,
-                }
-                response_model = None
-
-                if cache_key is not None:
-                    response_kwargs["prompt_cache_key"] = str(cache_key)
-                if isinstance(max_tokens, (int, float)):
-                    response_kwargs["max_output_tokens"] = int(max_tokens)
-                    effort = self.parameters.get("effort")
-                    if effort:
-                        response_kwargs["reasoning"] = {"effort": str(effort)}
-                        response_effort = str(effort)
-                if request_timeout:
-                    response_kwargs["timeout"] = float(request_timeout)
-                resp = client.responses.create(**response_kwargs)
-                response_text = self._response_to_text(resp)
-                usage_dict = self._usage_to_dict(getattr(resp, "usage", None))
-                response_model = getattr(resp, "model", None)
-            else:
-                completion_kwargs = {
-                    "model": model_name,
-                    "messages": [
-                        {"role": "system", "content": "You are a test generator emitting JSON only."},
-                        {"role": "user", "content": prompt},
-                    ],
-                }
-                temperature = self.parameters.get("temperature")
-                if temperature is not None:
-                    completion_kwargs["temperature"] = temperature
-                if isinstance(max_tokens, (int, float)):
-                    completion_kwargs["max_tokens"] = int(max_tokens)
-                if cache_key is not None:
-                    completion_kwargs["prompt_cache_key"] = str(cache_key)
-                if request_timeout:
-                    completion_kwargs["timeout"] = float(request_timeout)
-                completion = client.chat.completions.create(**completion_kwargs)
-                response_text = completion.choices[0].message.content or "[]"
-                usage_dict = self._usage_to_dict(getattr(completion, "usage", None))
-                response_model = getattr(completion, "model", None)
+            response = adapter.execute_request(_client_for(request.endpoint), request)
+            provider_result = adapter.parse_response(response_endpoint, response, self.parameters)
         except Exception as exc:
-            if is_reasoning_model:
-                # Retry without cache/effort if responses endpoint rejects them.
+            first_error = exc
+            for fallback in adapter.build_fallback_requests(request, exc):
                 try:
-                    response_kwargs.pop("prompt_cache_key", None)
-                    response_kwargs.pop("timeout", None)
-                    resp = client.responses.create(**response_kwargs)
-                    response_text = self._response_to_text(resp)
-                    usage_dict = self._usage_to_dict(getattr(resp, "usage", None))
-                    response_model = getattr(resp, "model", None)
+                    response_endpoint = fallback.endpoint
+                    executed_request = fallback
+                    response = adapter.execute_request(_client_for(fallback.endpoint), fallback)
+                    provider_result = adapter.parse_response(response_endpoint, response, self.parameters)
+                    break
                 except Exception:
-                    raise exc
-            else:
-                # Backends may reject cache key or temperature; retry without them.
-                completion_kwargs.pop("prompt_cache_key", None)
-                completion_kwargs.pop("temperature", None)
-                completion_kwargs.pop("timeout", None)
-                try:
-                    completion = client.chat.completions.create(**completion_kwargs)
-                    response_text = completion.choices[0].message.content or "[]"
-                    usage_dict = self._usage_to_dict(getattr(completion, "usage", None))
-                    response_model = getattr(completion, "model", None)
-                except Exception:
-                    raise exc
+                    continue
+            if provider_result is None:
+                raise first_error
+
+        if provider_result is None:
+            if first_error is not None:
+                raise first_error
+            raise RuntimeError("LLM provider returned no response result")
+
+        response_text = provider_result.text
+        usage_dict: dict[str, Any] = dict(provider_result.usage or {})
+        response_model = provider_result.response_model
+        response_effort = provider_result.response_effort
+        extra_context = provider_result.extra_context or {}
+
         try:
             candidates = json.loads(self._sanitize_model_json(response_text))
         except Exception:
@@ -190,11 +113,16 @@ class LLMClientInLoopReal(LLMClientBase):
             if cached is not None:
                 context["cached_tokens"] = cached
         context["request_endpoint"] = response_endpoint
-        context["prompt_cache_key"] = cache_key
+        context["provider"] = adapter.name
+        sent_cache_key = executed_request.kwargs.get("prompt_cache_key") if executed_request else None
+        if sent_cache_key is not None:
+            context["prompt_cache_key"] = sent_cache_key
         if response_model:
             context["response_model"] = response_model
         if response_effort:
             context["response_effort"] = response_effort
+        if extra_context:
+            context["provider_debug"] = extra_context
 
         self._log_interaction(prompt_type, prompt, candidates, context)
         if isinstance(candidates, str):
