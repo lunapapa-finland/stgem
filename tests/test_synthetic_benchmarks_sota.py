@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 
 import numpy as np
 import pandas as pd
@@ -42,7 +43,7 @@ def _continuous_output(name, min_value, max_value, sampling_period):
 def _build_io_features(spec):
     input_features = tuple(
         _piecewise_input(
-            f"IN_{index}",
+            "Brake_Pressure", # Replaced IN_1
             value_range[0],
             value_range[1],
             spec["piece_durations"],
@@ -51,12 +52,68 @@ def _build_io_features(spec):
         for index, value_range in enumerate(spec["input_ranges"], start=1)
     )
     output_feature = _continuous_output(
-        "OUT_1",
+        "Vehicle_Velocity", # Replaced OUT_1
         spec["output_range"][0],
         spec["output_range"][1],
         spec["signal_sampling_period"],
     )
     return input_features, output_feature
+
+
+def _relocate_run_artifacts(source_run_dir, target_run_dir):
+    if source_run_dir == target_run_dir or not source_run_dir.exists():
+        return
+
+    target_run_dir.mkdir(parents=True, exist_ok=True)
+    for item in source_run_dir.iterdir():
+        target_item = target_run_dir / item.name
+        if target_item.exists():
+            if target_item.is_dir():
+                shutil.rmtree(target_item)
+            else:
+                target_item.unlink()
+        shutil.move(str(item), str(target_item))
+
+    try:
+        source_run_dir.rmdir()
+    except OSError:
+        pass
+
+
+def _resolve_history_path(tester, run_dir, source_run_dir):
+    llm_loop = getattr(tester, "llm_loop", None)
+    if llm_loop is not None:
+        ledger = getattr(llm_loop, "ledger", None)
+        projection_path = getattr(ledger, "projection_path", None) if ledger is not None else None
+        if projection_path is not None:
+            history_path = Path(projection_path)
+            if history_path.exists():
+                return history_path
+
+    for candidate in (run_dir / "history.csv", source_run_dir / "history.csv"):
+        if candidate.exists():
+            return candidate
+
+    return None
+
+
+def _plot_lineage_if_history_exists(tester, run_dir, source_run_dir):
+    history_path = _resolve_history_path(tester, run_dir, source_run_dir)
+    if history_path is None:
+        return
+
+    df = load_history(history_path)
+    parents = build_parent_map(df)
+    depths = compute_depths(parents)
+    crit = critical_path(df, parents)
+    plot_lineage(
+        df,
+        parents,
+        depths,
+        crit,
+        out_path=run_dir / "lineage.png",
+        show=False,
+    )
 
 
 SUT2 = {
@@ -74,8 +131,8 @@ SUT2 = {
     "default_stl_threshold": 2.70,
     "recovery_threshold": 1.60,
     "formula_template": (
-        "always[0,{horizon}]( eventually[0,5]( always[0,59]( IN_1 >= {threshold:.6f} ) )"
-        " -> eventually[0,6]( always[0,2]( OUT_1 <= {recovery_threshold:.6f} ) ) )"
+        "always[0,{horizon}]( eventually[0,5]( always[0,59]( Brake_Pressure >= {threshold:.6f} ) )"
+        " -> eventually[0,6]( always[0,2]( Vehicle_Velocity <= {recovery_threshold:.6f} ) ) )"
     ),
 }
 
@@ -91,19 +148,19 @@ def _expand_control_points(control_points, piece_durations, sampling_period):
     return timestamps, values
 
 
-def _simulate_sut2_output(IN_1):
-    IN_1 = np.asarray(IN_1, dtype=float)
-    n = IN_1.size
-    OUT_1 = np.empty(n, dtype=float)
+def _simulate_sut2_output(Brake_Pressure):
+    Brake_Pressure = np.asarray(Brake_Pressure, dtype=float)
+    n = Brake_Pressure.size
+    Vehicle_Velocity = np.empty(n, dtype=float)
 
     x1 = 0.0
     x2 = 0.0
     x3 = 0.0
     hold = 0.0
     for t in range(n):
-        current = IN_1[t]
-        delayed_1 = IN_1[t - 4] if t >= 4 else IN_1[0]
-        delayed_2 = IN_1[t - 12] if t >= 12 else IN_1[0]
+        current = Brake_Pressure[t]
+        delayed_1 = Brake_Pressure[t - 4] if t >= 4 else Brake_Pressure[0]
+        delayed_2 = Brake_Pressure[t - 12] if t >= 12 else Brake_Pressure[0]
         phase = t * SUT2["signal_sampling_period"]
 
         tracking_error = current - 2.0
@@ -123,7 +180,7 @@ def _simulate_sut2_output(IN_1):
         x3 = 0.86 * x3 + 0.28 * x2 + 0.14 * np.cos(3.3 * tracking_error + 0.4 * phase) + 0.08 * np.tanh(delayed_1 - 2.0) + 0.11 * hold
         x3 = np.clip(x3, -3.5, 3.5)
 
-        OUT_1[t] = (
+        Vehicle_Velocity[t] = (
             1.05
             + 0.32 * x1
             + 0.25 * x2
@@ -135,7 +192,7 @@ def _simulate_sut2_output(IN_1):
             + 0.06 * np.sin(0.9 * phase + 1.5 * tracking_error)
         )
 
-    return np.clip(OUT_1, SUT2["output_range"][0], SUT2["output_range"][1])
+    return np.clip(Vehicle_Velocity, SUT2["output_range"][0], SUT2["output_range"][1])
 
 
 def get_requirement_for_benchmark(benchmark):
@@ -265,7 +322,7 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha
     elif identifier == "OGAN-ORIGINAL":
         network_type = "convolution"
         tsg_parameters = get_OGAN_parameters(identifier="default", execution_budget=execution_budget, network_type=network_type)
-        tsg_parameters["random_search_proportion"] = 0.05
+        tsg_parameters["random_search_proportion"] = 0.002
         tsg_parameters["log_base_dir"] = results_dir
         tsg = OGAN_TestSuiteGenerator(parameters=tsg_parameters)
         
@@ -275,12 +332,18 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha
     return tsg_parameters, tsg
 
 
-def sut2(IN_1):
-    timestamps, IN_1_values = _expand_control_points(IN_1, SUT2["piece_durations"], SUT2["signal_sampling_period"])
-    OUT_1_values = _simulate_sut2_output(IN_1_values)
-    return [[timestamps, OUT_1_values]]
+def sut2(Brake_Pressure):
+    timestamps, Brake_Pressure_values = _expand_control_points(
+        Brake_Pressure, 
+        SUT2["piece_durations"], 
+        SUT2["signal_sampling_period"]
+    )
+    Vehicle_Velocity_values = _simulate_sut2_output(Brake_Pressure_values)
+    
+    return [[timestamps, Vehicle_Velocity_values]]
+
 sut2.__annotations__ = {
-    "IN_1": SUT2_INPUT_FEATURES[0],
+    "Brake_Pressure": SUT2_INPUT_FEATURES[0],
     "return": FeatureVector(features=[SUT2_OUTPUT_FEATURE]),
 }
 
@@ -290,12 +353,12 @@ def test_synthetic_benchmarks_sota():
 
     target_sut_names = ["sut2"]
     execution_budget = 1500
-    seeds = [1]
+    seeds = [1,2,3,4,5,6,7,8,9,10]
 
 
     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, DEEPSEEK-R1-8B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05
-    identifiers = ["DEEPSEEK-R1-8B", "OPENAI-GPT-5-2025-08-07", "MOCK-LLM", "STOCHASTIC-UNIFORM", "OGAN-ORIGINAL", "OPENAI-GPT-5.4-2026-03-05"] 
-    alpha_renaming = True # Whether to enable interface aliasing for LLM-facing prompts/schemas
+    identifiers = ["OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05"] 
+    alpha_renaming = False # Whether to enable interface aliasing for LLM-facing prompts/schemas
 
     for identifier in identifiers:
         for benchmark in benchmarks:
@@ -321,10 +384,13 @@ def test_synthetic_benchmarks_sota():
 
                 for seed in seeds:
                     req = primary_requirement
-                    if alpha_renaming:
-                        results_dir = f"./Experiments_sota/synthetic/{identifier}/{seed}/{benchmark}_renamed_{req['name']}_results"
+                    seed_folder = f"seed_{seed}"
+                    if alpha_renaming and identifier in {"DEEPSEEK-R1-8B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6"}:
+                        results_dir = f"./Experiments_sota/synthetic/{benchmark}_{req['name']}_results/{identifier}_renamed"
+                    elif not alpha_renaming and identifier in {"DEEPSEEK-R1-8B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6"}:
+                        results_dir = f"./Experiments_sota/synthetic/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
                     else:
-                        results_dir = f"./Experiments_sota/synthetic/{identifier}/{seed}/{benchmark}_unrenamed_{req['name']}_results"
+                        results_dir = f"./Experiments_sota/synthetic/{benchmark}_{req['name']}_results/{identifier}_na"
                     tsg_parameters, tsg = _build_tsg_parameters(
                         identifier,
                         results_dir,
@@ -332,7 +398,6 @@ def test_synthetic_benchmarks_sota():
                         seed,
                         alpha_renaming,
                     )
-
                     formular = req['formular']
                     strict_horizon_check = req['strict_horizon_check']
                     sampling_period = req['sampling_period']
@@ -352,37 +417,13 @@ def test_synthetic_benchmarks_sota():
                         sampling_period=sampling_period,
                         scale=req['scale']
                     )
-
-                    run_dir = Path(results_dir) / tsg.parameters.get("run_uuid", tsg.parameters.get("run_id", "run"))
-                    run_dir.mkdir(parents=True, exist_ok=True)
+                    run_uuid = str(tsg.parameters.get("run_uuid", tsg.parameters.get("run_id", "run")))
+                    source_run_dir = Path(results_dir) / run_uuid
+                    run_dir = Path(results_dir) / seed_folder
+                    _relocate_run_artifacts(source_run_dir, run_dir)
 
                     try:
-                        history_path = None
-                        llm_loop = getattr(tester, "llm_loop", None)
-                        if llm_loop is not None:
-                            ledger = getattr(llm_loop, "ledger", None)
-                            projection_path = getattr(ledger, "projection_path", None) if ledger is not None else None
-                            if projection_path is not None and Path(projection_path).exists():
-                                history_path = Path(projection_path)
-
-                        if history_path is None:
-                            projected_history = run_dir / "history.csv"
-                            if projected_history.exists():
-                                history_path = projected_history
-
-                        if history_path is not None and history_path.exists():
-                            df = load_history(history_path)
-                            parents = build_parent_map(df)
-                            depths = compute_depths(parents)
-                            crit = critical_path(df, parents)
-                            plot_lineage(
-                                df,
-                                parents,
-                                depths,
-                                crit,
-                                out_path=run_dir / "lineage.png",
-                                show=False,
-                            )
+                        _plot_lineage_if_history_exists(tester, run_dir, source_run_dir)
                     except Exception:
                         # Keep CI from failing if plotting fails or history is empty.
                         pass
