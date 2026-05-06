@@ -107,6 +107,9 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha
                 "base_url": "http://localhost:11434/v1",
                 "temperature": 0.6,
                 "top_p": 0.8,
+                "top_k": 40,
+                "repeat_penalty": 1.05,
+                "presence_penalty": 0.1,
                 "max_tokens": 4096,
                 "request_timeout": 300,
                 "ollama_response_format": "json_schema",
@@ -141,6 +144,27 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha
             "model": "sonnet-4.6",
             "max_tokens": 25000,
         })
+        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+    elif identifier == "GEMMA4-E4B":
+        tsg_parameters["scheduler"]["q_min"] = 1.0
+        tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
+        tsg_parameters["client_parameters"].update(
+            {
+                "model_type": "ollama_env",
+                "model": "gemma4:e4b",
+                "base_url": "http://100.88.28.11:11434/v1",
+                "temperature": 0.6,
+                "top_p": 0.8,
+                "top_k": 20,
+                "repeat_penalty": 1.1,
+                "presence_penalty": 0.2,
+                "max_tokens": 1024,
+                "request_timeout": 600,
+                "ollama_response_format": "json_schema",
+                "ollama_think": False,
+                "ollama_debug_dump_raw_response": True,
+            }
+        )
         tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
 
     elif identifier == "STOCHASTIC-UNIFORM":
@@ -224,10 +248,11 @@ def test_arch_comp_sota():
     target_sut_names = ["AFC", "CC", "NN", "PM", "AT", ]
     target_requirements = ["AT1", "AT2", "AT51", "AT52", "AT53", "AT54", "AT6A", "AT6B", "AT6C", "AT6ABC", "AFC27", "AFC29", "NN", "NNB", "CC1", "CC2", "CC3", "CC5","PM"]  
 
+
     execution_budget = 1500
-    seeds = [1, 2, 3 ,4, 5, 6, 7, 8, 9, 10]
-    # OPENAI-GPT-5-2025-08-07, MOCK-LLM, DEEPSEEK-R1-8B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05
-    identifiers = ["DEEPSEEK-R1-8B"] 
+    seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
+    identifiers = ["GEMMA4-E4B"] 
     alpha_renaming = False # Whether to enable interface aliasing for LLM-facing prompts/schemas
 
     for identifier in identifiers:
@@ -238,9 +263,9 @@ def test_arch_comp_sota():
                 for seed in seeds:
                     if requirement not in target_requirements:
                         continue
-                    if alpha_renaming and identifier in {"DEEPSEEK-R1-8B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6"}:
+                    if alpha_renaming and identifier in {"GEMMA4-E4B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6", "GEMMA4-E4B"}:
                         results_dir = f"./Experiments_sota/modelcompare/{benchmark}_{requirement}_results/{identifier}_renamed/"
-                    elif not alpha_renaming and identifier in {"DEEPSEEK-R1-8B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6"}:
+                    elif not alpha_renaming and identifier in {"GEMMA4-E4B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6", "GEMMA4-E4B"}:
                         results_dir = f"./Experiments_sota/modelcompare/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
                     else:
                         results_dir = f"./Experiments_sota/modelcompare/{benchmark}_{requirement}_results/{identifier}_na/"

@@ -360,6 +360,15 @@ class OllamaProviderAdapter(OpenAIProviderAdapter):
         top_p = parameters.get("top_p")
         if top_p is not None:
             options["top_p"] = top_p
+        top_k = parameters.get("top_k")
+        if top_k is not None:
+            options["top_k"] = top_k
+        repeat_penalty = parameters.get("repeat_penalty")
+        if repeat_penalty is not None:
+            options["repeat_penalty"] = repeat_penalty
+        presence_penalty = parameters.get("presence_penalty")
+        if presence_penalty is not None:
+            options["presence_penalty"] = presence_penalty
         if isinstance(max_tokens, (int, float)):
             # In multi-candidate mode, treat max_tokens as a per-candidate budget.
             # Ollama's num_predict caps total completion tokens for the whole response.
