@@ -166,7 +166,7 @@ SUTS = {
         "signal_sampling_period": 1.0,
         "monitor_sampling_period": 1.0,
         "input_ranges": ((0, 3), (0, 3)),
-        "output_range": (-2, 3),
+        "output_range": (-2, 3.5),
         "horizon": 1,
         "feature_mode": "real",
     },
@@ -193,6 +193,11 @@ REQUIREMENTS = {
     "S1": {
         # Original dynamic-SUT requirement. It is implication-shaped and should
         # be easy for an LLM to target from formula structure and signal names.
+        # For this requirement, uniform falsification is much less direct: a random
+        # sample must make a sustained-high antecedent true across roughly the
+        # first 4-5 excitation control points. That gives only an order-of-
+        # magnitude hit probability of about 0.4%-5% within a 1500-test budget,
+        # depending on monitor boundary handling.
         "R1": (
             "always[0,5](always[0,40](Excitation_Level >= 2.85) -> "
             "eventually[0,3](always[0,1](Response_Level <= 1.2)))"
@@ -201,6 +206,9 @@ REQUIREMENTS = {
         # It should still be easy to target with the same strategy, 
         # but the larger violation region may make it more forgiving for 
         # weaker LLMs or for runs that fail to hit the ideal timing on the first try.
+        # The lower antecedent threshold makes uniform falsification more likely
+        # than R1: roughly 4.5%-31% within a 1500-test budget, depending on
+        # whether the monitor effectively requires 5 or 4 high control points.
         "R2": (
             "always[0,5](always[0,40](Excitation_Level >= 2.75) -> "
             "eventually[0,3](always[0,1](Response_Level <= 1.1)))"
@@ -210,13 +218,21 @@ REQUIREMENTS = {
         # Category 2 variants: simple scalar STL goals with little structural
         # guidance. Successful LLM runs should depend on history-conditioned
         # refinement toward lower-response regions of the hidden surface.
-        "R1": "Response>0.2",
-        "R2": "Response>0.0",
+        # These requirement thresholds are set near the smooth valley minimum so uniform
+        # search has a lower hit rate, while robustness history can still guide
+        # learning-based refinement. Monte Carlo estimates under the current
+        # SUT and requirements give about 34% uniform success within 1500 tests for R1 and
+        # about 8.5% for R2.
+        "R1": "Response>-0.105",
+        "R2": "Response>-0.107",
     },
     "S3": {
         # Category 3 variants: the violation pockets are narrow and arbitrary.
         # They should be difficult for semantic reasoning and for local
         # history-based refinement under modest budgets.
+        # For these requirements, the pocket radius gives uniform search only about a 4% chance of
+        # hitting the violation region within a 1500-test budget, so this case
+        # should be hard for both random and learning-based generators.
         "R1": "Response>0",
         "R2": "Response>-0.1",
     },
@@ -474,7 +490,7 @@ def sut2(Control_A, Control_B):
         - 0.25 * (Control_A - 1.7) ** 2
         + 0.15 * Control_A * Control_B
     )
-    return 1.0 + score
+    return 1.1 + score
 
 
 def sut3(Input_A, Input_B):
@@ -485,8 +501,8 @@ def sut3(Input_A, Input_B):
     landscape. Most samples produce similar positive robustness, limiting both
     semantic shortcuts and history-based refinement.
     """
-    d1 = ((Input_A - 0.731) / 0.025) ** 2
-    d2 = ((Input_B - 0.284) / 0.025) ** 2
+    d1 = ((Input_A - 0.731) / 0.003) ** 2
+    d2 = ((Input_B - 0.284) / 0.003) ** 2
 
     if d1 + d2 < 1.0:
         return -0.2
@@ -524,19 +540,19 @@ def test_synthetic_benchmarks_sota():
         ("S1", "R1"),
         ("S1", "R2"),
         ("S2", "R1"),
-        ("S2", "R2"),
-        ("S3", "R1"),
+        # ("S2", "R2"),
+        # ("S3", "R1"),
     ]
 
     execution_budget = 1500
-    seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    seeds = [2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, DEEPSEEK-R1-8B, OGAN-ORIGINAL,
     # STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05,
     # QWEN-3.5-9B
     # identifiers = ["OGAN-ORIGINAL", "STOCHASTIC-UNIFORM"]
-    identifiers = ["STOCHASTIC-UNIFORM"]
+    identifiers = ["OPENAI-GPT-5-2025-08-07"]
     alpha_renaming = False
 
     llm_identifiers = {
@@ -555,11 +571,11 @@ def test_synthetic_benchmarks_sota():
             for seed in seeds:
                 req = primary_requirement
                 if alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments_sota/synthetic/{benchmark}_{req['name']}_results/{identifier}_renamed"
+                    results_dir = f"./Experiments_sota/RQ4/{benchmark}_{req['name']}_results/{identifier}_renamed"
                 elif not alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments_sota/synthetic/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
+                    results_dir = f"./Experiments_sota/RQ4/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
                 else:
-                    results_dir = f"./Experiments_sota/synthetic/{benchmark}_{req['name']}_results/{identifier}_na"
+                    results_dir = f"./Experiments_sota/RQ4/{benchmark}_{req['name']}_results/{identifier}_na"
 
                 tsg_parameters, tsg = _build_tsg_parameters(
                     identifier,
