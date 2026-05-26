@@ -138,8 +138,7 @@ def _plot_lineage_if_history_exists(tester, run_dir, source_run_dir):
 SUTS = {
     # Category 1: STL/interface cues are sufficient.
     #
-    # This SUT is the previous dynamic SUT2, intentionally moved to S1. The
-    # interface names and implication-shaped requirements expose a direct
+    #  The interface names and implication-shaped requirements expose a direct
     # falsification strategy to an LLM: make the sustained-high antecedent true
     # and rely on the model's high-excitation response to violate the low-output
     # consequent.
@@ -540,12 +539,12 @@ def test_synthetic_benchmarks_sota():
         ("S1", "R1"),
         ("S1", "R2"),
         ("S2", "R1"),
-        # ("S2", "R2"),
-        # ("S3", "R1"),
+        ("S2", "R2"),
+        ("S3", "R1"),
     ]
 
     execution_budget = 1500
-    seeds = [2, 3, 4, 5, 6, 7, 8, 9, 10]
+    seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, DEEPSEEK-R1-8B, OGAN-ORIGINAL,
