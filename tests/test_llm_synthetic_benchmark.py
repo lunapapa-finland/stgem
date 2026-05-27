@@ -566,11 +566,11 @@ def test_synthetic_benchmarks_sota():
             for seed in seeds:
                 req = primary_requirement
                 if alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments_sota/RQ4/{benchmark}_{req['name']}_results/{identifier}_renamed"
+                    results_dir = f"./Experiments/RQ4/{benchmark}_{req['name']}_results/{identifier}_renamed"
                 elif not alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments_sota/RQ4/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
+                    results_dir = f"./Experiments/RQ4/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
                 else:
-                    results_dir = f"./Experiments_sota/RQ4/{benchmark}_{req['name']}_results/{identifier}_na"
+                    results_dir = f"./Experiments/RQ4/{benchmark}_{req['name']}_results/{identifier}_na"
 
                 tsg_parameters, tsg = _build_tsg_parameters(
                     identifier,

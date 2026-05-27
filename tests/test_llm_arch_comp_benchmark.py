@@ -264,11 +264,11 @@ def test_arch_comp_sota():
                     if requirement not in target_requirements:
                         continue
                     if alpha_renaming and identifier in {"GEMMA4-E4B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6", "GEMMA4-E4B"}:
-                        results_dir = f"./Experiments_sota/modelcompare/{benchmark}_{requirement}_results/{identifier}_renamed/"
+                        results_dir = f"./Experiments/modelcompare/{benchmark}_{requirement}_results/{identifier}_renamed/"
                     elif not alpha_renaming and identifier in {"GEMMA4-E4B", "OPENAI-GPT-5-2025-08-07", "OPENAI-GPT-5.4-2026-03-05", "ANTHROPIC-SONNET-4.6", "GEMMA4-E4B"}:
-                        results_dir = f"./Experiments_sota/modelcompare/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
+                        results_dir = f"./Experiments/modelcompare/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
                     else:
-                        results_dir = f"./Experiments_sota/modelcompare/{benchmark}_{requirement}_results/{identifier}_na/"
+                        results_dir = f"./Experiments/modelcompare/{benchmark}_{requirement}_results/{identifier}_na/"
 
                     tsg_parameters, tsg = _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha_renaming)
                     formulas, strict_horizon_check, sampling_period, mode = get_requirement(benchmark, requirement)

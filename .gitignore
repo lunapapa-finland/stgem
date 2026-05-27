@@ -1,5 +1,5 @@
 # Python virtual env
-venv*
+.venv*
 
 # Python artifact cache
 __pycache__
@@ -36,15 +36,8 @@ demo/powertrain*
 # Workspace
 *.code-workspace
 
-runs/
+# Experiment and run artifacts
 Experiments/
-Experiments_sota/
-tools/config_openai_env.sh
 
-
+# Logs
 *.log
-lib*
-*cfg
-python
-python3
-python3.10
