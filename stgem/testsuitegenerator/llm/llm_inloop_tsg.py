@@ -15,13 +15,13 @@ from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 from stgem.testsuitegenerator import TestSuiteGenerator
 from stgem.testsuitegenerator.llm.llm_inloop import LLMInLoop
-from stgem.testsuitegenerator.parameters_inloop import (
-    STATUS_BUDGET_EXHAUSTED,
-    STATUS_FALSIFIED,
-    STATUS_INTERACTION_FAILURE,
-    STATUS_RUNNING,
-    get_LLM_inloop_parameters,
-)
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
+
+_LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
+STATUS_BUDGET_EXHAUSTED = _LLM_CONSTANTS["STATUS_BUDGET_EXHAUSTED"]
+STATUS_FALSIFIED = _LLM_CONSTANTS["STATUS_FALSIFIED"]
+STATUS_INTERACTION_FAILURE = _LLM_CONSTANTS["STATUS_INTERACTION_FAILURE"]
+STATUS_RUNNING = _LLM_CONSTANTS["STATUS_RUNNING"]
 
 
 def _build_input_features(sut: SystemUnderTest) -> Dict[str, Dict[str, Any]]:
@@ -132,7 +132,7 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
         parameters: dict | None = None,
     ):
         if parameters is None:
-            parameters = get_LLM_inloop_parameters("default")
+            parameters = get_LLM_parameters()
 
         super().__init__(sut=sut, goal=goal, limit=limit, parameters=parameters)
 

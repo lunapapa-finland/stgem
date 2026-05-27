@@ -10,7 +10,7 @@ from stgem.limit import ExecutionCount
 from stgem.monitor.stl import as_robustness_monitor
 from stgem.task import falsify
 from stgem.testsuitegenerator.llm import LLM_TestSuiteGeneratorInLoop
-from stgem.testsuitegenerator.parameters_inloop import get_LLM_inloop_parameters
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
 from stgem.testsuitegenerator.inloop import (
@@ -85,7 +85,7 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha
         ValueError: If the provided identifier does not match any supported configuration.
     """
     
-    tsg_parameters = get_LLM_inloop_parameters("default")
+    tsg_parameters = get_LLM_parameters()
     tsg_parameters["client_parameters"]["log_base_dir"] = results_dir
     tsg_parameters["execution_budget"] = execution_budget
     tsg_parameters["seed"] = seed

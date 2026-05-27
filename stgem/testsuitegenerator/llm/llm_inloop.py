@@ -14,17 +14,15 @@ from datetime import datetime, timezone
 
 from stgem.testsuitegenerator.inloop.ledger import Ledger
 from stgem.testsuitegenerator.inloop.utils import compute_batch_size, gate_candidate, stable_hash, GATE_PASS
-from stgem.testsuitegenerator.parameters_inloop import (
-    DEFAULT_LOOP_PARAMETERS,
-    DEFAULT_SCHEDULER,
-    STATUS_BUDGET_EXHAUSTED,
-    STATUS_FALSIFIED,
-    STATUS_INTERACTION_FAILURE,
-    STATUS_RUNNING,
-    get_LLM_inloop_parameters,
-)
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testgenerator.llm.llmgenerator_inloop import LLMGeneratorInLoop
 from stgem.testgenerator.llm.openai_response_parser import OpenAIResponseParser
+
+_LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
+STATUS_RUNNING = _LLM_CONSTANTS["STATUS_RUNNING"]
+STATUS_FALSIFIED = _LLM_CONSTANTS["STATUS_FALSIFIED"]
+STATUS_BUDGET_EXHAUSTED = _LLM_CONSTANTS["STATUS_BUDGET_EXHAUSTED"]
+STATUS_INTERACTION_FAILURE = _LLM_CONSTANTS["STATUS_INTERACTION_FAILURE"]
 
 
 class LLMInLoop:
@@ -33,7 +31,8 @@ class LLMInLoop:
         parameters: dict[str, Any] | None = None,
         ledger_path: str | None = None,
     ) -> None:
-        defaults = get_LLM_inloop_parameters("default")
+        llm_constants = get_LLM_parameters(include_constants=True)
+        defaults = llm_constants["params"]
         merged = dict(defaults)
         if parameters:
             merged.update(parameters)
@@ -102,7 +101,7 @@ class LLMInLoop:
         self.iteration = 1
         self._pending_reason: dict[str, Any] | None = None
 
-        q_min = float(self.parameters.get("scheduler", {}).get("q_min", DEFAULT_SCHEDULER.get("q_min", 0.1)))
+        q_min = float(self.parameters.get("scheduler", {}).get("q_min", llm_constants["DEFAULT_SCHEDULER"].get("q_min", 0.1)))
         self.q_l = q_min + (1 - q_min) * (self.weights["LLM"] / (self.weights["LLM"] + self.weights["Stochastic"]))
 
         self.input_features: dict[str, Any] = {}
@@ -110,7 +109,9 @@ class LLMInLoop:
 
         self._truncate_k = int(self.parameters.get("prompt_parameters", {}).get("truncate_k", 8))
         self._truncate_k_prime = int(self.parameters.get("prompt_parameters", {}).get("truncate_k_prime", 2))
-        self._execution_budget = int(self.parameters.get("execution_budget", DEFAULT_LOOP_PARAMETERS.get("execution_budget", 1)))
+        self._execution_budget = int(
+            self.parameters.get("execution_budget", llm_constants["DEFAULT_LOOP_PARAMETERS"].get("execution_budget", 1))
+        )
         self._lineage_emitted = False
         self._lineage_plot_rendered = False
         # Evidence bundle counters for the R/P/E contract.
@@ -351,7 +352,12 @@ class LLMInLoop:
         eta = float(self.parameters.get("scheduler", {}).get("eta", 0.3))
         prev = self.weights.get(proposer, 1.0)
         self.weights[proposer] = prev * math.exp(eta * reward)
-        q_min = float(self.parameters.get("scheduler", {}).get("q_min", DEFAULT_SCHEDULER.get("q_min", 0.1)))
+        q_min = float(
+            self.parameters.get("scheduler", {}).get(
+                "q_min",
+                _LLM_CONSTANTS["DEFAULT_SCHEDULER"].get("q_min", 0.1),
+            )
+        )
         w_l = self.weights.get("LLM", 1.0)
         w_s = self.weights.get("Stochastic", 1.0)
         self.q_l = q_min + (1 - q_min) * (w_l / (w_l + w_s))

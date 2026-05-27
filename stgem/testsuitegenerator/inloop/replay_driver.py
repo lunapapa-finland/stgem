@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, List
 
-from stgem.testsuitegenerator.parameters_inloop import get_LLM_inloop_parameters
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 
 def load_ledger_records(path: str | Path) -> List[dict[str, Any]]:
@@ -26,7 +26,7 @@ def load_ledger_records(path: str | Path) -> List[dict[str, Any]]:
 
 def build_replay_parameters(ledger_path: str | Path, base_parameters: dict[str, Any] | None = None) -> dict[str, Any]:
     """Produce a parameter block that replays a recorded run via ReplayLLMClient."""
-    params = get_LLM_inloop_parameters("default")
+    params = get_LLM_parameters()
     if base_parameters:
         params.update(base_parameters)
 

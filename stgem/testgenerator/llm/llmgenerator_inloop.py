@@ -7,7 +7,7 @@ from typing import Any, Iterable, Tuple
 
 from stgem.testsuitegenerator.inloop.ledger import Ledger
 from stgem.testsuitegenerator.inloop.utils import GATE_PASS, compute_batch_size, gate_candidate, stable_hash
-from stgem.testsuitegenerator.parameters_inloop import get_LLM_inloop_parameters
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testgenerator.llm.clients.mock_inloop import LLMClientInLoopMock
 from stgem.testgenerator.llm.clients.real_inloop import LLMClientInLoopReal
 from stgem.testgenerator.llm.promptbuilder_inloop import PromptBuilderInLoop
@@ -45,7 +45,7 @@ class LLMGeneratorInLoop:
         prompt_parameters: dict[str, Any] | None = None,
         ledger: Ledger | None = None,
     ) -> None:
-        defaults = get_LLM_inloop_parameters("default")
+        defaults = get_LLM_parameters()
         self.parameters = dict(generator_parameters or defaults)
         self.client_parameters = dict(client_parameters or defaults.get("client_parameters", {}))
         self.prompt_parameters = dict(prompt_parameters or defaults.get("prompt_parameters", {}))

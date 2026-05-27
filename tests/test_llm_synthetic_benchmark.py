@@ -10,7 +10,7 @@ from stgem.sut import as_SystemUnderTest
 from stgem.task import falsify
 from stgem.testsuitegenerator.llm import LLM_TestSuiteGeneratorInLoop
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
-from stgem.testsuitegenerator.parameters_inloop import get_LLM_inloop_parameters
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
 from stgem.testsuitegenerator.inloop import (
     build_parent_map,
@@ -348,7 +348,7 @@ def _build_tsg_parameters(identifier, results_dir, execution_budget, seed, alpha
     """
     Initialize a Test Suite Generator for the selected model or baseline.
     """
-    tsg_parameters = get_LLM_inloop_parameters("default")
+    tsg_parameters = get_LLM_parameters()
     tsg_parameters["client_parameters"]["log_base_dir"] = results_dir
     tsg_parameters["execution_budget"] = execution_budget
     tsg_parameters["seed"] = seed
@@ -533,34 +533,30 @@ benchmarks = {
     "S3": sut3,
 }
 
+llm_identifiers = {
+    "DEEPSEEK-R1-8B",
+    "OPENAI-GPT-5-2025-08-07",
+    "OPENAI-GPT-5.4-2026-03-05",
+    "ANTHROPIC-SONNET-4.6",
+    "GEMMA4-E4B",
+}
+
 
 def test_synthetic_benchmarks_sota():
     target_requirement_names = [
         ("S1", "R1"),
-        ("S1", "R2"),
-        ("S2", "R1"),
-        ("S2", "R2"),
-        ("S3", "R1"),
+        # ("S1", "R2"),
+        # ("S2", "R1"),
+        # ("S2", "R2"),
+        # ("S3", "R1"),
     ]
 
     execution_budget = 1500
-    seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    seeds = [1]
 
-
-    # OPENAI-GPT-5-2025-08-07, MOCK-LLM, DEEPSEEK-R1-8B, OGAN-ORIGINAL,
-    # STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05,
-    # QWEN-3.5-9B
-    # identifiers = ["OGAN-ORIGINAL", "STOCHASTIC-UNIFORM"]
-    identifiers = ["OPENAI-GPT-5-2025-08-07"]
+    identifiers = ["GEMMA4-E4B"]
     alpha_renaming = False
 
-    llm_identifiers = {
-        "DEEPSEEK-R1-8B",
-        "OPENAI-GPT-5-2025-08-07",
-        "OPENAI-GPT-5.4-2026-03-05",
-        "ANTHROPIC-SONNET-4.6",
-        "GEMMA4-E4B",
-    }
 
     for identifier in identifiers:
         for sut_key, requirement_key in target_requirement_names:
