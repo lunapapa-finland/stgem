@@ -1,6 +1,6 @@
 import os
 import random
-import hashlib 
+
 import numpy as np
 import torch
 
@@ -25,19 +25,9 @@ class RandomNumberGenerator:
         self.rng_torch = torch.Generator()
         self.rng_torch.manual_seed(self.seed)
 
-        # Dedicated substream for arm selection (categorical draws)
-        self.rng_selector = random.Random(self._derive_seed("selector")) 
-
-
         # Notice that making Pytorch deterministic makes it slower.
         torch.use_deterministic_algorithms(mode=True)
         os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
-
-    # NEW: deterministic seed derivation per substream name
-    def _derive_seed(self, name: str) -> int:
-        h = hashlib.sha256(f"{self.seed}:{name}".encode()).digest()
-        # fit into python's 64-bit-ish int range; fine for random.Random
-        return int.from_bytes(h[:8], "big") & 0x7FFFFFFFFFFFFFFF
 
     def get_rng(self, rng_id):
         match rng_id.lower():
@@ -47,8 +37,6 @@ class RandomNumberGenerator:
                 rng = self.rng_numpy
             case "torch":
                 rng = self.rng_torch
-            case "selector":                  
-                rng = self.rng_selector
             case _:
                 raise ValueError(f"Unknown random number generator id '{rng_id}'.")
 
@@ -61,16 +49,14 @@ class RandomNumberGenerator:
             "state_python": self.rng_python.getstate(),
             "state_numpy": self.rng_numpy.__getstate__(),
             "state_torch": self.rng_torch.get_state(),
-            "state_selector": self.rng_selector.getstate(),
         }
 
     def get_state(self):
         state_python = self.rng_python.getstate()
         state_numpy = self.rng_numpy.__getstate__()
         state_torch = self.rng_torch.get_state()
-        state_selector = self.rng_selector.getstate()
 
-        return (state_python, state_numpy, state_torch, state_selector)
+        return (state_python, state_numpy, state_torch)
 
     def __setstate__(self, state):
         # This method is used for de-serialization
@@ -79,15 +65,11 @@ class RandomNumberGenerator:
         self.rng_python.setstate(state["state_python"])
         self.rng_numpy.__setstate__(state["state_numpy"])
         self.rng_torch.set_state(state["state_torch"])
-        sel_state = state.get("state_selector")
-        if sel_state is not None:
-            self.rng_selector.setstate(sel_state)
 
     def set_state(self, state):
         self.rng_python.setstate(state[0])
         self.rng_numpy.__setstate__(state[1])
         self.rng_torch.set_state(state[2])
-        self.rng_selector.setstate(state[3])
 
     def set_torch_global_rng_from(self):
         """Save the current Pytorch global RNG state and set the global RNG
