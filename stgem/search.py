@@ -139,8 +139,8 @@ class SearchSpace:
             def _max(x):
                 return max(x) if not np.isscalar(x) else x
 
-            # assert _min(input_array) >= -1 and _max(input_array) <= 1 and \
-            #        _min(output) >= 0 and _max(output <= 1)
+            assert _min(input_array) >= -1 and _max(input_array) <= 1 and \
+                   _min(output) >= 0 and _max(output <= 1)
         self.I = np.append(self.I, [input_array], axis=0)  # noqa: E741
         if np.isscalar(output):
             self.O = np.append(self.O, [[output]], axis=0)  # noqa: E741

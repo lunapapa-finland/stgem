@@ -15,8 +15,8 @@ from stgem.testsuitegenerator.ogan import OGAN, OGAN_Model
 from stgem.testsuitegenerator.ogan import get_parameters as get_OGAN_parameters
 from stgem.testsuitegenerator.wogan import WOGAN, WOGAN_Model
 from stgem.testsuitegenerator.wogan import get_parameters as get_WOGAN_parameters
-# from stgem.testgenerator.llm import LLM_Generator, LLM_Client
-from stgem.testsuitegenerator.parameters import get_LLM_parameters
+
+
 
 def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> TestGenerator:
     """Converts a string into a test generator based on some default settings.
@@ -70,12 +70,6 @@ def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> T
             generator_parameters = parameters["generator_parameters"]
             model_parameters = parameters["model_parameters"]
             generator = WOGAN(parameters=generator_parameters, models=WOGAN_Model(model_parameters))
-        # case "LLM":
-        #     parameters = get_LLM_parameters("default", 300)
-        #     generator_parameters = parameters["generator_parameters"]
-        #     model_parameters = parameters["model_parameters"]
-        #     client_parameters = parameters["client_parameters"]
-        #     generator = LLM_Generator(parameters=generator_parameters, models=LLM_Model(model_parameters), client=LLM_Client(client_parameters))
         case _:
             raise ValueError(f"Unknown generator '{generator}'.")
 
@@ -243,10 +237,7 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
     )
 
     start = time.time()
-    telemetry = getattr(tsg, "telemetry", None)
-    run_id = getattr(telemetry, "run_id", None)
-    run_suffix = f" [run_id={run_id}]" if run_id else ""
-    print(f"\nAttempting to falsify {formula} using {tsg}{run_suffix} ")
+    print(f"\nAttempting to falsify {formula} using {tsg} ")
     results = run(tsg, checkpoint_name=checkpoint_name)
     end = time.time()
 
