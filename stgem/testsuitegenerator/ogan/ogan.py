@@ -18,6 +18,14 @@ from stgem.testgenerator.random import RandomGenerator, Uniform, LHS
 from stgem.testsuitegenerator import TestSuiteGenerator, ExploreExploitOneGoal
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters as get_parameters
 from stgem.features import PiecewiseConstantSignal, Real
+from stgem.testsuitegenerator.parameters import get_LLM_parameters
+
+_LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
+STATUS_BUDGET_EXHAUSTED = _LLM_CONSTANTS["STATUS_BUDGET_EXHAUSTED"]
+STATUS_FALSIFIED = _LLM_CONSTANTS["STATUS_FALSIFIED"]
+STATUS_INTERACTION_FAILURE = _LLM_CONSTANTS["STATUS_INTERACTION_FAILURE"]
+STATUS_RUNNING = _LLM_CONSTANTS["STATUS_RUNNING"]
+
 
 class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
     """Implements the OGAN test suite generator as described in the paper

@@ -554,7 +554,7 @@ def test_synthetic_benchmarks_sota():
     execution_budget = 1500
     seeds = [1]
 
-    identifiers = ["GEMMA4-E4B"]
+    identifiers = ["OGAN-ORIGINAL"]
     alpha_renaming = False
 
 

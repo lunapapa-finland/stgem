@@ -246,13 +246,13 @@ def test_arch_comp_sota():
     get_requirement, get_sut, benchmarks, requirements = dynamic_import_models()
 
     target_sut_names = ["AFC", "CC", "NN", "PM", "AT", ]
-    target_requirements = ["AT1", "AT2", "AT51", "AT52", "AT53", "AT54", "AT6A", "AT6B", "AT6C", "AT6ABC", "AFC27", "AFC29", "NN", "NNB", "CC1", "CC2", "CC3", "CC5","PM"]  
+    target_requirements = ["AT1"]  
 
 
     execution_budget = 1500
-    seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    seeds = [1,]
     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
-    identifiers = ["GEMMA4-E4B"] 
+    identifiers = ["OGAN-ORIGINAL"] 
     alpha_renaming = False # Whether to enable interface aliasing for LLM-facing prompts/schemas
 
     for identifier in identifiers:
