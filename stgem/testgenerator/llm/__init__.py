@@ -1,4 +1,7 @@
-from .llmgenerator import LLM_as_Generator
-from .default_client import LLM_Client
+"""LLM test generator package.
 
-LLM_Generator = LLM_as_Generator
+Legacy exports are intentionally omitted to avoid importing deprecated modules
+at package import time.
+"""
+
+__all__: list[str] = []

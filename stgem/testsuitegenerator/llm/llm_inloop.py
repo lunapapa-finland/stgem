@@ -398,39 +398,6 @@ class LLMInLoop:
 
         return accepted, rejected, meta, proposer, draw
 
-    def _act(self, plan: list[dict[str, Any]], budget: int, evaluate: Callable[[dict[str, Any]], float]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
-        executed: list[dict[str, Any]] = []
-        unexecuted: list[dict[str, Any]] = []
-        status = STATUS_RUNNING
-
-        for cand in plan:
-            if len(self.history) + len(executed) >= budget:
-                status = STATUS_BUDGET_EXHAUSTED
-                unexecuted = plan[len(executed) :]
-                break
-
-            robustness = float(evaluate(cand))
-            entry = {
-                "k": len(self.history) + len(executed) + 1,
-                "input": cand.get("input"),
-                "rho": robustness,
-                "lineage_step": cand.get("lineage_step", 0),
-                "reason": cand.get("reason", ""),
-                "proposer": cand.get("proposer", ""),
-                "metadata": cand.get("metadata", {}),
-                "batch_id": cand.get("batch_id"),
-                "proposal_idx": cand.get("proposal_idx"),
-                "est_r": cand.get("est_r"),
-            }
-            executed.append(entry)
-
-            if robustness <= 0.0:
-                status = STATUS_FALSIFIED
-                unexecuted = plan[len(executed) :]
-                break
-
-        return executed, unexecuted, status
-
     def _observe(self, proposer: str, executed: list[dict[str, Any]]) -> float:
         if not executed:
             return 0.0
@@ -712,68 +679,6 @@ class LLMInLoop:
         if self.status != STATUS_RUNNING:
             self._emit_lineage_once()
             self._write_evidence_bundle(self.status, unexecuted_plan)
-
-    def run(self, evaluate: Callable[[dict[str, Any]], float]) -> list[dict[str, Any]]:
-        budget = int(self.parameters.get("execution_budget", DEFAULT_LOOP_PARAMETERS.get("execution_budget", 1)))
-        results: list[dict[str, Any]] = []
-        final_unexecuted: list[dict[str, Any]] = []
-
-        while len(self.history) < budget and self.status == STATUS_RUNNING:
-            self._rehydrate_from_ledger()
-            q_before = self.q_l
-            accepted, rejected, meta, proposer, draw = self._reason(budget - len(self.history))
-
-            if not accepted:
-                self.status = STATUS_INTERACTION_FAILURE
-                self._log_iteration(
-                    proposer=proposer,
-                    draw=draw,
-                    q_before=q_before,
-                    q_after=self.q_l,
-                    accepted=[],
-                    rejected=rejected,
-                    executed=[],
-                    unexecuted_plan=[],
-                    reward=0.0,
-                    meta=meta,
-                    status=self.status,
-                    budget_remaining=budget - len(self.history),
-                )
-                break
-
-            executed, unexecuted_plan, status = self._act(accepted, budget, evaluate)
-            final_unexecuted = unexecuted_plan
-            self.history.extend(executed)
-            reward = self._observe(proposer, executed)
-            results.extend(executed)
-
-            self.status = status if status != STATUS_RUNNING else self.status
-            self._log_iteration(
-                proposer=proposer,
-                draw=draw,
-                q_before=q_before,
-                q_after=self.q_l,
-                accepted=accepted,
-                rejected=rejected,
-                executed=executed,
-                unexecuted_plan=unexecuted_plan,
-                reward=reward,
-                meta=meta,
-                status=self.status,
-                budget_remaining=budget - len(self.history),
-            )
-
-            if self.status != STATUS_RUNNING:
-                break
-
-            self.iteration += 1
-
-        if len(self.history) >= budget and self.status == STATUS_RUNNING:
-            self.status = STATUS_BUDGET_EXHAUSTED
-
-        self._emit_lineage_once()
-        self._write_evidence_bundle(self.status, final_unexecuted)
-        return results
 
     def _write_llm_interactions_file(
         self,

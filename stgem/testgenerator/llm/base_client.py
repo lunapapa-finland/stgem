@@ -9,8 +9,6 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any
-
-from stgem.testgenerator.llm.promptbuilder import PromptBuilder
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem.util import merge_dictionary
 
@@ -27,7 +25,7 @@ class LLMClientBase:
         if parameters is None:
             parameters = get_parameters("default")["client_parameters"]
         self.parameters = merge_dictionary(parameters, self.default_parameters)
-        self.prompt_builder: PromptBuilder | None = None
+        self.prompt_builder: Any | None = None
         self._interaction_id = 0
         self.inputs: dict[str, Any] | None = None
         self.outputs: dict[str, Any] | None = None
@@ -40,7 +38,7 @@ class LLMClientBase:
 
     def setup(
         self,
-        prompt_builder: PromptBuilder | None = None,
+        prompt_builder: Any | None = None,
         input_features: dict[str, Any] | None = None,
         output_features: dict[str, Any] | None = None,
     ) -> None:
