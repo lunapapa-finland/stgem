@@ -1,7 +1,4 @@
 from stgem import config
-from stgem import logging
-import os
-import math
 
 def get_DIFFUSION_parameters(identifier, execution_budget=None, network_type="convolution"):  # pylint: disable=too-many-locals
     """Returns preset Diffusion test suite generator parameters according to
