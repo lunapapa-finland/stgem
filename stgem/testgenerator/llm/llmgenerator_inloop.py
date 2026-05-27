@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Iterable, Tuple
 
-from stgem.testsuitegenerator.inloop.ledger import Ledger
-from stgem.testsuitegenerator.inloop.utils import GATE_PASS, compute_batch_size, gate_candidate, stable_hash
+from stgem.testsuitegenerator.llm.utils import Ledger, GATE_PASS, compute_batch_size, gate_candidate, stable_hash
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testgenerator.llm.clients.mock_inloop import LLMClientInLoopMock
 from stgem.testgenerator.llm.clients.real_inloop import LLMClientInLoopReal
@@ -27,13 +26,6 @@ def _make_client(params: dict[str, Any]):
         from stgem.testgenerator.llm.clients.ollama_env import LLMClientInLoopOllamaEnv
 
         return LLMClientInLoopOllamaEnv(params)
-    if model_type == "replay":
-        from stgem.testsuitegenerator.inloop.replay_client import ReplayLLMClient
-
-        path = params.get("ledger_path")
-        if not path:
-            raise ValueError("ledger_path is required for replay client")
-        return ReplayLLMClient(path, parameters=params)
     raise ValueError(f"Unknown in-loop model_type '{model_type}'.")
 
 

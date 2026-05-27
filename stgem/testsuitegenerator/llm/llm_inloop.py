@@ -12,8 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 from datetime import datetime, timezone
 
-from stgem.testsuitegenerator.inloop.ledger import Ledger
-from stgem.testsuitegenerator.inloop.utils import compute_batch_size, gate_candidate, stable_hash, GATE_PASS
+from stgem.testsuitegenerator.llm.utils import Ledger, compute_batch_size, gate_candidate, stable_hash, GATE_PASS
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testgenerator.llm.llmgenerator_inloop import LLMGeneratorInLoop
 from stgem.testgenerator.llm.openai_response_parser import OpenAIResponseParser

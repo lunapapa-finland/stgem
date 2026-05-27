@@ -12,7 +12,7 @@ from stgem.testsuitegenerator.llm import LLM_TestSuiteGeneratorInLoop
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
-from stgem.testsuitegenerator.inloop import (
+from stgem.testsuitegenerator.llm import (
     build_parent_map,
     compute_depths,
     critical_path,

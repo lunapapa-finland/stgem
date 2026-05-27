@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable, List, Tuple
 
-from stgem.testsuitegenerator.inloop.utils import (
+from stgem.testsuitegenerator.llm.utils import (
     rough_token_length,
     truncate_prompt_to_budget,
     truncate_history_for_prompt,
