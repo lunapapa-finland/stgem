@@ -1,19 +1,19 @@
-"""Mock multi-candidate client for the in-loop path."""
+"""Mock client for LLM generation."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
-from stgem.testgenerator.llm.base_client import LLMClientBase
+from stgem.testgenerator.llm.clients.base import LLMClientBase
 
 
-class LLMClientInLoopMock(LLMClientBase):
+class LLMClientMock(LLMClientBase):
     """Deterministic mock client that emits multiple candidates per prompt."""
 
     default_parameters = {
         "model_type": "mock",
-        "model": "mock_inloop",
+        "model": "mock",
         "max_candidates": 1,
     }
 
@@ -50,4 +50,4 @@ class LLMClientInLoopMock(LLMClientBase):
         return json.dumps(candidates, ensure_ascii=False)
 
 
-__all__ = ["LLMClientInLoopMock"]
+__all__ = ["LLMClientMock"]

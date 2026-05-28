@@ -1,7 +1,7 @@
-from .llm_inloop import LLMInLoop
-from .llm_inloop_tsg import LLM_TestSuiteGeneratorInLoop
-from .utils import (
-    Ledger,
+from .llm_loop import LLMLoop
+from .llm_tsg import LLMTestSuiteGenerator
+from .utils import Ledger
+from .reporting import (
     build_parent_map,
     compute_depths,
     critical_path,
@@ -11,8 +11,8 @@ from .utils import (
 )
 
 __all__ = [
-    "LLM_TestSuiteGeneratorInLoop",
-    "LLMInLoop",
+    "LLMTestSuiteGenerator",
+    "LLMLoop",
     "Ledger",
     "build_parent_map",
     "compute_depths",

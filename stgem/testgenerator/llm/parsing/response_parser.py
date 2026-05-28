@@ -1,25 +1,13 @@
+"""Response parsing and schema validation for LLM candidates."""
+
+from __future__ import annotations
+
 import json
 from collections.abc import Iterable
 from functools import lru_cache
 from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, conlist, create_model, model_validator
-
-
-class Strategy(BaseModel):
-    model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
-
-    index: int | None = Field(default=None, ge=0)
-    strategy: str = Field(..., min_length=1)
-    title: str | None = None
-    rationale: str | None = None
-
-
-class Strategies(BaseModel):
-    model_config = ConfigDict(extra="forbid", json_schema_extra={"additionalProperties": False})
-
-    strategies: list[Strategy] = Field(default_factory=list)
-
 
 
 class Candidate(BaseModel):
@@ -44,8 +32,8 @@ class Candidate(BaseModel):
         return {name: [float(x) for x in values] for name, values in data.items()}
 
 
-class OpenAIResponseParser:
-    """Utility wrapper around the OpenAI Responses payload format."""
+class CandidateResponseParser:
+    """Utility wrapper around model response payloads."""
 
     _REFUSAL_STATUSES = {"failed", "refused", "cancelled", "canceled"}
 
@@ -54,8 +42,7 @@ class OpenAIResponseParser:
         prompt_type: str,
         inputs: dict[str, dict[str, Any]] | None = None,
     ) -> type[BaseModel]:
-        if prompt_type == "training":
-            return Strategies
+        del prompt_type
         return self._candidate_model_for_inputs(inputs)
 
     @staticmethod
@@ -284,62 +271,6 @@ class OpenAIResponseParser:
                         return str(refusal)
         return None
 
-    def _normalize_training_payload(self, payload: Any) -> dict[str, str]:
-        strategies: list[Strategy] = []
-
-        def coerce_strategy(item: Any) -> Strategy | None:
-            if item is None:
-                return None
-            if isinstance(item, Strategy):
-                return item
-            if hasattr(item, "model_dump"):
-                item = item.model_dump()
-            if isinstance(item, dict):
-                try:
-                    return Strategy.model_validate(item)
-                except ValidationError:
-                    if "strategy" in item and isinstance(item["strategy"], str):
-                        return Strategy(
-                            index=item.get("index"),
-                            strategy=item["strategy"],
-                            title=item.get("title"),
-                            rationale=item.get("rationale"),
-                        )
-            return None
-
-        if isinstance(payload, Strategies):
-            strategies = payload.strategies
-        elif isinstance(payload, Strategy):
-            strategies = [payload]
-        elif isinstance(payload, (list, tuple, set)):
-            strategies = [s for s in (coerce_strategy(item) for item in payload) if s]
-        elif hasattr(payload, "model_dump"):
-            return self._normalize_training_payload(payload.model_dump())
-        elif isinstance(payload, dict):
-            if "strategies" in payload:
-                return self._normalize_training_payload(payload.get("strategies"))
-            textual = {k: v for k, v in payload.items() if isinstance(v, str) and k.startswith("strategy")}
-            if textual:
-                return textual
-        else:
-            raise RuntimeError("Unsupported training payload returned by model.")
-
-        strategies = [s for s in strategies if s and s.strategy and s.strategy.strip()]
-        if not strategies:
-            raise RuntimeError("LLM response did not include any training strategies.")
-
-        normalized: dict[str, str] = {}
-        used_keys: set[str] = set()
-        for idx, strat in enumerate(strategies, start=1):
-            key_idx = strat.index if strat.index and strat.index > 0 else idx
-            key = f"strategy{key_idx}"
-            while key in used_keys:
-                key_idx += 1
-                key = f"strategy{key_idx}"
-            normalized[key] = strat.strategy.strip()
-            used_keys.add(key)
-        return normalized
-
     def _coerce_candidate(
         self,
         payload: Any,
@@ -426,13 +357,10 @@ class OpenAIResponseParser:
             return None, metadata, "OpenAI response did not contain a parsed payload."
 
         try:
-            if prompt_type == "training":
-                normalized = self._normalize_training_payload(parsed_payload)
-            else:
-                normalized = self._normalize_generation_payload(parsed_payload, inputs)
-                if normalized is None:
-                    metadata = self._extract_response_metadata(resp)
-                    return None, metadata, "OpenAI response candidate payload was invalid."
+            normalized = self._normalize_generation_payload(parsed_payload, inputs)
+            if normalized is None:
+                metadata = self._extract_response_metadata(resp)
+                return None, metadata, "OpenAI response candidate payload was invalid."
         except RuntimeError as exc:
             metadata = self._extract_response_metadata(resp)
             return None, metadata, str(exc)
@@ -440,3 +368,6 @@ class OpenAIResponseParser:
         content = json.dumps(normalized, ensure_ascii=False)
         metadata = self._extract_response_metadata(resp, text_override=content)
         return content, metadata, None
+
+
+__all__ = ["CandidateResponseParser"]

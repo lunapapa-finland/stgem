@@ -7,14 +7,14 @@ import re
 from pathlib import Path
 from typing import Any, Iterable, List, Tuple
 
-from stgem.testsuitegenerator.llm.utils import (
+from stgem.testgenerator.llm.core.prompt_utils import (
     rough_token_length,
     truncate_prompt_to_budget,
     truncate_history_for_prompt,
 )
 
 
-class PromptBuilderInLoop:
+class PromptBuilder:
     def __init__(self, parameters: dict[str, Any]) -> None:
         self.parameters = parameters
         self.run_id: str | None = None
@@ -70,7 +70,7 @@ class PromptBuilderInLoop:
         return mapped
 
     def _load_template(self) -> None:
-        template_path = self.parameters.get("prompt_template_path") or "stgem/testgenerator/llm/inloop_template/inloop_prompt_builder.yaml"
+        template_path = self.parameters.get("prompt_template_path") or "stgem/testgenerator/llm/templates/llm_prompt_builder.yaml"
         try:
             text = Path(template_path).read_text(encoding="utf-8")
         except OSError:
@@ -182,3 +182,6 @@ class PromptBuilderInLoop:
         if rough_token_length(prompt) > max_tokens:
             prompt = truncate_prompt_to_budget(prompt, max_tokens)
         return prompt, list(sorted(set(allow_lineage)))
+
+
+__all__ = ["PromptBuilder"]

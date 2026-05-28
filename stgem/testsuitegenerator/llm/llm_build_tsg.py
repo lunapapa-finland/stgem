@@ -1,4 +1,4 @@
-from stgem.testsuitegenerator.llm import LLM_TestSuiteGeneratorInLoop
+from stgem.testsuitegenerator.llm import LLMTestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
@@ -25,7 +25,7 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
         tsg_parameters["scheduler"]["q_min"] = 1.0
         tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
         tsg_parameters["client_parameters"]["model_type"] = "mock"
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
 
     elif identifier == "DEEPSEEK-R1-8B":
         tsg_parameters["scheduler"]["q_min"] = 1.0
@@ -47,7 +47,7 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "ollama_debug_dump_raw_response": True,
             }
         )
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
     elif identifier == "GEMMA4-E4B":
         tsg_parameters["scheduler"]["q_min"] = 1.0
         tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
@@ -68,7 +68,7 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "ollama_debug_dump_raw_response": True,
             }
         )
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
     elif identifier == "OPENAI-GPT-5-2025-08-07":
         tsg_parameters["scheduler"]["q_min"] = 1.0
         tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
@@ -79,7 +79,7 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "max_tokens": 25000,
             }
         )
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
     elif identifier == "OPENAI-GPT-5.4-2026-03-05":
         tsg_parameters["scheduler"]["q_min"] = 1.0
         tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
@@ -90,7 +90,7 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "max_tokens": 25000,
             }
         )
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
     elif identifier == "ANTHROPIC-SONNET-4.6":
         tsg_parameters["scheduler"]["q_min"] = 1.0
         tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
@@ -101,13 +101,13 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "max_tokens": 25000,
             }
         )
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
 
     elif identifier == "STOCHASTIC-UNIFORM":
         tsg_parameters["scheduler"]["q_min"] = 0.0
         tsg_parameters["initial_weights"] = {"LLM": 0.0, "Stochastic": 1.0}
         tsg_parameters["client_parameters"]["model_type"] = "mock"
-        tsg = LLM_TestSuiteGeneratorInLoop(parameters=tsg_parameters)
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
 
     elif identifier == "OGAN-ORIGINAL":
         network_type = "dense"

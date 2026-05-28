@@ -5,14 +5,14 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from stgem.testgenerator.llm.clients.real_inloop import LLMClientInLoopReal
+from stgem.testgenerator.llm.clients.client_openai import LLMClientOpenAICompatible
 
 
-class LLMClientInLoopOpenAIEnv(LLMClientInLoopReal):
+class LLMClientOpenAIEnv(LLMClientOpenAICompatible):
     """OpenAI client variant that defaults to environment-based credentials."""
 
     default_parameters = {
-        **LLMClientInLoopReal.default_parameters,
+        **LLMClientOpenAICompatible.default_parameters,
         "model_type": "openai_env",
         "provider": "openai",
         "env_api_key_var": "OPENAI_API_KEY",
@@ -23,7 +23,7 @@ class LLMClientInLoopOpenAIEnv(LLMClientInLoopReal):
         try:
             import openai  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - optional dependency
-            raise RuntimeError("openai package is required for LLMClientInLoopOpenAIEnv") from exc
+            raise RuntimeError("openai package is required for LLMClientOpenAIEnv") from exc
 
         api_key = self.parameters.get("api_key") or os.getenv(self.parameters.get("env_api_key_var", "OPENAI_API_KEY"))
         if not api_key:
@@ -35,4 +35,4 @@ class LLMClientInLoopOpenAIEnv(LLMClientInLoopReal):
         return openai.OpenAI(api_key=api_key)
 
 
-__all__ = ["LLMClientInLoopOpenAIEnv"]
+__all__ = ["LLMClientOpenAIEnv"]

@@ -1,19 +1,19 @@
-"""Thin wrapper over OpenAI-compatible chat completions for in-loop usage."""
+"""OpenAI-compatible client used for LLM generation."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
-from stgem.testgenerator.llm.base_client import LLMClientBase
-from stgem.testgenerator.llm.clients.provider_adapters import (
+from stgem.testgenerator.llm.clients.base import LLMClientBase
+from stgem.testgenerator.llm.clients.adapters import (
     OpenAIProviderAdapter,
     OllamaProviderAdapter,
     ProviderAdapter,
 )
 
 
-class LLMClientInLoopReal(LLMClientBase):
+class LLMClientOpenAICompatible(LLMClientBase):
     """Call an OpenAI-compatible endpoint and return parsed candidates list."""
 
     default_parameters = {
@@ -30,7 +30,7 @@ class LLMClientInLoopReal(LLMClientBase):
         try:
             import openai  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - optional dependency
-            raise RuntimeError("openai package is required for LLMClientInLoopReal") from exc
+            raise RuntimeError("openai package is required for LLMClientOpenAICompatible") from exc
 
         api_key = self.parameters.get("api_key")
         base_url = self.parameters.get("base_url")
@@ -130,4 +130,4 @@ class LLMClientInLoopReal(LLMClientBase):
         return json.dumps(candidates, ensure_ascii=False)
 
 
-__all__ = ["LLMClientInLoopReal"]
+__all__ = ["LLMClientOpenAICompatible"]

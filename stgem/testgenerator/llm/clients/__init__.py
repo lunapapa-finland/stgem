@@ -1,14 +1,14 @@
-from .mock_inloop import LLMClientInLoopMock
-from .real_inloop import LLMClientInLoopReal
-from .openai_env import LLMClientInLoopOpenAIEnv
-from .ollama_env import LLMClientInLoopOllamaEnv
-from .provider_adapters import ProviderAdapter, OpenAIProviderAdapter, OllamaProviderAdapter
+from .client_mock import LLMClientMock
+from .client_openai import LLMClientOpenAICompatible
+from .openai_env import LLMClientOpenAIEnv
+from .ollama_env import LLMClientOllamaEnv
+from .adapters import ProviderAdapter, OpenAIProviderAdapter, OllamaProviderAdapter
 
 __all__ = [
-    "LLMClientInLoopMock",
-    "LLMClientInLoopReal",
-    "LLMClientInLoopOpenAIEnv",
-    "LLMClientInLoopOllamaEnv",
+    "LLMClientMock",
+    "LLMClientOpenAICompatible",
+    "LLMClientOpenAIEnv",
+    "LLMClientOllamaEnv",
     "ProviderAdapter",
     "OpenAIProviderAdapter",
     "OllamaProviderAdapter",

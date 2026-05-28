@@ -9,8 +9,10 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any
+
 from stgem.testsuitegenerator.parameters import get_LLM_parameters as get_parameters
 from stgem.util import merge_dictionary
+
 
 class LLMClientBase:
     """Base interface for LLM clients.
@@ -133,28 +135,6 @@ class LLMClientBase:
         raise NotImplementedError
 
     # Common helpers
-    def parse_generation_next_response(self, response: str) -> dict:
-        """Parse the generation-mode JSON payload produced by the LLM."""
-
-        try:
-            obj = json.loads(self._sanitize_model_json(response))
-        except json.JSONDecodeError as exc:
-            raise ValueError("Failed to parse generation next response: invalid JSON.") from exc
-        except Exception as exc:
-            raise ValueError("Failed to parse generation next response.") from exc
-
-        if not isinstance(obj, dict):
-            raise ValueError("Response JSON must be a dictionary.")
-
-        expected_keys = {"input", "est_r", "lineage_step", "reason"}
-        if set(obj.keys()) != expected_keys:
-            raise ValueError(
-                "Response JSON must contain exactly the keys: 'input', 'est_r', 'lineage_step', and 'reason'."
-            )
-
-        return obj
-
-
     def _log_interaction(
         self,
         prompt_type: str,
@@ -197,7 +177,9 @@ class LLMClientBase:
     def __getattr__(self, name):
         if name in self.__dict__:
             return self.__dict__.get(name)
-        elif "parameters" in self.__dict__ and name in self.parameters:
+        if "parameters" in self.__dict__ and name in self.parameters:
             return self.parameters.get(name)
-        else:
-            raise AttributeError(name)
+        raise AttributeError(name)
+
+
+__all__ = ["LLMClientBase"]

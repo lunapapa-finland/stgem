@@ -1,8 +1,4 @@
-"""Provider adapter layer for OpenAI-compatible in-loop clients.
-
-This module centralizes provider-specific request shaping and fallback handling
-while keeping the in-loop generation pipeline provider-agnostic.
-"""
+"""Provider adapter layer for OpenAI-compatible clients."""
 
 from __future__ import annotations
 
@@ -225,31 +221,6 @@ class OllamaProviderAdapter(OpenAIProviderAdapter):
     @property
     def name(self) -> str:
         return "ollama"
-
-    @staticmethod
-    def _build_response_format(parameters: dict[str, Any]) -> dict[str, Any]:
-        mode = str(parameters.get("ollama_response_format") or "json_object").strip().lower()
-        if mode != "json_schema":
-            return {"type": "json_object"}
-
-        log_path = parameters.get("log_jsonl_path")
-        if log_path:
-            schema_path = Path(str(log_path)).parent / "llm_request_schema.json"
-            if schema_path.exists():
-                try:
-                    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-                    if isinstance(schema, dict) and schema:
-                        return {
-                            "type": "json_schema",
-                            "json_schema": {
-                                "name": "stgem_candidate",
-                                "schema": schema,
-                            },
-                        }
-                except Exception:
-                    pass
-        # Fallback when schema is unavailable or invalid.
-        return {"type": "json_object"}
 
     @staticmethod
     def _build_native_format(parameters: dict[str, Any], requested_batch_size: int = 1) -> str | dict[str, Any]:

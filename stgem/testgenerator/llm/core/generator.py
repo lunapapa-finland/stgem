@@ -5,45 +5,35 @@ from __future__ import annotations
 import json
 from typing import Any, Iterable, Tuple
 
-from stgem.testsuitegenerator.llm.utils import Ledger, GATE_PASS, compute_batch_size, gate_candidate, stable_hash
+from stgem.testgenerator import TestGenerator
+from stgem.testgenerator.llm.core.gating import (
+    GATE_PASS,
+    build_history_index,
+    compute_batch_size,
+    gate_candidate,
+    stable_hash,
+)
+from stgem.testgenerator.llm.core.prompt_builder import PromptBuilder
+from stgem.testgenerator.llm.clients.factory import make_client
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
-from stgem.testgenerator.llm.clients.mock_inloop import LLMClientInLoopMock
-from stgem.testgenerator.llm.clients.real_inloop import LLMClientInLoopReal
-from stgem.testgenerator.llm.promptbuilder_inloop import PromptBuilderInLoop
 
 
-def _make_client(params: dict[str, Any]):
-    model_type = (params or {}).get("model_type", "mock").lower()
-    if model_type == "mock":
-        return LLMClientInLoopMock(params)
-    if model_type == "openai":
-        return LLMClientInLoopReal(params)
-    if model_type == "openai_env":
-        from stgem.testgenerator.llm.clients.openai_env import LLMClientInLoopOpenAIEnv
-
-        return LLMClientInLoopOpenAIEnv(params)
-    if model_type in {"ollama", "ollama_env", "deepseek_ollama", "deepseek-r1-ollama"}:
-        from stgem.testgenerator.llm.clients.ollama_env import LLMClientInLoopOllamaEnv
-
-        return LLMClientInLoopOllamaEnv(params)
-    raise ValueError(f"Unknown in-loop model_type '{model_type}'.")
-
-
-class LLMGeneratorInLoop:
+class LLMGenerator(TestGenerator):
     def __init__(
         self,
         generator_parameters: dict[str, Any] | None = None,
         client_parameters: dict[str, Any] | None = None,
         prompt_parameters: dict[str, Any] | None = None,
-        ledger: Ledger | None = None,
+        ledger: Any | None = None,
     ) -> None:
         defaults = get_LLM_parameters()
-        self.parameters = dict(generator_parameters or defaults)
+        effective_parameters = dict(generator_parameters or defaults)
+        super().__init__(models=None, parameters=effective_parameters)
         self.client_parameters = dict(client_parameters or defaults.get("client_parameters", {}))
         self.prompt_parameters = dict(prompt_parameters or defaults.get("prompt_parameters", {}))
 
-        self.prompt_builder = PromptBuilderInLoop(parameters=self.prompt_parameters)
-        self.client = _make_client(self.client_parameters)
+        self.prompt_builder = PromptBuilder(parameters=self.prompt_parameters)
+        self.client = make_client(self.client_parameters)
         self.ledger = ledger
         self.prompt_id = 0
 
@@ -171,8 +161,7 @@ class LLMGeneratorInLoop:
             max_candidates,
             prompt_id=self.prompt_id,
         )
-        history_hashes = {stable_hash(item.get("input")) for item in history}
-        history_inputs = [item for item in history if isinstance(item, dict)]
+        history_hashes, history_inputs = build_history_index(history)
         novelty_tol = float(self.parameters.get("novelty_tol", 0.0))
 
         llm_io: list[dict[str, Any]] = []
@@ -233,3 +222,6 @@ class LLMGeneratorInLoop:
 
         self.prompt_id += 1
         return accepted[:batch_size], rejected_all, meta
+
+
+__all__ = ["LLMGenerator"]

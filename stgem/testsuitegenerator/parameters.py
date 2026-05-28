@@ -566,7 +566,7 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
 
 
 def get_LLM_parameters(include_constants: bool = False):
-    """Return preset parameters for the in-loop LLM stack.
+    """Return preset parameters for the LLM stack.
 
     Set include_constants=True to also receive status strings and defaults.
     """
@@ -578,7 +578,7 @@ def get_LLM_parameters(include_constants: bool = False):
 
     default_client_parameters = {
         "model_type": "mock",
-        "model": "mock_inloop",
+        "model": "mock",
         "effort": "low",
         "request_timeout": 500,
     }

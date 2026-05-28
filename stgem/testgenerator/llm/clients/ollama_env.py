@@ -1,17 +1,17 @@
-"""Ollama-backed in-loop client using OpenAI-compatible chat completions."""
+"""Ollama-backed client using OpenAI-compatible chat completions."""
 
 from __future__ import annotations
 
 import os
 
-from stgem.testgenerator.llm.clients.real_inloop import LLMClientInLoopReal
+from stgem.testgenerator.llm.clients.client_openai import LLMClientOpenAICompatible
 
 
-class LLMClientInLoopOllamaEnv(LLMClientInLoopReal):
-    """Local Ollama client variant for in-loop generation."""
+class LLMClientOllamaEnv(LLMClientOpenAICompatible):
+    """Local Ollama client variant for LLM generation."""
 
     default_parameters = {
-        **LLMClientInLoopReal.default_parameters,
+        **LLMClientOpenAICompatible.default_parameters,
         "model_type": "ollama_env",
         "provider": "ollama",
         "model": "deepseek-r1:1.5b",
@@ -25,7 +25,7 @@ class LLMClientInLoopOllamaEnv(LLMClientInLoopReal):
         try:
             import openai  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - optional dependency
-            raise RuntimeError("openai package is required for LLMClientInLoopOllamaEnv") from exc
+            raise RuntimeError("openai package is required for LLMClientOllamaEnv") from exc
 
         api_key = self.parameters.get("api_key") or "ollama"
         base_url = self.parameters.get("base_url") or os.getenv(self.parameters.get("env_base_url_var", "OLLAMA_BASE_URL"))
@@ -34,4 +34,4 @@ class LLMClientInLoopOllamaEnv(LLMClientInLoopReal):
         return openai.OpenAI(api_key=api_key, base_url=base_url)
 
 
-__all__ = ["LLMClientInLoopOllamaEnv"]
+__all__ = ["LLMClientOllamaEnv"]

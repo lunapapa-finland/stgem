@@ -1,4 +1,4 @@
-"""Draft-compliant REASON–ACT–OBSERVE loop for LLM-in-the-loop falsification."""
+"""Draft-compliant REASON–ACT–OBSERVE loop for LLM falsification."""
 
 from __future__ import annotations
 
@@ -12,10 +12,17 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 from datetime import datetime, timezone
 
-from stgem.testsuitegenerator.llm.utils import Ledger, compute_batch_size, gate_candidate, stable_hash, GATE_PASS
+from stgem.testsuitegenerator.llm.utils import Ledger
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
-from stgem.testgenerator.llm.llmgenerator_inloop import LLMGeneratorInLoop
-from stgem.testgenerator.llm.openai_response_parser import OpenAIResponseParser
+from stgem.testgenerator.llm.core.gating import (
+    GATE_PASS,
+    build_history_index,
+    compute_batch_size,
+    gate_candidate,
+)
+from stgem.testgenerator.llm.core.generator import LLMGenerator
+from stgem.testgenerator.llm.parsing.response_parser import CandidateResponseParser
+from stgem.testsuitegenerator.llm.scheduler import Scheduler
 
 _LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
 STATUS_RUNNING = _LLM_CONSTANTS["STATUS_RUNNING"]
@@ -24,7 +31,7 @@ STATUS_BUDGET_EXHAUSTED = _LLM_CONSTANTS["STATUS_BUDGET_EXHAUSTED"]
 STATUS_INTERACTION_FAILURE = _LLM_CONSTANTS["STATUS_INTERACTION_FAILURE"]
 
 
-class LLMInLoop:
+class LLMLoop:
     def __init__(
         self,
         parameters: dict[str, Any] | None = None,
@@ -58,7 +65,7 @@ class LLMInLoop:
             self.parameters["run_id"] = self.run_uuid
 
         self.run_dir = base_dir / self.run_uuid
-        ledger_path = ledger_path or self.run_dir / "llm_inloop_ledger.jsonl"
+        ledger_path = ledger_path or self.run_dir / "llm_ledger.jsonl"
         self.ledger = Ledger(ledger_path)
 
         if resume_enabled and self.ledger.path.exists():
@@ -85,7 +92,7 @@ class LLMInLoop:
         )
         self.parameters["client_parameters"] = client_params
 
-        self.generator = LLMGeneratorInLoop(
+        self.generator = LLMGenerator(
             generator_parameters=self.parameters,
             client_parameters=self.parameters.get("client_parameters"),
             prompt_parameters=self.parameters.get("prompt_parameters"),
@@ -94,14 +101,18 @@ class LLMInLoop:
 
         self.history: list[dict[str, Any]] = []
         default_weights = {"LLM": 1.0, "Stochastic": 1.0}
-        self.weights = dict(self.parameters.get("initial_weights", default_weights))
+        scheduler_cfg = self.parameters.get("scheduler", {})
+        self.scheduler = Scheduler(
+            initial_weights=self.parameters.get("initial_weights", default_weights),
+            q_min=scheduler_cfg.get("q_min", llm_constants["DEFAULT_SCHEDULER"].get("q_min", 0.1)),
+            eta=scheduler_cfg.get("eta", 0.3),
+        )
+        self.weights = dict(self.scheduler.weights)
+        self.q_l = float(self.scheduler.q_l)
         self.rng = random.Random(int(self.parameters.get("seed", 1234)))
         self.status = STATUS_RUNNING
         self.iteration = 1
         self._pending_reason: dict[str, Any] | None = None
-
-        q_min = float(self.parameters.get("scheduler", {}).get("q_min", llm_constants["DEFAULT_SCHEDULER"].get("q_min", 0.1)))
-        self.q_l = q_min + (1 - q_min) * (self.weights["LLM"] / (self.weights["LLM"] + self.weights["Stochastic"]))
 
         self.input_features: dict[str, Any] = {}
         self.output_features: dict[str, Any] = {}
@@ -170,14 +181,8 @@ class LLMInLoop:
 
             last_iter = iterations[-1]
             weights = last_iter.get("weights") or {}
-            if weights:
-                self.weights = dict(weights)
             q_after = last_iter.get("q_l_after") or last_iter.get("q_l")
-            if q_after is not None:
-                try:
-                    self.q_l = float(q_after)
-                except Exception:
-                    pass
+            self._set_scheduler_state(weights, q_after)
             self.iteration = int(last_iter.get("iteration", 0)) + 1
             self.status = last_iter.get("status", self.status)
 
@@ -226,14 +231,8 @@ class LLMInLoop:
 
             last_iter = iterations[-1]
             weights = last_iter.get("weights") or {}
-            if weights:
-                self.weights = dict(weights)
             q_after = last_iter.get("q_l_after") or last_iter.get("q_l")
-            if q_after is not None:
-                try:
-                    self.q_l = float(q_after)
-                except Exception:
-                    pass
+            self._set_scheduler_state(weights, q_after)
             self.iteration = int(last_iter.get("iteration", 0)) + 1
             self.status = last_iter.get("status", self.status)
 
@@ -323,8 +322,7 @@ class LLMInLoop:
             "metadata": {},
         }
 
-        history_hashes = {stable_hash(item.get("input")) for item in self.history if isinstance(item, dict)}
-        history_inputs = [item for item in self.history if isinstance(item, dict)]
+        history_hashes, history_inputs = build_history_index(self.history)
         novelty_tol = float(self.parameters.get("novelty_tol", 0.0))
         normalized, outcome = gate_candidate(
             cand,
@@ -347,24 +345,22 @@ class LLMInLoop:
 
         return accepted, rejected, {"prompt_id": None, "batch_size": 1, "allow_lineage": allow_lineage or [0], "llm_io": [], "gate_outcomes": gate_outcomes}
 
-    def _update_scheduler(self, proposer: str, reward: float) -> None:
-        eta = float(self.parameters.get("scheduler", {}).get("eta", 0.3))
-        prev = self.weights.get(proposer, 1.0)
-        self.weights[proposer] = prev * math.exp(eta * reward)
-        q_min = float(
-            self.parameters.get("scheduler", {}).get(
-                "q_min",
-                _LLM_CONSTANTS["DEFAULT_SCHEDULER"].get("q_min", 0.1),
-            )
-        )
-        w_l = self.weights.get("LLM", 1.0)
-        w_s = self.weights.get("Stochastic", 1.0)
-        self.q_l = q_min + (1 - q_min) * (w_l / (w_l + w_s))
+    def _set_scheduler_state(self, weights: dict[str, Any] | None, q_val: Any | None) -> None:
+        if weights:
+            self.scheduler.weights = dict(weights)
+        if q_val is not None:
+            try:
+                self.scheduler.q_l = float(q_val)
+            except Exception:
+                self.scheduler.q_l = float(self.scheduler.compute_q_l())
+        else:
+            self.scheduler.q_l = float(self.scheduler.compute_q_l())
+        self.weights = dict(self.scheduler.weights)
+        self.q_l = float(self.scheduler.q_l)
 
     def _reason(self, budget_remaining: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, float]:
         allow_features = list(self.input_features.keys())
-        draw = self.rng.random()
-        proposer = "LLM" if draw <= self.q_l else "Stochastic"
+        proposer, draw = self.scheduler.choose(self.rng)
 
         if proposer == "LLM":
             accepted, rejected, meta = self.generator.generate_candidates(
@@ -407,7 +403,9 @@ class LLMInLoop:
         if not executed:
             return 0.0
         reward = sum(1.0 - float(item.get("rho", 1.0)) for item in executed) / len(executed)
-        self._update_scheduler(proposer, reward)
+        self.scheduler.update(proposer, reward)
+        self.weights = dict(self.scheduler.weights)
+        self.q_l = float(self.scheduler.q_l)
         return reward
 
     def _emit_lineage_once(self) -> None:
@@ -421,7 +419,7 @@ class LLMInLoop:
     def _write_schemas(self) -> None:
         """Persist gate/request schemas in the run directory for audit/replay."""
         try:
-            parser = OpenAIResponseParser()
+            parser = CandidateResponseParser()
             candidate_model = parser.response_model("act", inputs=self.generator.input_features)
             schema = candidate_model.model_json_schema()
         except Exception:

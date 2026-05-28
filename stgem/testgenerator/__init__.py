@@ -70,7 +70,7 @@ class TestGenerator:
     def get_models(self):
         return self.models
 
-    def train(self, I: np.array, O: np.array, remaining: float = 1.0):
+    def train(self, I: np.array, O: np.array, remaining: float = 1.0, **kwargs):
         raise NotImplementedError
 
     def train_on_search_space(self, remaining: float = 1.0):

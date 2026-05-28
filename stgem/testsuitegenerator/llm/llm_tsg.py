@@ -1,4 +1,4 @@
-"""Test suite generator entrypoint for the in-loop LLM stack."""
+"""Test suite generator entrypoint for the LLM stack."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from stgem.monitor import Monitor
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 from stgem.testsuitegenerator import TestSuiteGenerator
-from stgem.testsuitegenerator.llm.llm_inloop import LLMInLoop
+from stgem.testsuitegenerator.llm.llm_loop import LLMLoop
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 _LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
@@ -118,8 +118,8 @@ def _build_interface_aliasing(
     return llm_input_features, llm_output_features, alias_bundle
 
 
-class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
-    """Thin adapter that evaluates LLMInLoop candidates on a SUT/goal."""
+class LLMTestSuiteGenerator(TestSuiteGenerator):
+    """Thin adapter that evaluates LLMLoop candidates on a SUT/goal."""
 
     default_parameters: dict[str, Any] = {}
 
@@ -136,7 +136,7 @@ class LLM_TestSuiteGeneratorInLoop(TestSuiteGenerator):
 
         super().__init__(sut=sut, goal=goal, limit=limit, parameters=parameters)
 
-        self.llm_loop = LLMInLoop(parameters=self.parameters)
+        self.llm_loop = LLMLoop(parameters=self.parameters)
         # Propagate resolved parameters (including run_uuid, client log paths) back to the TSG view
         self.parameters = self.llm_loop.parameters
         self.input_features: Dict[str, Dict[str, Any]] = {}

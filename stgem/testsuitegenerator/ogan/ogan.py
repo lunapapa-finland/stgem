@@ -62,7 +62,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
 
         self.robustness_threshold = 0.0
 
-        # OGAN run artifacts, aligned with the in-loop file layout.
+        # OGAN run artifacts, aligned with the LLM file layout.
         self.run_uuid = None
         self.run_dir = None
         self.ledger_path = None
@@ -134,7 +134,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.run_dir.mkdir(parents=True, exist_ok=True)
 
         self.telemetry = SimpleNamespace(run_id=self.run_uuid)
-        self.ledger_path = self.run_dir / "llm_inloop_ledger.jsonl"
+        self.ledger_path = self.run_dir / "llm_ledger.jsonl"
         self.projection_path = self.run_dir / "history.csv"
 
         constraint_schema = self._build_constraint_schema()
