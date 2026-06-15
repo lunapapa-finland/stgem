@@ -1,3 +1,5 @@
+import os
+
 from stgem.testsuitegenerator.llm import LLMTestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
@@ -9,6 +11,7 @@ llm_identifiers = {
     "OPENAI-GPT-5.4-2026-03-05",
     "ANTHROPIC-SONNET-4.6",
     "GEMMA4-E4B",
+    "OPENCODE-GPT-5.4-MINI",
 }
 
 def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
@@ -45,6 +48,23 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "ollama_response_format": "json_schema",
                 "ollama_think": False,
                 "ollama_debug_dump_raw_response": True,
+            }
+        )
+        tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
+
+    elif identifier == "OPENCODE-GPT-5.4-MINI":
+        tsg_parameters["scheduler"]["q_min"] = 1.0
+        tsg_parameters["initial_weights"] = {"LLM": 1.0, "Stochastic": 0.0}
+        tsg_parameters["client_parameters"].update(
+            {
+                "model_type": "openai_env",
+                "provider": "openai",
+                "model": "gpt-5.4-mini",
+                "base_url": "https://api.687786.xyz/v1",
+                "api_key": os.getenv("OPENAI_API_KEY"),
+                "default_headers": {"User-Agent": "STGEM/2.0"},
+                "max_tokens": 25000,
+                "request_timeout": 300,
             }
         )
         tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
