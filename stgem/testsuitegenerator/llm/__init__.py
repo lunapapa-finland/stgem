@@ -7,7 +7,6 @@ from .reporting import (
     critical_path,
     load_history,
     plot_lineage,
-    summarize,
 )
 
 __all__ = [
@@ -19,5 +18,4 @@ __all__ = [
     "critical_path",
     "load_history",
     "plot_lineage",
-    "summarize",
 ]

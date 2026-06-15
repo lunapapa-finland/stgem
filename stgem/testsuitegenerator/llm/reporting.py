@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
-from typing import Dict, Iterable, Set
+from typing import Dict, Set
 
 import matplotlib
 
@@ -243,40 +242,10 @@ def _hierarchy_layout(graph: nx.DiGraph) -> Dict[int, tuple[float, float]]:
     return positions
 
 
-def summarize(df: pd.DataFrame, critical: Iterable[int]) -> str:
-    rho_min = df["rho"].min(skipna=True)
-    rho_mean = df["rho"].mean(skipna=True)
-    size = len(df)
-    return f"rows={size} rho_min={rho_min} rho_mean={rho_mean} critical_len={len(list(critical))}"
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Plot lineage/critical path from history.csv")
-    parser.add_argument("history", type=Path, help="Path to history.csv")
-    parser.add_argument("--out", type=Path, default=None, help="Optional output image path (PNG)")
-    parser.add_argument("--dpi", type=int, default=150, help="Output resolution")
-    parser.add_argument("--show", action="store_true", help="Display the plot interactively")
-    args = parser.parse_args()
-
-    df = load_history(args.history)
-    parent_map = build_parent_map(df)
-    depths = compute_depths(parent_map)
-    crit = critical_path(df, parent_map)
-    saved = plot_lineage(df, parent_map, depths, crit, out_path=args.out, dpi=args.dpi, show=args.show)
-    print(summarize(df, crit))
-    if saved:
-        print(f"saved: {saved}")
-
-
-if __name__ == "__main__":
-    main()
-
-
 __all__ = [
     "build_parent_map",
     "compute_depths",
     "critical_path",
     "load_history",
     "plot_lineage",
-    "summarize",
 ]

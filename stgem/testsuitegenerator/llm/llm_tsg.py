@@ -217,15 +217,6 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
             except Exception:
                 return [arr]
 
-        def _coerce(obj):
-            if isinstance(obj, (str, int, float, bool)) or obj is None:
-                return obj
-            if isinstance(obj, (list, tuple)):
-                return [_coerce(o) for o in obj]
-            if isinstance(obj, dict):
-                return {str(k): _coerce(v) for k, v in obj.items()}
-            return str(obj)
-
         def _serialize_fv(fv: FeatureVector | None):
             if fv is None:
                 return {}
@@ -257,23 +248,12 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
 
         try:
             scalar = robustness
-
-            if isinstance(robustness, (tuple, list)):
-                ValueError("Expected scalar robustness for recording, got tuple/list.")
             record = {
                 "k": len(self.trace_and_raw_robustness_records) + 1,
                 "input": _serialize_fv(input_fv),
                 "output": _serialize_fv(output_fv),
                 "robustness_raw": scalar,
             }
-
-            # try:
-            #     record["robustness_scalar"] = float(scalar)
-            # except Exception:
-            #     record["robustness_scalar"] = _coerce(scalar)
-
-            # if hint is not None:
-            #     record["robustness_hint"] = _coerce(hint)
 
             self.trace_and_raw_robustness_records.append(record)
 

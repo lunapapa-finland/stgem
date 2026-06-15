@@ -6,7 +6,7 @@ import csv
 import json
 import time
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from stgem.testgenerator.llm.core.gating import (
     GATE_PASS,
@@ -63,15 +63,6 @@ class Ledger:
         if replay_hint:
             record["replay_hint"] = replay_hint
         self._log(record)
-
-    def log_prompt(self, prompt_id: int, prompt: str, context: dict[str, Any]) -> None:
-        self._log({"type": "prompt", "prompt_id": prompt_id, "prompt": prompt, "context": context})
-
-    def log_llm_io(self, prompt_id: int, attempt: int, prompt: str, raw: Any, context: dict[str, Any]) -> None:
-        self._log({"type": "llm_io", "prompt_id": prompt_id, "attempt": attempt, "prompt": prompt, "raw": raw, "context": context})
-
-    def log_candidates(self, prompt_id: int, candidates: Iterable[dict[str, Any]]) -> None:
-        self._log({"type": "candidates", "prompt_id": prompt_id, "candidates": list(candidates)})
 
     def log_iteration(self, iteration: dict[str, Any]) -> None:
         self._log({"type": "iteration", **iteration})
