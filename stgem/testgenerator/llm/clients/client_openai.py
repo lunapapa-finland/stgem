@@ -24,6 +24,7 @@ class LLMClientOpenAICompatible(LLMClientBase):
         "max_tokens": 512,
         "api_key": None,
         "base_url": None,
+        "default_headers": None,
     }
 
     def _get_client(self):  # pragma: no cover - network dependency
@@ -34,10 +35,11 @@ class LLMClientOpenAICompatible(LLMClientBase):
 
         api_key = self.parameters.get("api_key")
         base_url = self.parameters.get("base_url")
+        default_headers = self.parameters.get("default_headers")
         if base_url:
-            client = openai.OpenAI(api_key=api_key, base_url=base_url)
+            client = openai.OpenAI(api_key=api_key, base_url=base_url, default_headers=default_headers)
         else:
-            client = openai.OpenAI(api_key=api_key)
+            client = openai.OpenAI(api_key=api_key, default_headers=default_headers)
         return client
 
     def _is_ollama_like(self) -> bool:
@@ -60,6 +62,30 @@ class LLMClientOpenAICompatible(LLMClientBase):
     def send_request(self, prompt: str, context: dict[str, Any] | None = None) -> str:  # pragma: no cover - network dependency
         context = context or {}
         prompt_type = "generation"
+
+        def _error_payload(error: Exception) -> dict[str, Any]:
+            payload: dict[str, Any] = {
+                "error_type": type(error).__name__,
+                "error_message": str(error),
+            }
+            response = getattr(error, "response", None)
+            if response is not None:
+                status_code = getattr(response, "status_code", None)
+                if status_code is not None:
+                    payload["status_code"] = status_code
+                try:
+                    response_text = getattr(response, "text", None)
+                    if isinstance(response_text, str) and response_text.strip():
+                        payload["response_text"] = response_text
+                except Exception:
+                    pass
+                try:
+                    response_body = getattr(error, "body", None)
+                    if response_body and "response_text" not in payload:
+                        payload["response_body"] = response_body
+                except Exception:
+                    pass
+            return payload
 
         adapter = self._make_provider_adapter()
         request = adapter.build_primary_request(prompt, self.parameters, context=context)
@@ -88,6 +114,11 @@ class LLMClientOpenAICompatible(LLMClientBase):
                 except Exception:
                     continue
             if provider_result is None:
+                error_context = dict(context)
+                error_context["request_endpoint"] = response_endpoint
+                error_context["provider"] = adapter.name
+                error_context["provider_error"] = _error_payload(first_error)
+                self._log_interaction("generation_error", prompt, error_context["provider_error"], error_context)
                 raise first_error
 
         if provider_result is None:

@@ -30,9 +30,10 @@ class LLMClientOpenAIEnv(LLMClientOpenAICompatible):
             raise RuntimeError("OPENAI_API_KEY must be set or provided via parameters for OpenAI replay")
 
         base_url = self.parameters.get("base_url") or os.getenv(self.parameters.get("env_base_url_var", "OPENAI_BASE_URL"))
+        default_headers = self.parameters.get("default_headers")
         if base_url:
-            return openai.OpenAI(api_key=api_key, base_url=base_url)
-        return openai.OpenAI(api_key=api_key)
+            return openai.OpenAI(api_key=api_key, base_url=base_url, default_headers=default_headers)
+        return openai.OpenAI(api_key=api_key, default_headers=default_headers)
 
 
 __all__ = ["LLMClientOpenAIEnv"]
