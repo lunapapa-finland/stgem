@@ -120,7 +120,7 @@ def test_arch_comp_sota():
 
     execution_budget = 1500
     seeds = [1,]
-    identifiers = ["OGAN-ORIGINAL"]     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
+    identifiers = ["MOCK-LLM"]     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
     alpha_renaming = False # Whether to enable interface aliasing for LLM-facing prompts/schemas
 
     for identifier in identifiers:
@@ -132,11 +132,11 @@ def test_arch_comp_sota():
                     if requirement not in target_requirements:
                         continue
                     if alpha_renaming and identifier in llm_identifiers:
-                        results_dir = f"./Experiments/modelcompare/{benchmark}_{requirement}_results/{identifier}_renamed/"
+                        results_dir = f"./Experiments/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_renamed/"
                     elif not alpha_renaming and identifier in llm_identifiers:
-                        results_dir = f"./Experiments/modelcompare/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
+                        results_dir = f"./Experiments/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
                     else:
-                        results_dir = f"./Experiments/modelcompare/{benchmark}_{requirement}_results/{identifier}_na/"
+                        results_dir = f"./Experiments/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_na/"
 
                     tsg_parameters, tsg = build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming)
                     formulas, strict_horizon_check, sampling_period, mode = get_requirement(benchmark, requirement)

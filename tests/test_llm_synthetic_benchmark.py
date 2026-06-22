@@ -433,7 +433,7 @@ def test_synthetic_benchmarks_sota():
     execution_budget = 1500
     seeds = [1]
     
-    identifiers = ["GEMMA4-E4B"] # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
+    identifiers = ["MOCK-LLM"] # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
     alpha_renaming = False
 
 
@@ -445,11 +445,11 @@ def test_synthetic_benchmarks_sota():
             for seed in seeds:
                 req = primary_requirement
                 if alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments/RQ4/{benchmark}_{req['name']}_results/{identifier}_renamed"
+                    results_dir = f"./Experiments/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_renamed"
                 elif not alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments/RQ4/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
+                    results_dir = f"./Experiments/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
                 else:
-                    results_dir = f"./Experiments/RQ4/{benchmark}_{req['name']}_results/{identifier}_na"
+                    results_dir = f"./Experiments/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_na"
 
                 tsg_parameters, tsg = build_tsg(
                     identifier,
