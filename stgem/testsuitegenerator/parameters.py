@@ -661,3 +661,84 @@ def get_WOGAN_parameters(identifier, execution_budget=None, network_type="convol
             raise ValueError(f"Unknown identifier '{identifier}'.")
         
     return tsg_parameters
+
+
+def get_LLM_parameters(include_constants: bool = False):
+    """Return preset parameters for the LLM stack.
+
+    Set include_constants=True to also receive status strings and defaults.
+    """
+
+    status_running = "Running"
+    status_falsified = "Falsified"
+    status_budget_exhausted = "BudgetExhausted"
+    status_interaction_failure = "InteractionFailure"
+
+    default_client_parameters = {
+        "model_type": "mock",
+        "model": "mock",
+        "effort": "low",
+        "request_timeout": 500,
+    }
+
+    default_prompt_parameters = {
+        "max_tokens": 1_000_000,
+        "system_prompt": "",
+        "truncate_k": 1500,
+        "truncate_k_prime": 0,
+        "prompt_template_path": "stgem/testgenerator/gllmpro/templates/llm_prompt_builder.yaml",
+    }
+
+    default_scheduler = {
+        "eta": 0.0,
+        "q_min": 1.0,
+    }
+
+    default_loop_parameters = {
+        "execution_budget": 1500,
+        "record_traces": False,
+        "stop_on_falsification": True,
+        "max_step": 5,
+        "history_limit": 15,
+        "max_candidates": 8,
+        "retry_limit": 5,
+        "novelty_tol": 0.00,
+        "initial_weights": {"LLM": 1.0, "Stochastic": 0.0},
+    }
+
+    default_interface_aliasing = {
+        "enabled": False,
+        "dump_filename": "interface_alias_map.json",
+    }
+
+    params = {
+        **default_loop_parameters,
+        "scheduler": dict(default_scheduler),
+        "client_parameters": dict(default_client_parameters),
+        "prompt_parameters": dict(default_prompt_parameters),
+        "interface_aliasing": dict(default_interface_aliasing),
+    }
+
+    if include_constants:
+        return {
+            "STATUS_RUNNING": status_running,
+            "STATUS_FALSIFIED": status_falsified,
+            "STATUS_BUDGET_EXHAUSTED": status_budget_exhausted,
+            "STATUS_INTERACTION_FAILURE": status_interaction_failure,
+            "DEFAULT_CLIENT_PARAMETERS": dict(default_client_parameters),
+            "DEFAULT_PROMPT_PARAMETERS": dict(default_prompt_parameters),
+            "DEFAULT_SCHEDULER": dict(default_scheduler),
+            "DEFAULT_LOOP_PARAMETERS": dict(default_loop_parameters),
+            "DEFAULT_INTERFACE_ALIASING": dict(default_interface_aliasing),
+            "params": params,
+        }
+
+    return params
+
+
+__all__ = [
+    "get_DIFFUSION_parameters",
+    "get_OGAN_parameters",
+    "get_WOGAN_parameters",
+    "get_LLM_parameters",
+]

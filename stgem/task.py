@@ -16,6 +16,8 @@ from stgem.testsuitegenerator.ogan import get_parameters as get_OGAN_parameters
 from stgem.testsuitegenerator.wogan import WOGAN, WOGAN_Model
 from stgem.testsuitegenerator.wogan import get_parameters as get_WOGAN_parameters
 
+
+
 def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> TestGenerator:
     """Converts a string into a test generator based on some default settings.
     Otherwise returns the generator as is.
@@ -84,7 +86,8 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
             rng: RandomGenerator | None = None,
             checkpoint_name: str | None = None,
             strict_horizon_check: bool | None = None,
-            sampling_period: float | None = None):
+            sampling_period: float | None = None,
+            scale: bool = True):
     """Attempts to falsify an STL formula for a given system under test. Uses
     either a provided test suite generator or a test generator. The default
     test generator used is OGAN.
@@ -145,7 +148,9 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
         rng=rng,
         checkpoint_name=checkpoint_name,
         strict_horizon_check=strict_horizon_check,
-        sampling_period=sampling_period
+        sampling_period=sampling_period,
+        scale=scale
+
     )
 
 
@@ -159,7 +164,8 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
                             rng: RandomGenerator | None = None,
                             checkpoint_name: str | None = None,
                             strict_horizon_check: bool | None = None,
-                            sampling_period: float | None = None):
+                            sampling_period: float | None = None, 
+                            scale: bool = True):
     """Generates critical tests for a given system under test and STL formula.
     Uses either a provided test suite generator or a test generator. The
     default test generator used is OGAN.
@@ -224,7 +230,7 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
         tsg = test_suite_generator
 
     tsg.setup(sut=sut,
-              goal=as_robustness_monitor(formula, input_fv=sut.new_ifv(), strict_horizon_check=strict_horizon_check, sampling_period=sampling_period),
+              goal=as_robustness_monitor(formula, input_fv=sut.new_ifv(), strict_horizon_check=strict_horizon_check, sampling_period=sampling_period, scale = scale),
               limit=limit,
               seed=seed,
               rng=rng

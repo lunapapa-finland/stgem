@@ -1,5 +1,5 @@
 # Python virtual env
-venv*
+.venv*
 
 # Python artifact cache
 __pycache__
@@ -33,10 +33,11 @@ docs/build
 # Demo output
 demo/powertrain*
 
-# CF-OGAN ouput
-pretrained_models*
-slprj
-results
+# Workspace
+*.code-workspace
 
-# Ignored folder
-ignored
+# Experiment and run artifacts
+Experiments/
+
+# Logs
+*.log
