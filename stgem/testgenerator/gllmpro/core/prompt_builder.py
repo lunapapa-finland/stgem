@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable, List, Tuple
 
-from stgem.testgenerator.llm.core.prompt_utils import (
+from stgem.testgenerator.gllmpro.core.prompt_utils import (
     rough_token_length,
     truncate_prompt_to_budget,
     truncate_history_for_prompt,
@@ -70,7 +70,7 @@ class PromptBuilder:
         return mapped
 
     def _load_template(self) -> None:
-        template_path = self.parameters.get("prompt_template_path") or "stgem/testgenerator/llm/templates/llm_prompt_builder.yaml"
+        template_path = self.parameters.get("prompt_template_path") or "stgem/testgenerator/gllmpro/templates/llm_prompt_builder.yaml"
         try:
             text = Path(template_path).read_text(encoding="utf-8")
         except OSError:

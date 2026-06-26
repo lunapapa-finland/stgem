@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from stgem.testgenerator.llm.core.gating import (
+from stgem.testgenerator.gllmpro.core.gating import (
     GATE_PASS,
     GATE_SCHEMA,
     GATE_CONSTRAINT,
@@ -18,7 +18,7 @@ from stgem.testgenerator.llm.core.gating import (
     gate_candidate,
     stable_hash,
 )
-from stgem.testgenerator.llm.core.prompt_utils import (
+from stgem.testgenerator.gllmpro.core.prompt_utils import (
     rough_token_length,
     truncate_prompt_to_budget,
     truncate_history_for_prompt,

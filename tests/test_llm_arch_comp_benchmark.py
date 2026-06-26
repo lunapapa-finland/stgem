@@ -9,8 +9,8 @@ import pandas as pd
 from stgem.limit import ExecutionCount
 from stgem.monitor.stl import as_robustness_monitor
 from stgem.task import falsify
-from stgem.testsuitegenerator.llm.llm_build_tsg import build_tsg, llm_identifiers
-from stgem.testsuitegenerator.llm import (
+from stgem.testsuitegenerator.gllmpro.llm_build_tsg import build_tsg, llm_identifiers
+from stgem.testsuitegenerator.gllmpro import (
     build_parent_map,
     compute_depths,
     critical_path,
@@ -120,7 +120,7 @@ def test_arch_comp_sota():
 
     execution_budget = 1500
     seeds = [1,]
-    identifiers = ["MOCK-LLM"]     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, OGAN-ORIGINAL, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
+    identifiers = ["MOCK-LLM"]     # OPENAI-GPT-5-2025-08-07, MOCK-LLM, GEMMA4-E4B, STOCHASTIC-UNIFORM, ANTHROPIC-SONNET-4.6, OPENAI-GPT-5.4-2026-03-05, DEEPSEEK-R1-8B
     alpha_renaming = False # Whether to enable interface aliasing for LLM-facing prompts/schemas
 
     for identifier in identifiers:

@@ -12,17 +12,17 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 from datetime import datetime, timezone
 
-from stgem.testsuitegenerator.llm.utils import Ledger
+from stgem.testsuitegenerator.gllmpro.utils import Ledger
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
-from stgem.testgenerator.llm.core.gating import (
+from stgem.testgenerator.gllmpro.core.gating import (
     GATE_PASS,
     build_history_index,
     compute_batch_size,
     gate_candidate,
 )
-from stgem.testgenerator.llm.core.generator import LLMGenerator
-from stgem.testgenerator.llm.parsing.response_parser import CandidateResponseParser
-from stgem.testsuitegenerator.llm.scheduler import Scheduler
+from stgem.testgenerator.gllmpro.core.generator import LLMGenerator
+from stgem.testgenerator.gllmpro.parsing.response_parser import CandidateResponseParser
+from stgem.testsuitegenerator.gllmpro.scheduler import Scheduler
 
 _LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
 STATUS_RUNNING = _LLM_CONSTANTS["STATUS_RUNNING"]

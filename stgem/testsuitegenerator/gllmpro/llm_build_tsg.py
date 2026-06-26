@@ -1,6 +1,6 @@
 import os
 
-from stgem.testsuitegenerator.llm import LLMTestSuiteGenerator
+from stgem.testsuitegenerator.gllmpro import LLMTestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
 from stgem.testsuitegenerator.ogan.ogan import OGAN_TestSuiteGenerator
@@ -129,14 +129,6 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
         tsg_parameters["client_parameters"]["model_type"] = "mock"
         tsg = LLMTestSuiteGenerator(parameters=tsg_parameters)
 
-    elif identifier == "OGAN-ORIGINAL":
-        network_type = "dense"
-        tsg_parameters = get_OGAN_parameters(identifier="default", execution_budget=execution_budget, network_type=network_type)
-        tsg_parameters["seed"] = seed
-        tsg_parameters["random_search_proportion"] = 0.002
-        tsg_parameters["reset_each_training"] = False
-        tsg_parameters["log_base_dir"] = results_dir
-        tsg = OGAN_TestSuiteGenerator(parameters=tsg_parameters)
 
     else:
         raise ValueError(f"Unsupported identifier: {identifier}")

@@ -588,6 +588,7 @@ def get_LLM_parameters(include_constants: bool = False):
         "system_prompt": "",
         "truncate_k": 1500,
         "truncate_k_prime": 0,
+        "prompt_template_path": "stgem/testgenerator/gllmpro/templates/llm_prompt_builder.yaml",
     }
 
     default_scheduler = {

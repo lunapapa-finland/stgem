@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from stgem.testgenerator.llm.clients.base import LLMClientBase
-from stgem.testgenerator.llm.clients.adapters import (
+from stgem.testgenerator.gllmpro.clients.base import LLMClientBase
+from stgem.testgenerator.gllmpro.clients.adapters import (
     OpenAIProviderAdapter,
     OllamaProviderAdapter,
     ProviderAdapter,

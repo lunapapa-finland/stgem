@@ -6,15 +6,15 @@ import json
 from typing import Any, Iterable, Tuple
 
 from stgem.testgenerator import TestGenerator
-from stgem.testgenerator.llm.core.gating import (
+from stgem.testgenerator.gllmpro.core.gating import (
     GATE_PASS,
     build_history_index,
     compute_batch_size,
     gate_candidate,
     stable_hash,
 )
-from stgem.testgenerator.llm.core.prompt_builder import PromptBuilder
-from stgem.testgenerator.llm.clients.factory import make_client
+from stgem.testgenerator.gllmpro.core.prompt_builder import PromptBuilder
+from stgem.testgenerator.gllmpro.clients.factory import make_client
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 

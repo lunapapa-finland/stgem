@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from stgem.testgenerator.llm.clients.client_openai import LLMClientOpenAICompatible
+from stgem.testgenerator.gllmpro.clients.client_openai import LLMClientOpenAICompatible
 
 
 class LLMClientOpenAIEnv(LLMClientOpenAICompatible):

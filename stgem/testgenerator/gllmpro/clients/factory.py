@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, Type
 
-from stgem.testgenerator.llm.clients.base import LLMClientBase
-from stgem.testgenerator.llm.clients.client_mock import LLMClientMock
-from stgem.testgenerator.llm.clients.client_openai import LLMClientOpenAICompatible
-from stgem.testgenerator.llm.clients.openai_env import LLMClientOpenAIEnv
-from stgem.testgenerator.llm.clients.ollama_env import LLMClientOllamaEnv
+from stgem.testgenerator.gllmpro.clients.base import LLMClientBase
+from stgem.testgenerator.gllmpro.clients.client_mock import LLMClientMock
+from stgem.testgenerator.gllmpro.clients.client_openai import LLMClientOpenAICompatible
+from stgem.testgenerator.gllmpro.clients.openai_env import LLMClientOpenAIEnv
+from stgem.testgenerator.gllmpro.clients.ollama_env import LLMClientOllamaEnv
 
 _CLIENTS: Dict[str, Type[LLMClientBase]] = {
     "mock": LLMClientMock,

@@ -14,7 +14,7 @@ from stgem.monitor import Monitor
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
 from stgem.testsuitegenerator import TestSuiteGenerator
-from stgem.testsuitegenerator.llm.llm_loop import LLMLoop
+from stgem.testsuitegenerator.gllmpro.llm_loop import LLMLoop
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 _LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
