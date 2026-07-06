@@ -1,0 +1,54 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the article below."
+title: "STGEM"
+abstract: >-
+  STGEM (System Testing with Generative Models) is a software library for
+  developing falsification and test generation tools for cyber-physical
+  systems, including support for search, generative model and LLM based,
+falsification algorithms.
+type: software
+authors:
+  - given-names: Ivan
+    family-names: Porres
+    affiliation: "Åbo Akademi University"
+  - given-names: Jarkko
+    family-names: Peltomäki
+    affiliation: "Åbo Akademi University"
+  - given-names: Valentin
+    family-names: Soloviev
+    affiliation: "Åbo Akademi University"
+  - given-names: Erik
+    family-names: Wihlman
+    affiliation: "Åbo Akademi University"
+  - given-names: Jesper
+    family-names: Winsten
+    affiliation: "Åbo Akademi University"
+repository-code: "https://gitlab.abo.fi/stc/stgem2"
+license: MIT
+preferred-citation:
+  type: article
+  title: "stgem: A software library to develop falsification and test generation tools for cyber-physical systems using generative models"
+  authors:
+    - given-names: Ivan
+      family-names: Porres
+      affiliation: "Åbo Akademi University"
+    - given-names: Jarkko
+      family-names: Peltomäki
+      affiliation: "Åbo Akademi University"
+    - given-names: Valentin
+      family-names: Soloviev
+      affiliation: "Åbo Akademi University"
+    - given-names: Erik
+      family-names: Wihlman
+      affiliation: "Åbo Akademi University"
+    - given-names: Jesper
+      family-names: Winsten
+      affiliation: "Åbo Akademi University"
+  journal: "Science of Computer Programming"
+  doi: "10.1016/j.scico.2025.103412"
+  url: "https://www.sciencedirect.com/science/article/pii/S0167642325001510"
+  year: 2026
+  article-number: "103412"
+  volume:"252"
+  issue:"C"
+
