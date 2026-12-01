@@ -233,7 +233,7 @@ def run(tsg: TestSuiteGenerator,
 
         # This loops forever if the step method does not ensure that the
         # stopping condition is eventually satisfied.
-        logging_display = logging.info_bar(manual=True) if not quiet else lambda x: None
+        logging_display = logging.info_bar(manual=True) if not quiet else logging.NullBar()
         step_result = None
         with logging_display as bar:
             while not tsg.limit.finished():
@@ -379,6 +379,34 @@ def save_to_file(filename: str,
     f.close()
 
 
+def _csv_entry(entry):
+    """Format one value for save_to_file.
+
+    Arrays become (nested) lists so that they are written in full: str() of a
+    numpy array truncates long arrays with '...'. A value that the
+    TestSuiteGenerator results stored as a one-element list wrapping an array
+    (see TestSuiteGenerator._append_data) is unwrapped. Lists are quoted so
+    that pandas can parse them.
+    """
+
+    if isinstance(entry, list) and len(entry) == 1 and isinstance(entry[0], np.ndarray):
+        entry = entry[0]
+    entry = _to_builtin(entry)
+    return f'"{entry}"' if isinstance(entry, list) else str(entry)
+
+
+def _to_builtin(value):
+    """Recursively convert numpy arrays and scalars to Python lists and numbers."""
+
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [_to_builtin(v) for v in value]
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
+
+
 def _df_to_csv(data: pd.DataFrame):
     # Pandas to_csv is a lossy function when the dataframe
     # contains structures like numpy arrays
@@ -387,52 +415,16 @@ def _df_to_csv(data: pd.DataFrame):
     header = ','.join(data.columns.tolist())
     content = ''
     for i in data.index:
-        data_row = data.loc[i]
-
-        row = []
-        for entry in data_row:
-            # Numpy arrays have to be converted to lists as otherwise they
-            # get truncated in the middle when converted to a string and we lose data
-            if isinstance(entry, np.ndarray):
-                entry = entry.tolist()
-
-            # Values and timestamps arrays
-            if isinstance(entry, list) and len(entry) == 2:
-                if isinstance(entry[0], np.ndarray):
-                    entry[0] = entry[0].tolist()
-                if isinstance(entry[1], np.ndarray):
-                    entry[1] = entry[1].tolist()
-
-            # Wrap arrays in quotes so pandas can take care of parsing them
-            row.append(f'"{str(entry)}"' if isinstance(entry, list) else str(entry))
-
+        row = [_csv_entry(entry) for entry in data.loc[i]]
         content += ','.join(row) + '\n'
 
     return header, content
 
 
 def _dict_to_csv(data: dict):
-    row = []
     header = ','.join(data.keys())
-    content = ''
-    for i in data:
-        entry = data[i]
-        # Numpy arrays have to be converted to lists as otherwise they
-        # get truncated in the middle when converted to a string and we lose data
-        if isinstance(entry, np.ndarray):
-            entry = entry.tolist()
-
-        # Values and timestamps arrays
-        if isinstance(entry, list) and len(entry) == 2:
-            if isinstance(entry[0], np.ndarray):
-                entry[0] = entry[0].tolist()
-            if isinstance(entry[1], np.ndarray):
-                entry[1] = entry[1].tolist()
-
-        # Wrap arrays in quotes so pandas can take care of parsing them
-        row.append(f'"{str(entry)}"' if isinstance(entry, list) else str(entry))
-
-    content += ','.join(row) + '\n'
+    row = [_csv_entry(data[k]) for k in data]
+    content = ','.join(row) + '\n'
     return header, content
 
 
