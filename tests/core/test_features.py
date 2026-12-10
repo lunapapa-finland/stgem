@@ -1,5 +1,7 @@
 import traceback
 
+import numpy as np
+
 from stgem.features import *
 from stgem.exceptions import FeatureNotFoundError
 
@@ -386,3 +388,28 @@ def test_iteration():
     ])
     for f in fv:
         assert isinstance(f, Real)
+
+
+def test_piecewise_linear_signal_non_integer_pieces():
+    # Regression: pieces whose durations do not sum exactly in floating point
+    # (5.3 + 5.3, rounded to 11) used to raise IndexError.
+    s = PiecewiseLinearSignal(name="s", min_value=0, max_value=1,
+                              piece_durations=[5.3, 5.3], sampling_period=1)
+    s._value = [0.0, 1.0, 0.5]
+    t, v = s.synthesize_signal()
+    assert len(t) == 12
+    assert np.allclose(v[[0, 5]], [0.0, 5 / 5.3])
+    # Past the last piece (10.6 -> 11) the last control point is held.
+    assert v[-1] == 0.5
+
+
+def test_piecewise_linear_signal_coarse_sampling():
+    # Regression: with a sampling period longer than a piece, the old code
+    # advanced only one piece per sample and returned wrong values or crashed.
+    s = PiecewiseLinearSignal(name="s", min_value=0, max_value=10,
+                              piece_durations=[0.25, 0.25, 0.25, 0.25], sampling_period=0.5)
+    s._value = [0.0, 4.0, 8.0, 2.0, 6.0]
+    t, v = s.synthesize_signal()
+    assert np.allclose(t, [0.0, 0.5, 1.0])
+    # Every sample at a piece boundary equals that control point.
+    assert np.allclose(v, [0.0, 8.0, 6.0])
