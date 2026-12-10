@@ -43,7 +43,7 @@ def test_offline_test_generation3():
 
 def test_offline_test_generation4():
     # first train a wogan generator online
-    critical_tests, all_tests, tester = generate_critical_tests(f1, "result>0", limit=WallTime(4), generator="WOGAN")
+    critical_tests, all_tests, tester = generate_critical_tests(f1, "result>0", limit=TestCount(10), generator="WOGAN")
     # then use trained wogan offline
     trained_wogan = tester.exploit_generator
     generate_tests_offline(f1, limit=20, generator=trained_wogan)
