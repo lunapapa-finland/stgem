@@ -1,6 +1,8 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
+import pytest
+
 from stgem.search import SearchSpace
 from stgem.testgenerator.diffusion import Diffusion
 from stgem.testgenerator.ogan import OGANGenerator
@@ -8,6 +10,7 @@ from stgem.testgenerator.random import RandomGenerator
 from stgem.testgenerator.wogan import WOGAN
 
 
+@pytest.mark.slow
 def test_ogan(plot=False):
     def function(x1: float, x2: float, x3: float) -> float:
         h1 = 300 - 110 * (np.sin(x1 * 2) + np.cos(x2 * 5) + np.sin(x3 * 7))
@@ -71,6 +74,7 @@ def test_wogan(plot=False):
         plt.show()
 
 
+@pytest.mark.slow
 def test_diffusion(plot=False):
     def function(x1: float, x2: float, x3: float) -> float:
         h1 = 300 - 110 * (np.sin(x1 * 2) + np.cos(x2 * 5) + np.sin(x3 * 7))

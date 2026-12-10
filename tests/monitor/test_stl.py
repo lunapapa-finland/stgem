@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 import traceback
 import unittest
 
@@ -9,6 +10,9 @@ import stgem.monitor.pystl.robustness as STL
 from stgem.features import FeatureVector, Real, Signal
 from stgem.monitor.pystl.parser import parse
 from stgem.monitor.stl import STLRobustness
+
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 class TestSTL(unittest.TestCase):
@@ -121,7 +125,7 @@ class TestSTL(unittest.TestCase):
     def test_stl(self):
         # Test the STL implementation with more complicated precomputed data.
         # ---------------------------------------------------------------------
-        data = pd.read_csv("data/stl_at.csv")
+        data = pd.read_csv(DATA_DIR / "stl_at.csv")
         time = data["time"].tolist()
         speed = data["SPEED"].tolist()
         rpm = data["RPM"].tolist()

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+import pytest
+
 from stgem.limit import ExecutionCount
 from stgem.monitor.stl import as_robustness_monitor
 from stgem.task import falsify
@@ -18,11 +20,26 @@ from stgem.testsuitegenerator.gllmpro import (
     plot_lineage,
 )
 
+# tests/testsuitegenerator/gllmpro/<this file> -> repository root
+REPO_ROOT = Path(__file__).resolve().parents[3]
+# Benchmark results go to tests/Experiments (gitignored), wherever pytest is run from.
+EXPERIMENTS_DIR = Path(__file__).resolve().parents[2] / "Experiments"
+
+pytestmark = [
+    pytest.mark.benchmark,
+    pytest.mark.slow,
+    pytest.mark.needs_models,
+    pytest.mark.skipif(
+        not (REPO_ROOT / "models").exists(),
+        reason="needs the archcomp24models repository cloned as models/ in the repository root "
+               "(git@gitlab.abo.fi:aidoart/problems/archcomp24models.git)",
+    ),
+]
+
 
 def dynamic_import_models():
     package_name = "models"
-    repo_root = Path(__file__).resolve().parents[1]
-    package_dir = repo_root / package_name
+    package_dir = REPO_ROOT / package_name
 
     if not package_dir.exists():
         raise RuntimeError(
@@ -132,11 +149,11 @@ def test_arch_comp_sota():
                     if requirement not in target_requirements:
                         continue
                     if alpha_renaming and identifier in llm_identifiers:
-                        results_dir = f"./Experiments/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_renamed/"
+                        results_dir = f"{EXPERIMENTS_DIR}/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_renamed/"
                     elif not alpha_renaming and identifier in llm_identifiers:
-                        results_dir = f"./Experiments/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
+                        results_dir = f"{EXPERIMENTS_DIR}/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_unrenamed/"
                     else:
-                        results_dir = f"./Experiments/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_na/"
+                        results_dir = f"{EXPERIMENTS_DIR}/ARCHCOMP/{benchmark}_{requirement}_results/{identifier}_na/"
 
                     tsg_parameters, tsg = build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming)
                     formulas, strict_horizon_check, sampling_period, mode = get_requirement(benchmark, requirement)

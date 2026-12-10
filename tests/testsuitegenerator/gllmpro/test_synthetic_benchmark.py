@@ -4,6 +4,8 @@ import shutil
 
 import numpy as np
 
+import pytest
+
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal, Real
 from stgem.limit import ExecutionCount
 from stgem.sut import as_SystemUnderTest
@@ -16,6 +18,11 @@ from stgem.testsuitegenerator.gllmpro import (
     load_history,
     plot_lineage,
 )
+
+pytestmark = [pytest.mark.benchmark, pytest.mark.slow]
+
+# Benchmark results go to tests/Experiments (gitignored), wherever pytest is run from.
+EXPERIMENTS_DIR = Path(__file__).resolve().parents[2] / "Experiments"
 
 
 def _piecewise_input(name, min_value, max_value, piece_durations, sampling_period):
@@ -445,11 +452,11 @@ def test_synthetic_benchmarks_sota():
             for seed in seeds:
                 req = primary_requirement
                 if alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_renamed"
+                    results_dir = f"{EXPERIMENTS_DIR}/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_renamed"
                 elif not alpha_renaming and identifier in llm_identifiers:
-                    results_dir = f"./Experiments/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
+                    results_dir = f"{EXPERIMENTS_DIR}/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_unrenamed"
                 else:
-                    results_dir = f"./Experiments/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_na"
+                    results_dir = f"{EXPERIMENTS_DIR}/SYNTHETIC/{benchmark}_{req['name']}_results/{identifier}_na"
 
                 tsg_parameters, tsg = build_tsg(
                     identifier,

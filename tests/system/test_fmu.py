@@ -1,10 +1,13 @@
 import os
 import urllib.request
+from pathlib import Path
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Signal
 from stgem.limit import ExecutionCount
 from stgem.system.fmu import FMU
 from stgem.task import generate_critical_tests
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 def download_files(dir, url_list):
@@ -20,9 +23,9 @@ def download_files(dir, url_list):
 
 
 def test_fmu():
-    download_files("data", [
+    download_files(DATA_DIR, [
         "https://github.com/modelica/fmi-cross-check/raw/master/fmus/2.0/cs/c-code/MapleSim/2018/CoupledClutches/CoupledClutches.fmu"])
-    sut = FMU(model_file='data/CoupledClutches.fmu',
+    sut = FMU(model_file=str(DATA_DIR / 'CoupledClutches.fmu'),
               inputs=FeatureVector(features=[
                   PiecewiseConstantSignal(name='input', min_value=0, max_value=1, piece_durations=[5] * 4,
                                           sampling_period=0.01)

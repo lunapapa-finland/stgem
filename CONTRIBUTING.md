@@ -58,13 +58,36 @@ The environment setup is completed.
 
 ## Runing tests
 
-You can use pytest to run all the tests automatically:
+Install the test tools and run the whole suite in parallel from the repository root:
 
 ```shell
-pip3 install pytest
-cd tests
-pytest
+pip3 install pytest pytest-xdist
+./run-tests.sh
 ```
+
+The tests under `tests/` mirror the `stgem` package:
+
+| Folder | What it tests |
+|---|---|
+| `tests/core` | features, limits, RNG, search space, SUT wrappers, resume, export |
+| `tests/monitor` | STL parsing and robustness |
+| `tests/system` | SUT adapters (FMU, Gym) |
+| `tests/testgenerator` | the generator models on their own (OGAN, WOGAN, diffusion, random) |
+| `tests/testsuitegenerator` | end-to-end runs per method; `gllmpro/` holds the LLM benchmarks |
+| `tests/task` | the high-level API (`falsify`, `generate_critical_tests`, offline generation) |
+| `tests/examples` | demo scenarios |
+
+Shared fixtures live in `tests/conftest.py`. Use markers and paths to run a subset:
+
+```shell
+./run-tests.sh -m "not slow"            # quick check, a few seconds
+./run-tests.sh -m "not benchmark"       # everything except the long benchmarks
+./run-tests.sh tests/monitor            # one area
+./run-tests.sh -n 0 tests/monitor/test_stl.py   # one file, serially
+```
+
+Tests that take more than ~10 s are marked `@pytest.mark.slow`. The arch-comp benchmark is skipped
+unless the `archcomp24models` repository is cloned as `models/` in the repository root.
 
 
 # Contributing to stgem

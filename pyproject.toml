@@ -62,3 +62,12 @@ Documentation = "https://gitlab.abo.fi/stc/stgem2"
 
 [tool.setuptools.packages.find]
 include = ['stgem*']
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+norecursedirs = [".*", "*.egg-info", "build", "dist", "venv", "data", "Experiments", "ignored"]
+markers = [
+    "slow: takes more than ~10 s (model training, long falsification runs)",
+    "benchmark: long benchmark runs rather than unit tests",
+    "needs_models: requires the archcomp24models repository cloned as models/",
+]

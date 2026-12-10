@@ -29,17 +29,14 @@ before_script:
   - virtualenv venv
   - source venv/bin/activate
   - pip install -r requirements.txt
-  - pip install pytest
 
 pytest:
   stage: test
   script:
-  - export PYTHONPATH=`pwd`
   - export CICD=1
-  - cd tests
-  - pytest --junitxml=pytest-report.xml
+  - ./run-tests.sh --junitxml=pytest-report.xml
   artifacts:
     when: always
     reports:
-      junit: tests/pytest-report.xml
+      junit: pytest-report.xml
 

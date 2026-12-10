@@ -3,6 +3,8 @@ import math
 import numpy as np
 from matplotlib import pyplot as plt
 
+import pytest
+
 from stgem.features import Real, FeatureVector
 from stgem.limit import ExecutionCount, TestCount
 from stgem.monitor.stl import STLRobustness
@@ -25,6 +27,7 @@ def test_demo1():
     falsify(sut=f1, formula="result>0", limit=TestCount(300))
 
 
+@pytest.mark.slow
 def test_ss():
     def normalize(x, minimum, maximum):
         return min(1, max(0, (x - minimum) / (maximum - minimum)))
