@@ -1,5 +1,6 @@
 import copy
 import gc
+import math
 import os
 
 import dill as pickle
@@ -14,16 +15,80 @@ from stgem.sut import SystemUnderTest
 from stgem.testgenerator import TestGenerator
 
 
+class CheckpointMismatchError(ValueError):
+    """A checkpoint file exists but cannot be used to resume this run."""
+
+
+_CHECKPOINT_FORMAT = "stgem-checkpoint"
+_CHECKPOINT_VERSION = 1
+
+
+def _limit_spec(limit) -> list:
+    """The configured maxima of a limit (not its progress), e.g.
+    [('critical_test_count', 1), ('executed_tests', 30)]."""
+
+    if limit is None:
+        return []
+    if hasattr(limit, "resources") and hasattr(limit, "goals"):
+        parts = list(limit.resources) + list(limit.goals)
+    else:
+        parts = [limit]
+    spec = set()
+    for part in parts:
+        for quantity, value in part.limits.items():
+            if value != math.inf:
+                spec.add((quantity, value))
+    return sorted(spec)
+
+
+def _describe(obj) -> str | None:
+    """A stable description of obj: its own __str__ if the class defines one
+    (an STL goal gives its formula), otherwise its class name (the default
+    str contains a memory address, which differs between runs)."""
+
+    if obj is None:
+        return None
+    if type(obj).__str__ is not object.__str__:
+        return str(obj)
+    return type(obj).__qualname__
+
+
+def _checkpoint_fingerprint(tsg) -> dict:
+    """What a checkpoint must agree on with the run that resumes it."""
+
+    sut = tsg.sut
+    return {
+        "test_suite_generator": type(tsg).__qualname__,
+        "goal": _describe(tsg.goal),
+        "limit": _limit_spec(tsg.limit),
+        "inputs": str(sut.new_ifv()) if sut is not None else None,
+        "outputs": str(sut.new_ofv()) if sut is not None else None,
+    }
+
+
 class _CheckpointRecorder:
     """Utility class for managing checkpoints.
+
+    A checkpoint file holds a header with a fingerprint of the run (test suite
+    generator type, goal, limit, SUT inputs and outputs), the data so far and
+    the pickled test suite generator. A run resumes only from a checkpoint
+    with the same fingerprint. Checkpoints are loaded with dill, which can
+    execute code: load only checkpoint files you created yourself.
     """
 
     def __init__(self, filename: str, th):
         self._filename = filename
         self._tsg = th
+        self._fingerprint = _checkpoint_fingerprint(th)
 
     def record(self, data):
-        with open(self._filename, 'wb') as file:
+        # Write to a temporary file and move it into place, so that a run
+        # killed mid-write leaves the previous complete checkpoint.
+        tmp_filename = f"{self._filename}.tmp"
+        with open(tmp_filename, 'wb') as file:
+            pickle.dump({"format": _CHECKPOINT_FORMAT,
+                         "version": _CHECKPOINT_VERSION,
+                         "fingerprint": self._fingerprint}, file)
             # save the data file
             pickle.dump(data, file)
             # save the generator
@@ -34,16 +99,46 @@ class _CheckpointRecorder:
                 pickle.dump(self._tsg, file)
             finally:
                 self._tsg.sut = sut
+        os.replace(tmp_filename, self._filename)
 
     def resume(self):
         """Restore state of TestSuiteGenerator to a previous exeuction
-                """
+
+        Raises:
+            CheckpointMismatchError: If the file is not a readable checkpoint
+                or was written by a different run (another goal, limit, SUT
+                or test suite generator).
+        """
+
+        def unusable(reason):
+            return CheckpointMismatchError(
+                f"Cannot resume from checkpoint '{self._filename}': {reason} "
+                f"Delete the file or use another checkpoint_name to start a new run."
+            )
+
         # sut cannot be serialized
         sut = self._tsg.sut
 
-        with open(self._filename, 'rb') as file:
-            data = pickle.load(file)
-            new_tsg = pickle.load(file)
+        try:
+            with open(self._filename, 'rb') as file:
+                header = pickle.load(file)
+                if not (isinstance(header, dict) and header.get("format") == _CHECKPOINT_FORMAT):
+                    raise unusable("it was written by an older stgem version or is not a checkpoint.")
+                if header.get("version") != _CHECKPOINT_VERSION:
+                    raise unusable(f"unsupported checkpoint version {header.get('version')}.")
+                differences = [
+                    f"{key}: checkpoint has {header['fingerprint'].get(key)!r}, this run has {value!r}"
+                    for key, value in self._fingerprint.items()
+                    if header["fingerprint"].get(key) != value
+                ]
+                if differences:
+                    raise unusable("it belongs to a different run (" + "; ".join(differences) + ").")
+                data = pickle.load(file)
+                new_tsg = pickle.load(file)
+        except CheckpointMismatchError:
+            raise
+        except Exception as e:
+            raise unusable(f"the file is damaged ({type(e).__name__}: {e}).") from e
 
         new_tsg.sut = sut
         # move everything to the existing TestSuiteGenerator
@@ -202,7 +297,11 @@ def run(tsg: TestSuiteGenerator,
         tsg: TestSuiteGenerator to run
         seed: Seed to run the test heuristic.
         quiet (bool, optional): If True, suppresses logging output. Defaults to False.
-        checkpoint_name (str | None, optional): Name for checkpoint file, checkpoints not used if None
+        checkpoint_name (str | None, optional): Name for checkpoint file,
+            checkpoints not used if None. An existing file is resumed only if
+            it comes from the same goal, limit, SUT and test suite generator
+            (otherwise CheckpointMismatchError). Checkpoints are loaded with
+            dill, which can execute code: use only your own.
 
     Returns:
         pd.DataFrame: Collected data as a dataframe.
