@@ -178,7 +178,8 @@ class Analyzer_NN_classifier(Analyzer_NN):
         """
 
         Z = (Y * self.classes).int()
-        return (Z - (Z == self.classes).int()).long()
+        # Class indices of shape (N,), as CrossEntropyLoss expects.
+        return (Z - (Z == self.classes).int()).long().reshape(-1)
 
     def train_with_batch(self, dataX, dataY, train_settings):
         """
@@ -193,7 +194,7 @@ class Analyzer_NN_classifier(Analyzer_NN):
         """
 
         dataX = torch.from_numpy(dataX).float().to(config.device)
-        dataY = self.put_to_class(torch.from_numpy(dataY).float().to(config.device))
+        dataY = self._put_to_class(torch.from_numpy(dataY).float().to(config.device))
         return self._train_with_batch(dataX, dataY, _train_settings=None)
 
     def predict(self, test):
@@ -204,7 +205,7 @@ class Analyzer_NN_classifier(Analyzer_NN):
             test (np.ndarray): Array of shape (N, self.modelA.input_shape).
 
         Returns:
-            output (np.ndarray): Array of shape (N, 1).
+            output (np.ndarray): Array of shape (N,), as Analyzer_NN.predict.
         """
 
         training_A = self.modelA.training
@@ -215,7 +216,7 @@ class Analyzer_NN_classifier(Analyzer_NN):
         result = torch.argmax(p, dim=1) / self.classes + 1 / (2 * self.classes)
 
         self.modelA.train(training_A)
-        return result.cpu().detach().numpy().reshape(-1, 1)
+        return result.cpu().detach().numpy().reshape(-1)
 
 
 class RandomAnalyzer(Analyzer):

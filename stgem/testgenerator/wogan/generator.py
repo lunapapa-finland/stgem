@@ -74,7 +74,13 @@ class WOGAN(TestGenerator):
         BS = min(self.wgan_batch_size, len(O))
 
         if len(O) < 2:
-            raise ValueError("WOGAN needs at least two training data samples to train.")
+            # WGAN training needs at least two samples. With small budgets the
+            # random phase can end after one test; skip training (the next
+            # tests come from the untrained model) and train once there is
+            # data, instead of ending the run with an error.
+            logging.debug(f"WOGAN training skipped: {len(O)} training sample(s), at least 2 needed.")
+            performance["training_time"] = time.perf_counter() - time_start
+            return performance
 
         # Train the analyzer and the WGAN.
         # -----------------------------------------------------------------
