@@ -1,5 +1,6 @@
 import os
 import time
+from pathlib import Path
 from importlib import resources
 
 import numpy as np
@@ -9,18 +10,30 @@ from grpc_tools import protoc
 from stgem.features import FeatureVector, PiecewiseConstantSignal
 from stgem.sut import SystemUnderTest
 
-# If these modules are missing, run
-# python -m grpc_tools.protoc -Istgem/systems --python_out=stgem/systems --grpc_python_out=stgem/systems stgem/systems/apros.proto
+# The gRPC modules are generated from apros.proto (shipped next to this file)
+# the first time they are needed. To generate them by hand, from the folder
+# that contains the stgem package:
+# python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. stgem/system/apros.proto
 try:
     from stgem.system import apros_pb2_grpc
     from stgem.system import apros_pb2 as sc
 except ImportError:
     print('Compiling gRPC components as they are missing')
-    # Library includes for compiling
-    proto_include = str((resources.files('grpc_tools') / '_proto').resolve())
-    protoc.main(
-        ['-Istgem/systems', f'I{proto_include}', '--python_out=stgem/systems', '--grpc_python_out=stgem/systems',
-         'stgem/systems/apros.py'])
+    # Compile relative to the folder containing the stgem package, so the
+    # generated code imports "stgem.system.apros_pb2" and works wherever
+    # stgem is installed.
+    _package_parent = Path(__file__).resolve().parents[2]
+    _proto_include = str((resources.files('grpc_tools') / '_proto').resolve())
+    _status = protoc.main([
+        'grpc_tools.protoc',  # protoc.main expects argv, starting with the program name
+        f'-I{_package_parent}',
+        f'-I{_proto_include}',
+        f'--python_out={_package_parent}',
+        f'--grpc_python_out={_package_parent}',
+        str(_package_parent / 'stgem' / 'system' / 'apros.proto'),
+    ])
+    if _status != 0:
+        raise ImportError(f"Could not generate the Apros gRPC modules from apros.proto (protoc exit status {_status})")
     from stgem.system import apros_pb2_grpc
     from stgem.system import apros_pb2 as sc
 
