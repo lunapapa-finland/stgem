@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stgem"
-version = "2.1.2"
+version = "2.1.3"
 authors = [
     { name = "Ivan Porres", email = "ivan.porres@abo.fi" },
     { name = "Jarkko Peltomäki", email = "jarkko.peltomaki@abo.fi" },
