@@ -69,12 +69,17 @@ class OGAN_Model(Model):
                 # to the interval [0.01, 0.99].
                 L = 0.001
                 g = torch.logit
+                # The penalty term (1 + X - Y) / 2 is 0 or 1 when the output X saturates at
+                # 1 - Y (a sigmoid output can be exactly 0 or 1 in float32), and its logit
+                # is then infinite, which turns the gradients and the weights into NaN.
+                # Clamping it to [EPS, 1 - EPS] keeps the loss finite.
+                EPS = 1e-6
                 if loss_s == "mse,logit":
                     def f(X, Y):
-                        return ((g(0.98*X + 0.01) - g(0.98*Y + 0.01))**2 + L * (g((1 + X - Y) / 2))**2).mean()
+                        return ((g(0.98*X + 0.01) - g(0.98*Y + 0.01))**2 + L * (g((1 + X - Y) / 2, eps=EPS))**2).mean()
                 else:
                     def f(X, Y):
-                        return (torch.abs(g(0.98*X + 0.01) - g(0.98*Y + 0.01)) + L*torch.abs(g((1 + X - Y) / 2))).mean()
+                        return (torch.abs(g(0.98*X + 0.01) - g(0.98*Y + 0.01)) + L*torch.abs(g((1 + X - Y) / 2, eps=EPS))).mean()
                 loss = f
             else:
                 raise ValueError(f"Unknown loss function '{loss_s}'.")
