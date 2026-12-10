@@ -108,8 +108,12 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
             None.
         rng (RandomNumberGenerator | None, optional): The random number
             generator used in the falsification.
-        checkpoint_name (str | None, optional). The checkpoint name. Defaults
-            to None.
+        checkpoint_name (str | None, optional): File for saving progress
+            after every test. If the file exists, the run resumes from it;
+            it must come from the same goal, limit, SUT and test suite
+            generator, otherwise CheckpointMismatchError is raised. The file
+            is deleted when the run completes. Checkpoints are loaded with
+            dill, which can execute code: use only your own. Defaults to None.
         strict_horizon_check (bool | None, optional): Specifies if strict
             horizon check is used when the STL formula is given as a string.
             Defaults to None.
@@ -192,8 +196,12 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
             None.
         rng (RandomNumberGenerator | None, optional): The random number
             generator used in the falsification.
-        checkpoint_name (str | None, optional). The checkpoint name. Defaults
-            to None.
+        checkpoint_name (str | None, optional): File for saving progress
+            after every test. If the file exists, the run resumes from it;
+            it must come from the same goal, limit, SUT and test suite
+            generator, otherwise CheckpointMismatchError is raised. The file
+            is deleted when the run completes. Checkpoints are loaded with
+            dill, which can execute code: use only your own. Defaults to None.
         strict_horizon_check (bool | None, optional): Specifies if strict
             horizon check is used when the STL formula is given as a string.
             Defaults to None.
