@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,50 @@ from stgem.testgenerator.gllmpro.core.prompt_utils import (
     truncate_prompt_to_budget,
     truncate_history_for_prompt,
 )
+
+
+REDACTED = "<redacted>"
+
+# Keys whose values are credentials, e.g. api_key, OPENAI_API_KEY, x-api-key,
+# access_token, Authorization. Deliberately does not match max_tokens or
+# env_api_key_var (the name of an environment variable, not its value).
+_SECRET_KEY = re.compile(r"^(.*[_-])?(api[_-]?key|token|secret|password|authorization)$", re.IGNORECASE)
+
+
+def is_secret_key(key: Any) -> bool:
+    return isinstance(key, str) and bool(_SECRET_KEY.match(key))
+
+
+def redact_secrets(value: Any) -> Any:
+    """Return a deep copy of value with every credential replaced by REDACTED."""
+    if isinstance(value, dict):
+        return {
+            k: (REDACTED if is_secret_key(k) and v is not None else redact_secrets(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return type(value)(redact_secrets(v) for v in value)
+    return value
+
+
+def restore_redacted(restored: Any, current: Any) -> Any:
+    """Undo redact_secrets using the caller's in-memory values.
+
+    Where restored holds REDACTED, take the value from current at the same
+    place; if current has none, drop the key so the client falls back to its
+    environment variable.
+    """
+    if not isinstance(restored, dict):
+        return restored
+    current = current if isinstance(current, dict) else {}
+    out = {}
+    for k, v in restored.items():
+        if v == REDACTED:
+            if current.get(k) is not None:
+                out[k] = current[k]
+        else:
+            out[k] = restore_redacted(v, current.get(k))
+    return out
 
 
 class Ledger:
@@ -53,7 +98,8 @@ class Ledger:
             "type": "header",
             "run_uuid": run_uuid,
             "run_label": run_label,
-            "parameters": parameters,
+            # Result folders get shared; never write credentials into them.
+            "parameters": redact_secrets(parameters),
             "constraint_schema": constraint_schema,
         }
         if toolchain:
