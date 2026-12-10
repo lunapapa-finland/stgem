@@ -13,6 +13,27 @@ from stgem.testgenerator.gllmpro.core.prompt_utils import (
     truncate_history_for_prompt,
 )
 
+DEFAULT_TEMPLATE_PATH = "stgem/testgenerator/gllmpro/templates/llm_prompt_builder.yaml"
+
+# The folder that contains the stgem package: the repository root in a
+# checkout, site-packages in an installed copy.
+_PACKAGE_PARENT = Path(__file__).resolve().parents[4]
+
+
+def resolve_template_path(template_path: str | Path) -> Path:
+    """Find a prompt template given as an absolute path, relative to the
+    working directory, or relative to the folder containing stgem (as the
+    default "stgem/..." path is), so runs work from any directory."""
+    path = Path(template_path)
+    candidates = [path] if path.is_absolute() else [path, _PACKAGE_PARENT / path]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    # Do not fall back to a prompt without input names, bounds or goal:
+    # a real LLM cannot produce useful tests from it.
+    raise FileNotFoundError(
+        f"Prompt template {template_path} not found (looked in: {', '.join(str(c) for c in candidates)})")
+
 
 class PromptBuilder:
     def __init__(self, parameters: dict[str, Any]) -> None:
@@ -70,11 +91,8 @@ class PromptBuilder:
         return mapped
 
     def _load_template(self) -> None:
-        template_path = self.parameters.get("prompt_template_path") or "stgem/testgenerator/gllmpro/templates/llm_prompt_builder.yaml"
-        try:
-            text = Path(template_path).read_text(encoding="utf-8")
-        except OSError:
-            return
+        template_path = self.parameters.get("prompt_template_path") or DEFAULT_TEMPLATE_PATH
+        text = resolve_template_path(template_path).read_text(encoding="utf-8")
         header = None
         body = None
         marker_header = "header:"

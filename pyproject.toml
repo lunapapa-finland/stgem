@@ -61,6 +61,12 @@ Documentation = "https://gitlab.abo.fi/stc/stgem2"
 
 [tool.setuptools.packages.find]
 include = ['stgem*']
+
+# Non-Python files the package needs at run time.
+[tool.setuptools.package-data]
+"stgem.testgenerator.gllmpro" = ["templates/*.yaml"]
+"stgem.system" = ["*.proto"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
