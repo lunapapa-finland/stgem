@@ -125,9 +125,13 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
             been specified.
     """
 
+    if limit is None:
+        # Without a resource limit the search would only stop on finding a
+        # counterexample, i.e. possibly never.
+        raise ValueError("falsify() needs a limit, e.g. limit=300, ExecutionCount(300) or WallTime(60).")
     if isinstance(limit, int):
         limit = ExecutionCount(limit)
-    
+
     if exploit_generator is not None and test_suite_generator is not None:
         raise ValueError("Specify either an exploit generator or a test suite generator.")
 
