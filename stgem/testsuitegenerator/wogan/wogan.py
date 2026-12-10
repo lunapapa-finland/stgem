@@ -38,6 +38,7 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.generator = None
 
         self.random_search_limit = None
+        # Default; generate_critical_tests and falsify set the caller's threshold.
         self.robustness_threshold = 0.0
 
     def __str__(self):

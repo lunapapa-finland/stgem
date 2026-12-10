@@ -1,8 +1,11 @@
+import math
+
 import pytest
 
 from stgem.features import *
 from stgem.limit import WallTime, ExecutionCount
 from stgem.task import falsify
+from stgem.testsuitegenerator.ogan import OGAN_TestSuiteGenerator
 
 
 @pytest.mark.slow
@@ -40,3 +43,31 @@ def test_falsify_requires_limit(f1):
     # falsify ("None & CriticalTestCount(1)").
     with pytest.raises(ValueError, match="needs a limit"):
         falsify(f1, "result>0")
+
+
+def _sine_sut(x1: Real(min_value=0, max_value=2 * math.pi),
+              x2: Real(min_value=0, max_value=2 * math.pi)) \
+        -> Real('result', min_value=-10, max_value=610):
+    return 300 - 101 * (math.sin(x1) + math.sin(2 * x2))
+
+
+def test_falsify_robustness_threshold_name():
+    # Regression: the argument was spelled 'robustness_thresshold', so the
+    # documented name raised TypeError.
+    critical, _, _ = falsify(_sine_sut, "result > 100", 60, robustness_threshold=0.2, seed=1)
+    assert (critical["robustness"] <= 0.2).all()
+    with pytest.raises(TypeError):
+        falsify(_sine_sut, "result > 100", 60, robustness_thresshold=0.2, seed=1)
+
+
+def test_falsify_threshold_reaches_test_suite_generator():
+    # Regression: with a test suite generator the threshold only filtered the
+    # returned tests; the generator kept its own (OGAN: 0.0) for stopping, so
+    # falsify ran past the first critical test and returned many.
+    critical, all_tests, tsg = falsify(_sine_sut, "result > 100", 60, robustness_threshold=0.2,
+                                       test_suite_generator=OGAN_TestSuiteGenerator(), seed=1)
+    assert tsg.robustness_threshold == 0.2
+    assert len(critical) == 1
+    # The run stopped at the first test with robustness <= 0.2.
+    assert all_tests["robustness"].iloc[-1] <= 0.2
+    assert (all_tests["robustness"].iloc[:-1] > 0.2).all()

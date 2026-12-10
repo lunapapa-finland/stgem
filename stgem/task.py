@@ -81,7 +81,7 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
             limit: int | Limit = None,
             exploit_generator: str | TestGenerator = None,
             test_suite_generator: TestSuiteGenerator = None,
-            robustness_thresshold: float = 0.0,
+            robustness_threshold: float = 0.0,
             seed: int = None,
             rng: RandomGenerator | None = None,
             checkpoint_name: str | None = None,
@@ -102,8 +102,11 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
             to be used for exploitation phase. Default is None.
         test_suite_generator (TestSuiteGenerator | None, optional): The test
             suite generator to be used for test generator. Defaults to None.
-        robustness_threshold (float, optional): Threshold for determining
-            objective. Default is 0.0.
+        robustness_threshold (float, optional): A test is critical if its
+            robustness is at most this value. Used both for stopping the run
+            (critical test count) and for selecting the returned critical
+            tests; it overrides the threshold of a given test suite
+            generator. Default is 0.0.
         seed (int | None, optional): Random number generator seed. Defaults to
             None.
         rng (RandomNumberGenerator | None, optional): The random number
@@ -151,7 +154,7 @@ def falsify(sut,  # pylint: disable=too-many-positional-arguments,too-many-argum
         limit=limit,
         generator=exploit_generator,
         test_suite_generator=test_suite_generator,
-        robustness_threshold=robustness_thresshold,
+        robustness_threshold=robustness_threshold,
         seed=seed,
         rng=rng,
         checkpoint_name=checkpoint_name,
@@ -190,8 +193,11 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
             None.
         test_suite_generator (TestSuiteGenerator | None, optional): The test
             suite generator to be used for test generator. Defaults to None.
-        robustness_threshold (float, optional): Threshold for determining
-            objective. Default is 0.0.
+        robustness_threshold (float, optional): A test is critical if its
+            robustness is at most this value. Used both for stopping the run
+            (critical test count) and for selecting the returned critical
+            tests; it overrides the threshold of a given test suite
+            generator. Default is 0.0.
         seed (int | None, optional): Random number generator seed. Defaults to
             None.
         rng (RandomNumberGenerator | None, optional): The random number
@@ -242,6 +248,10 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
         )
     else:
         tsg = test_suite_generator
+        # The test suite generator decides during the run which tests are
+        # critical (and so when CriticalTestCount stops the run); use the
+        # same threshold as the final selection below.
+        tsg.robustness_threshold = robustness_threshold
 
     tsg.setup(sut=sut,
               goal=as_robustness_monitor(formula, input_fv=sut.new_ifv(), strict_horizon_check=strict_horizon_check, sampling_period=sampling_period, scale = scale),

@@ -41,6 +41,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         self.ogan_generator = None
         self.ogan_selected = 0
 
+        # Default; generate_critical_tests and falsify set the caller's threshold.
         self.robustness_threshold = 0.0
 
     def __str__(self):
