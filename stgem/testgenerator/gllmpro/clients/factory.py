@@ -26,8 +26,13 @@ def make_client(parameters: Dict[str, Any] | None) -> LLMClientBase:
 
     params = dict(parameters or {})
     model_type = (params.get("model_type") or "mock").lower()
-    client_cls = _CLIENTS.get(model_type, LLMClientMock)
-    return client_cls(parameters=params)
+    if model_type not in _CLIENTS:
+        # Never fall back to the mock: its random answers would be logged and
+        # reported as results of the requested model.
+        raise ValueError(
+            f"Unknown LLM model_type {params.get('model_type')!r}. "
+            f"Supported: {', '.join(sorted(_CLIENTS))}.")
+    return _CLIENTS[model_type](parameters=params)
 
 
 __all__ = ["make_client"]

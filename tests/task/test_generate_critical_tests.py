@@ -20,3 +20,12 @@ def test_generare_critical_tests():
                             limit=TestCount(10),
                             robustness_threshold=0.2
     )
+
+
+def test_default_generator_is_ogan():
+    # The docstring promises OGAN; the default used to be pure random search.
+    from stgem.testgenerator.ogan import OGAN
+
+    _, _, tester = generate_critical_tests(f1, "result>0", limit=TestCount(5))
+
+    assert isinstance(tester.exploit_generator, OGAN)

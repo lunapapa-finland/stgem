@@ -598,17 +598,25 @@ class ProbabilisticExploreExploitOneGoal(ExploreExploitOneGoal):
     Extends ExploreExploitOneGoal by introducing a probabilistic selection mechanism for the generator.
     """
 
-    def select_and_train_generator(self):
-        """
-        Selects and trains the appropriate generator based on a probabilistic mechanism.
+    # step() calls select_generator and train_generator. (These used to be
+    # combined in a select_and_train_generator method that nothing called, so
+    # this class behaved exactly like ExploreExploitOneGoal.)
+
+    def select_generator(self):
+        """Explore with probability min_robustness + 0.05, otherwise exploit:
+        mostly explore while no test has come close to falsifying the goal,
+        and mostly exploit once one has. Ignores resources_for_exploration.
 
         Returns:
             TestGenerator: The selected generator (explore or exploit).
         """
-        if self.search_space.rng.rand() < self.min_robustness + 0.05:
-            generator = self.explore_generator
-        else:
-            generator = self.exploit_generator
-            generator.train_on_search_space(remaining=self.limit.resources_remaining())
+        if self.exploit_generator is None or self.search_space.get_rng("numpy").rand() < self.min_robustness + 0.05:
+            return self.explore_generator
+        return self.exploit_generator
 
-        return generator
+    def train_generator(self, generator):
+        """Train the exploit generator every time it is selected. Ignores
+        resources_for_training."""
+        if generator is self.exploit_generator:
+            return generator.train_on_search_space(remaining=self.limit.resources_remaining())
+        return {}

@@ -54,5 +54,7 @@ provide methods for setting up, stepping through, and finalizing test runs, as w
   This introduces randomness in the selection between exploration and exploitation, which can help in avoiding local
   optima and improving search space coverage.
 - **Key Points**:
-    - Selects generators based on a probabilistic mechanism influenced by the minimum observed robustness.
-    - Trains the selected generator on the search space.
+    - Explores with probability `min_robustness + 0.05` (the lowest robustness seen so far), otherwise exploits: mostly
+      exploration until a test comes close to falsifying the goal, mostly exploitation after that.
+    - Ignores `resources_for_exploration` and `resources_for_training`; the exploit generator is trained each time it is
+      selected.
