@@ -28,7 +28,14 @@ pytest:
   stage: test
   script:
   - export CICD=1
-  - ./run-tests.sh --junitxml=pytest-report.xml
+  # Pushes and merge requests run the quick tests only. Scheduled pipelines
+  # (CI/CD > Schedules) and pipelines started by hand ("Run pipeline") run everything.
+  - |
+    if [ "$CI_PIPELINE_SOURCE" = "schedule" ] || [ "$CI_PIPELINE_SOURCE" = "web" ]; then
+      ./run-tests.sh --junitxml=pytest-report.xml
+    else
+      ./run-tests.sh -m "not slow" --junitxml=pytest-report.xml
+    fi
   artifacts:
     when: always
     reports:
