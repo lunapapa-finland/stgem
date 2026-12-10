@@ -73,7 +73,7 @@ class OGAN_TestSuiteGenerator(ExploreExploitOneGoal):
             case "lhs":
                 random_model = LHS({"samples": self.lhs_samples})
             case _:
-                raise ValueError(f"Unknown random search type '{self.random_search_lower}'.")
+                raise ValueError(f"Unknown random search type '{self.random_search}'.")
         self.random_generator = RandomGenerator(random_model)
         self.random_generator.setup(search_space=self.search_space)
 

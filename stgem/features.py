@@ -828,30 +828,13 @@ class PiecewiseLinearSignal(SignalRepresentation):
         # Timestamps.
         timestamps = self._sampling_period * np.arange(N_samples)
 
-        # Values.
-        values = np.zeros(N_samples)
-        i = 0
-        offset = 0
-        a = (control_points[1] - control_points[0]) / self._piece_durations[i]
-        b = control_points[0]
-        for t in range(N_samples):
-            # Update in which segment we are in.
-            if self._sampling_period * t - offset >= self._piece_durations[i]:
-                offset += self._piece_durations[i]
-                i += 1
-                if offset < total_duration:
-                    a = (control_points[i + 1] - control_points[i]) / self._piece_durations[i]
-                    b = control_points[i]
-                else:
-                    a = (control_points[-2] - control_points[-1]) / self._piece_durations[-1]
-                    b = control_points[-1]
-
-            # Relative time in the current segment.
-            T = self._sampling_period * t - offset
-
-            # Sample from segment i.
-            v = a * T + b
-            values[t] = v
+        # Values: linear interpolation between the control points, placed at
+        # the piece boundaries. After the last piece (the duration may be
+        # rounded up) the last control point is held. (This used to step
+        # through the pieces with accumulated float offsets and could index
+        # past the last control point, e.g. for pieces [5.3, 5.3].)
+        knots = np.concatenate(([0.0], np.cumsum(self._piece_durations)))
+        values = np.interp(timestamps, knots, np.asarray(control_points, dtype=float))
 
         return [timestamps, values]
 

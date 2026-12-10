@@ -33,3 +33,10 @@ def test_s6():
         return [np.array(x) * 2, np.array(x * 3)]
 
     falsify(f1, "always[0,4] y<19 and z < 25", limit=50)
+
+
+def test_falsify_requires_limit(f1):
+    # Regression: limit=None used to fail with a TypeError deep inside
+    # falsify ("None & CriticalTestCount(1)").
+    with pytest.raises(ValueError, match="needs a limit"):
+        falsify(f1, "result>0")

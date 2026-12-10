@@ -1,3 +1,5 @@
+import numpy as np
+
 from stgem import SearchSpace
 from stgem.limit import ExecutionCount
 from stgem.system.mo3d import MO3D
@@ -50,3 +52,21 @@ def test_random_models():
         assert False
     except:
         pass
+
+
+def test_lhs_design_is_refilled_when_exhausted():
+    # Regression: drawing more tests than the LHS design size used to raise
+    # IndexError ("Random sample exhausted"), which ended OGAN/WOGAN runs that
+    # were longer than the budget their preset was sized for.
+    sut = MO3D()
+    search_space = SearchSpace(input_vector=sut.new_ifv())
+    model = LHS({"samples": 4})
+    model.setup(search_space)
+    tests = np.array([model.generate_test().reshape(-1) for _ in range(10)])
+    assert tests.shape == (10, 3)
+    assert (np.abs(tests) <= 1).all()
+    # Each block of 4 is a full Latin hypercube: one sample per stratum.
+    for block in (tests[0:4], tests[4:8]):
+        strata = np.floor((block + 1) / 2 * 4).astype(int)
+        for d in range(3):
+            assert sorted(strata[:, d]) == [0, 1, 2, 3]

@@ -76,7 +76,8 @@ class WOGAN_TestSuiteGenerator(ExploreExploitOneGoal):
         if "random_search" not in self.parameters or self.random_search == "uniform":
             self.random_generator = RandomGenerator(Uniform())
         elif self.random_search == "lhs":
-            self.random_generator = RandomGenerator(LHS())
+            # LHS needs the design size up front (as in the OGAN suite).
+            self.random_generator = RandomGenerator(LHS({"samples": self.lhs_samples}))
         else:
             raise ValueError(f"Unknown random search '{self.random_search}'.")
         self.random_generator.setup(search_space=self.search_space)
