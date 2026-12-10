@@ -146,16 +146,9 @@ class _CheckpointRecorder:
 
         return (self._tsg, data)
 
-    def done(self, save: str | None = None):
-        """Called when recording is done and file should be finalised
-
-        Args:
-            save (str | None, optional): Whether the final data should be kept, if given, should be the name of the destination file. Defaults to None.
-        """
-        if save:
-            os.rename(self._filename, save)
-        else:
-            os.remove(self._filename)
+    def done(self):
+        """Called when the run has completed: the checkpoint is no longer needed."""
+        os.remove(self._filename)
 
 
 class TestSuiteGenerator:
@@ -435,82 +428,6 @@ def run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_worke
     done.extend(idx for idx, _ in todo)
 
     return results, done
-
-
-def save_to_file(filename: str,
-                 data: dict | pd.DataFrame
-                 ):
-    """Saves dataframe to file as a csv.
-
-    Args:
-        filename (str): Name of file to write
-        data (pd.DataFrame): The data to be written.
-    """
-
-    if isinstance(data, dict):
-        header, content = _dict_to_csv(data)
-    elif isinstance(data, pd.DataFrame):
-        header, content = _df_to_csv(data)
-    else:
-        raise Exception('Unknown data type')
-
-    f = open(filename, 'w+')
-    first = f.readline()
-    # Prepend the header to content if this is a fresh file
-    if first != header:
-        content = f'{header}\n{content}'
-
-    f.write(content)
-    f.close()
-
-
-def _csv_entry(entry):
-    """Format one value for save_to_file.
-
-    Arrays become (nested) lists so that they are written in full: str() of a
-    numpy array truncates long arrays with '...'. A value that the
-    TestSuiteGenerator results stored as a one-element list wrapping an array
-    (see TestSuiteGenerator._append_data) is unwrapped. Lists are quoted so
-    that pandas can parse them.
-    """
-
-    if isinstance(entry, list) and len(entry) == 1 and isinstance(entry[0], np.ndarray):
-        entry = entry[0]
-    entry = _to_builtin(entry)
-    return f'"{entry}"' if isinstance(entry, list) else str(entry)
-
-
-def _to_builtin(value):
-    """Recursively convert numpy arrays and scalars to Python lists and numbers."""
-
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, (list, tuple)):
-        return [_to_builtin(v) for v in value]
-    if isinstance(value, np.generic):
-        return value.item()
-    return value
-
-
-def _df_to_csv(data: pd.DataFrame):
-    # Pandas to_csv is a lossy function when the dataframe
-    # contains structures like numpy arrays
-    # content = data.to_csv(filename, index=False)
-
-    header = ','.join(data.columns.tolist())
-    content = ''
-    for i in data.index:
-        row = [_csv_entry(entry) for entry in data.loc[i]]
-        content += ','.join(row) + '\n'
-
-    return header, content
-
-
-def _dict_to_csv(data: dict):
-    header = ','.join(data.keys())
-    row = [_csv_entry(data[k]) for k in data]
-    content = ','.join(row) + '\n'
-    return header, content
 
 
 class OfflineTestGeneration(TestSuiteGenerator):
