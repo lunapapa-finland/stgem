@@ -282,8 +282,11 @@ def run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_worke
     Parameters:
     cls: A TestSuiteGenerator class
     n_replicas (int): Number of replicas to run.
-    seed_factory (callable, optional): A callable that generates seeds for the replicas. Default is None.
-    done (list, optional): A list of completed replicas. Default is None.
+    seed_generator (callable, optional): A callable that returns the seed of
+        the next replica; it is called once per replica, in replica order, in
+        this process. Default is None: replica i gets seed i + 1.
+    done (list, optional): Indices of replicas already completed; they are
+        skipped, and the others are appended. Default is None.
     n_workers (int, optional): Number of parallel workers. Default is 1 (no multiprocessing).
 
     Returns:
@@ -292,62 +295,45 @@ def run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_worke
     Raises:
         SystemExit: If the number of workers is less than 1.
     """
-    if seed_generator is None:
-        seed_iterator = iter(range(1, n_replicas + 1))
-        seed_generator = (lambda: next(seed_iterator))
-    else:
-        seed_generator = seed_generator
-
-    # This is because the CI pipeline gets a segmentation fault for calling
-    # garbage collection for some reason.
-    garbage_collect = True
-
-    def run_one_replica(idx, done):
-        results = pd.DataFrame()
-        if done is None:
-            done = []
-
-        seed = seed_generator()
-        if idx not in done:
-            tsg = cls()
-            tsg.setup(seed=seed)
-            result = run(tsg)
-
-            result.insert(0, "Replica", idx)
-            result.insert(1, "Seed", seed)
-            results = pd.concat([results, result], ignore_index=True)
-
-            done.append(idx)
-
-        # Delete generator and force garbage collection. This is
-        # especially important when using Matleb SUTs as several
-        # Matlab instances take quite a lot of memory.
-        del tsg
-        if garbage_collect:
-            gc.collect()
-
-        return results, done
-
+    if n_workers < 1:
+        raise SystemExit("The number of workers must be positive.")
     if done is None:
         done = []
 
-    if n_workers < 1:
-        raise SystemExit("The number of workers must be positive.")
-    elif n_workers == 1:
-        # Do not use multiprocessing.
-        replicas = []
-        for idx in range(n_replicas):
-            replicas.append(run_one_replica(idx, done))
+    # Draw every seed here, before any work is handed to worker processes.
+    # A seed generator called inside the workers runs on a copy of its state
+    # in each process, so every replica got the same seed. Seeds are drawn
+    # for skipped replicas too, so that replica i always gets the same seed.
+    if seed_generator is None:
+        seeds = list(range(1, n_replicas + 1))
     else:
-        # Use multiprocessing
-        indexes = range(n_replicas)
-        replicas = Parallel(n_jobs=n_workers)(delayed(run_one_replica)(i, done) for i in indexes)
+        seeds = [seed_generator() for _ in range(n_replicas)]
+    todo = [(idx, seeds[idx]) for idx in range(n_replicas) if idx not in done]
 
-    results = pd.DataFrame()
+    def run_one_replica(idx, seed):
+        tsg = cls()
+        tsg.setup(seed=seed)
+        result = run(tsg)
 
-    for r in replicas:
-        results = pd.concat([results, r[0]], ignore_index=True)
-        done.append(r[1])
+        result.insert(0, "Replica", idx)
+        result.insert(1, "Seed", seed)
+
+        # Delete generator and force garbage collection. This is
+        # especially important when using Matlab SUTs as several
+        # Matlab instances take quite a lot of memory.
+        del tsg
+        gc.collect()
+
+        return result
+
+    if n_workers == 1:
+        # Do not use multiprocessing.
+        replicas = [run_one_replica(idx, seed) for idx, seed in todo]
+    else:
+        replicas = Parallel(n_jobs=n_workers)(delayed(run_one_replica)(idx, seed) for idx, seed in todo)
+
+    results = pd.concat(replicas, ignore_index=True) if replicas else pd.DataFrame()
+    done.extend(idx for idx, _ in todo)
 
     return results, done
 

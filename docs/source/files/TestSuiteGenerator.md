@@ -20,7 +20,7 @@ provide methods for setting up, stepping through, and finalizing test runs, as w
     - `finalize_step(self, data: pd.DataFrame, step_result: dict)`: Abstract method to finalize the data after a step.
     - `finalize_run(self, data: pd.DataFrame)`: Abstract method to finalize the data after the run.
     - `run(self, quiet=False) -> pd.DataFrame`: Runs the heuristic until the limit is reached.
-    - `run_n_replicas(cls, n_replicas: int, seed_factory=None, done=None, n_workers=1) -> tuple`: Runs multiple replicas
+    - `run_n_replicas(cls, n_replicas: int, seed_generator=None, done=None, n_workers=1) -> tuple`: Runs multiple replicas
       of the heuristic in parallel.
 
 ## Class Inheritance
