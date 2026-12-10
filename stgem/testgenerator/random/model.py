@@ -120,7 +120,11 @@ class LHS(Random_Model):
         
         self.current += 1
         if self.current >= len(self.random_tests):
-            raise IndexError("Random sample exhausted.")
+            # The design is used up, e.g. when the run is longer than the
+            # budget the design was sized for. Continue with a fresh design
+            # of the same size instead of ending the run.
+            self.random_tests = 2*(self.lhs(self.search_space.input_dimension, samples=self.samples) - 0.5)
+            self.current = 0
         return self.random_tests[self.current]
 
     def lhs(self, n, samples=None, criterion=None, iterations=None):
