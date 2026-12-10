@@ -211,8 +211,10 @@ def generate_critical_tests(sut: SystemUnderTest,  # pylint: disable=too-many-po
         raise ValueError("Specify either a generator or a test suite generator.")
 
     if generator is None and test_suite_generator is None:
-        exploit_generator = "OGAN"
-    
+        # The documented default. (This used to set an unused variable, so
+        # the run silently became pure random search.)
+        generator = "OGAN"
+
     strict_horizon_check = strict_horizon_check if strict_horizon_check is not None else True
 
     sut = as_SystemUnderTest(sut)
