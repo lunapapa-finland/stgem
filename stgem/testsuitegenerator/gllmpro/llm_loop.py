@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 from datetime import datetime, timezone
 
-from stgem.testsuitegenerator.gllmpro.utils import Ledger
+from stgem.testsuitegenerator.gllmpro.utils import Ledger, restore_redacted
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testgenerator.gllmpro.core.gating import (
     GATE_PASS,
@@ -160,7 +160,9 @@ class LLMLoop:
             self.run_label = header.get("run_label", self.run_label)
             params_from_header = header.get("parameters") or {}
             # Prefer persisted parameters to keep replay/resume consistent.
-            self.parameters = dict(params_from_header)
+            # Credentials are redacted in the ledger: take them from the
+            # caller's parameters (or let the client read its env variable).
+            self.parameters = restore_redacted(dict(params_from_header), self.parameters)
 
         iterations = [r for r in records if r.get("type") == "iteration"]
         iterations.sort(key=lambda r: int(r.get("iteration", 0)))

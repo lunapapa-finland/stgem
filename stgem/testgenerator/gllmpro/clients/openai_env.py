@@ -25,9 +25,10 @@ class LLMClientOpenAIEnv(LLMClientOpenAICompatible):
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError("openai package is required for LLMClientOpenAIEnv") from exc
 
-        api_key = self.parameters.get("api_key") or os.getenv(self.parameters.get("env_api_key_var", "OPENAI_API_KEY"))
+        env_api_key_var = self.parameters.get("env_api_key_var", "OPENAI_API_KEY")
+        api_key = self.parameters.get("api_key") or os.getenv(env_api_key_var)
         if not api_key:
-            raise RuntimeError("OPENAI_API_KEY must be set or provided via parameters for OpenAI replay")
+            raise RuntimeError(f"{env_api_key_var} must be set or an api_key provided in the client parameters")
 
         base_url = self.parameters.get("base_url") or os.getenv(self.parameters.get("env_base_url_var", "OPENAI_BASE_URL"))
         default_headers = self.parameters.get("default_headers")

@@ -1,5 +1,3 @@
-import os
-
 from stgem.testsuitegenerator.gllmpro import LLMTestSuiteGenerator
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 from stgem.testsuitegenerator.parameters import get_OGAN_parameters
@@ -60,8 +58,10 @@ def build_tsg(identifier, results_dir, execution_budget, seed, alpha_renaming):
                 "model_type": "openai_env",
                 "provider": "openai",
                 "model": "gpt-5.4-mini",
+                # Third-party OpenAI-compatible proxy: it gets its own key,
+                # never the user's OPENAI_API_KEY.
                 "base_url": "https://api.687786.xyz/v1",
-                "api_key": os.getenv("OPENAI_API_KEY"),
+                "env_api_key_var": "OPENCODE_API_KEY",
                 "default_headers": {"User-Agent": "STGEM/2.0"},
                 "max_tokens": 25000,
                 "request_timeout": 300,
