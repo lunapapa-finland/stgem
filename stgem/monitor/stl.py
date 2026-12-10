@@ -66,7 +66,7 @@ class STLRobustness(Monitor):
             if isinstance(node, STL.Signal) and node.name not in self.formula_variables:
                 self.formula_variables.append(node.name)
 
-            if isinstance(node, (STL.Global, STL.Until)):
+            if isinstance(node, (STL.Global, STL.Until, STL.Next)):
                 self.time_bounded.append(node)
             if isinstance(node, STL.Finally):
                 self.time_bounded.append(node)
@@ -105,9 +105,9 @@ class STLRobustness(Monitor):
         for x in self.time_bounded:
             x.old_lower_time_bound = x.lower_time_bound
             x.old_upper_time_bound = x.upper_time_bound
-            x.lower_time_bound = int(x.lower_time_bound / sampling_period)
-            x.upper_time_bound = int(x.upper_time_bound / sampling_period)
-        return int(horizon / sampling_period)
+            x.lower_time_bound = STL.time_to_steps(x.lower_time_bound, sampling_period)
+            x.upper_time_bound = STL.time_to_steps(x.upper_time_bound, sampling_period)
+        return STL.time_to_steps(horizon, sampling_period)
 
     def _reset_time_bounds(self):
         for x in self.time_bounded:
@@ -145,7 +145,7 @@ class STLRobustness(Monitor):
                                           strict_horizon_check=strict_horizon_check, scale=scale)
 
     # pylint: disable=too-many-locals
-    def _evaluate_signal_dict(self, d, sampling_period: float, strict_horizon_check: bool = True,
+    def _evaluate_signal_dict(self, d, sampling_period: float | None = None, strict_horizon_check: bool = True,
                               scale: bool = False) -> float:
         """
         Here we find the robustness at time 0.
@@ -192,6 +192,12 @@ class STLRobustness(Monitor):
             else:
                 signal_ranges = None
 
+        if sampling_period is None:
+            # Nothing was requested for this call: use the formula-based
+            # default, or the data's own resolution if that is finer, so that
+            # no samples (and no violations) are skipped.
+            sampling_period = min(self.default_sampling_period, STL.default_sampling_period(*args))
+
         trajectories = STL.Traces.from_mixed_signals(*args, sampling_period=sampling_period)
         robustness_timestamps = trajectories.timestamps
 
@@ -201,21 +207,20 @@ class STLRobustness(Monitor):
         # Adjust time bounds and the horizon to the sampling period used for
         # the trajectories above.
         horizon = self._adjust_time_bounds(self.horizon, sampling_period=sampling_period)
+        try:
+            # Allow slight inaccuracy in horizon check.
+            if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
+                adjusted_max_time = trajectories.timestamps[-1] * sampling_period
+                raise ValueError(
+                    f"The horizon {self.horizon} of the formula is too long compared to the "
+                    f"final signal timestamp {adjusted_max_time:g}. The robustness cannot be computed.")
 
-        # Allow slight inaccuracy in horizon check.
-        if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
-            adjusted_max_time = int(trajectories.timestamps[-1] * sampling_period)
+            (robustness_signal, robustness_range,
+             effective_range_signal) = self.formula.eval(trajectories, signal_ranges=signal_ranges)
+        finally:
+            # Reset time bounds, also after an error. This allows reusing the
+            # formulas.
             self._reset_time_bounds()
-            raise ValueError(
-                f"The horizon {self.horizon} of the formula is too long compared to the "
-                f"final signal timestamp {adjusted_max_time}. The robustness cannot be computed.")
-
-        (robustness_signal, robustness_range, 
-         effective_range_signal) = self.formula.eval(trajectories,
-                                                                                        signal_ranges=signal_ranges)
-
-        # Reset time bounds. This allows reusing the formulas.
-        self._reset_time_bounds()
 
         return robustness_timestamps, robustness_signal, robustness_range, effective_range_signal
 
@@ -225,8 +230,8 @@ class STLRobustness(Monitor):
 
         if strict_horizon_check is None:
             strict_horizon_check = self.default_strict_horizon_check
-        if sampling_period is None:
-            sampling_period = self.default_sampling_period
+        # A sampling period of None is resolved per call from the formula and
+        # the data, see _evaluate_signal_dict.
         if scale is None:
             scale = self.default_scale
 

@@ -1,6 +1,34 @@
-from math import log10
+from math import floor, inf, isinf, log10
 
 import numpy as np
+
+
+def time_to_steps(t, sampling_period):
+    """Number of whole sampling periods in time t.
+
+    Plain int(t / sampling_period) loses a step to floating-point error,
+    e.g. int(1.2 / 0.1) == 11, which drops the sample at an interval
+    endpoint or at the end of a signal. Infinity stays infinity.
+    """
+    if isinf(t):
+        return t
+    steps = t / sampling_period
+    nearest = round(steps)
+    if abs(steps - nearest) <= 1e-9 * max(1.0, abs(steps)):
+        return int(nearest)
+    return floor(steps)
+
+
+def default_sampling_period(*args):
+    """The smallest average timestamp gap of the given signals, rounded to the
+    nearest power of 10. Arguments as in Traces.from_mixed_signals."""
+    m = inf
+    for i in range(0, len(args), 3):
+        if len(args[i+1]) > 1:
+            m = min(m, np.mean(np.diff(args[i+1])))
+        else:
+            m = min(m, 1)
+    return 10**(round(log10(m), 0))
 
 
 class Window:
@@ -149,21 +177,17 @@ class Traces:
         # 1e-4, but this should be enough.
 
         # Find the minimum average gap and round it to closest power of 10.
-        m = float("inf")
-        for i in range(0, len(args), 3):
-            if len(args[i+1]) > 1:
-                m = min(m, np.mean(np.diff(args[i+1])))
-            else:
-                m = min(m, 1)
-        default_sampling_period = 10**(round(log10(m), 0))
+        data_sampling_period = default_sampling_period(*args)
 
         if sampling_period is None:
-            sampling_period = default_sampling_period
+            sampling_period = data_sampling_period
 
-        if 10**(round(log10(sampling_period), 0)) > default_sampling_period:
+        # Resampling coarser than the data would skip samples, and with them
+        # possible violations.
+        if 10**(round(log10(sampling_period), 0)) > data_sampling_period:
             raise ValueError(
                 f"The specified sampling period {sampling_period} differs significantly "
-                f"from the average timestamp gap {default_sampling_period}.")
+                f"from the average timestamp gap {data_sampling_period}.")
 
         # Check that all timestamps begin with 0. Otherwise the code below is
         # not valid.
@@ -175,7 +199,7 @@ class Traces:
         T = max(args[i+1][-1] for i in range(0, len(args), 3))
 
         # New timestamps.
-        timestamps = [i*sampling_period for i in range(0, int(T/sampling_period) + 1)]
+        timestamps = [i*sampling_period for i in range(0, time_to_steps(T, sampling_period) + 1)]
 
         # Fill the signals by assuming constant value.
         signals = {}
@@ -340,9 +364,10 @@ class Multiply(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        A = left_range[0] * right_range[0]
-        B = left_range[1] * right_range[1]
-        return [A, B]
+        # With negative values the extremes can come from any pair of bounds,
+        # e.g. [0, 10] * [-2, -1] = [-20, 0].
+        corners = [a * b for a in left_range for b in right_range]
+        return [min(corners), max(corners)]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -366,13 +391,12 @@ class Divide(Atom):
     def _compute_range(self, left_range, right_range):
         if left_range is None or right_range is None:
             return None
-        if right_range[1] == 0:
-            raise ZeroDivisionError("Cannot determine a finite range for division as the right formula upper bound is 0.")
-        if right_range[0] == 0:
-            raise ZeroDivisionError("Cannot determine a finite range for division as the right formula lower bound is 0.")
-        A = left_range[0] / right_range[1]
-        B = left_range[1] / right_range[0]
-        return [A, B]
+        if right_range[0] <= 0 <= right_range[1]:
+            raise ZeroDivisionError(
+                f"Cannot determine a finite range for division as the divisor range {list(right_range)} contains 0.")
+        # The divisor has a fixed sign, so the extremes are among the corners.
+        corners = [a / b for a in left_range for b in right_range]
+        return [min(corners), max(corners)]
 
     def eval(self, traces, signal_ranges=None):
         left_formula_robustness, left_range, _ = self.formulas[0].eval(traces, signal_ranges)
@@ -510,6 +534,11 @@ class Next(STL):
 
     def __init__(self, formula):
         self.formulas = [formula]
+        # "next" looks one time unit ahead. Like the bounds of the other
+        # temporal operators, this is converted to sampling steps by
+        # STLRobustness before evaluation.
+        self.lower_time_bound = 1
+        self.upper_time_bound = 1
         self.horizon = 1 + self.formulas[0].horizon
 
     def _compute_range(self, _range):
@@ -518,12 +547,18 @@ class Next(STL):
     def eval(self, traces, signal_ranges=None):
         formula_robustness, _range, formula_effective_range_signal = self.formulas[0].eval(traces, signal_ranges)
         _range = self._compute_range(_range)
-        robustness = np.roll(formula_robustness, -1)[:-1]
+
+        # Value one time unit later. The result keeps the full length so that
+        # it combines with other subformulas; past the end of the signal the
+        # last observed value is used, as the other temporal operators do.
+        n = len(formula_robustness)
+        idx = np.minimum(np.arange(n) + int(self.upper_time_bound), n - 1)
+        robustness = formula_robustness[idx]
 
         if signal_ranges is None:
             effective_range_signal = None
         else:
-            effective_range_signal = np.roll(formula_effective_range_signal, -1)[:-1]
+            effective_range_signal = formula_effective_range_signal[idx]
 
         return robustness, _range, effective_range_signal
 
@@ -576,7 +611,7 @@ class Until(STL):
 
                 continue
 
-            if traces.timestamps[prev_lower_bound_pos - 1] == lower_bound:
+            if prev_lower_bound_pos > 0 and traces.timestamps[prev_lower_bound_pos - 1] == lower_bound:
                 lower_bound_pos = prev_lower_bound_pos - 1
             else:
                 lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
@@ -587,7 +622,7 @@ class Until(STL):
             if upper_bound > traces.timestamps[-1]:
                 upper_bound_pos = len(traces.timestamps) - 1
             else:
-                if traces.timestamps[prev_upper_bound_pos - 1] == upper_bound:
+                if prev_upper_bound_pos > 0 and traces.timestamps[prev_upper_bound_pos - 1] == upper_bound:
                     upper_bound_pos = prev_upper_bound_pos - 1
                 else:
                     upper_bound_pos = traces.search_time_index(upper_bound, start=lower_bound_pos)
@@ -686,7 +721,7 @@ class Global(STL):
             if lower_bound > traces.timestamps[-1]:
                 lower_bound_pos = len(traces.timestamps)
             else:
-                if traces.timestamps[prev_lower_bound_pos - 1] == lower_bound:
+                if prev_lower_bound_pos > 0 and traces.timestamps[prev_lower_bound_pos - 1] == lower_bound:
                     lower_bound_pos = prev_lower_bound_pos - 1
                 else:
                     lower_bound_pos = traces.search_time_index(lower_bound, start=current_time_pos)
@@ -697,7 +732,7 @@ class Global(STL):
             if upper_bound > traces.timestamps[-1]:
                 upper_bound_pos = len(traces.timestamps) - 1
             else:
-                if traces.timestamps[prev_upper_bound_pos - 1] == upper_bound:
+                if prev_upper_bound_pos > 0 and traces.timestamps[prev_upper_bound_pos - 1] == upper_bound:
                     upper_bound_pos = prev_upper_bound_pos - 1
                 else:
                     upper_bound_pos = traces.search_time_index(upper_bound, start=lower_bound_pos)

@@ -16,7 +16,7 @@ def test_stl_parser():
     
     r = STLRobustness("(THROTTLE < 8.8) and (eventually[0,20](THROTTLE > 40.0))")
 
-    f1 = """"
+    f1 = """
         always[11,50](
           (
            (THROTTLE < 8.8) and (eventually[0,0.05](THROTTLE > 40.0)) or 
@@ -29,7 +29,7 @@ def test_stl_parser():
     f2 = """
     always[0,30]( 
       ( GEAR != 5 and (eventually[0.001,0.1](GEAR == 5)) ) -> 
-      ( eventually[0.001,0.1]( always[0,2.5](GEAR == 5) ) 
-    ) 
+      ( eventually[0.001,0.1]( always[0,2.5](GEAR == 5) ) )
+    )
     """
     r = STLRobustness(f2)
