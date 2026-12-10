@@ -8,27 +8,21 @@
 # https://hub.docker.com/r/library/python/tags/
 image: python:3.12
 
-# Change pip's cache directory to be inside the project directory since we can
-# only cache local items.
+# The runner has little disk space: do not keep pip's cache or a cached venv,
+# and install the CPU-only torch build (the default Linux wheel pulls ~2.5 GB of
+# CUDA libraries the tests do not use).
 variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-
-# Pip's cache doesn't store the python packages
-# https://pip.pypa.io/en/stable/reference/pip_install/#caching
-#
-# If you want to also cache the installed packages, you have to install
-# them in a virtualenv and cache it as well.
-cache:
-  paths:
-    - .cache/pip
-    - venv/
+  PIP_NO_CACHE_DIR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 before_script:
   - python --version  # For debugging
-  - pip install virtualenv
-  - virtualenv venv
+  - python -m venv venv
   - source venv/bin/activate
-  - pip install -r requirements.txt
+  - pip install "torch~=2.2.1" --index-url https://download.pytorch.org/whl/cpu
+  # Only the package and the test tools; requirements.txt also brings in jupyter and sphinx.
+  - pip install -e . pytest pytest-xdist
+  - df -h .  # For debugging disk usage
 
 pytest:
   stage: test
