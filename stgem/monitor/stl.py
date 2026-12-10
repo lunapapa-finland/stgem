@@ -5,7 +5,6 @@ import numpy as np
 import stgem.monitor.pystl.robustness as STL
 from stgem.features import FeatureVector, Signal, SignalRepresentation, find_min_sampling_period
 from stgem.monitor import Monitor
-from stgem.monitor.pystl.parser import parse
 
 
 class STLRobustness(Monitor):
@@ -43,6 +42,12 @@ class STLRobustness(Monitor):
             self.formula = formula
             self.formula_str = "<STL Tree>"
         else:
+            # The parser is imported only when needed: it requires the ANTLR
+            # runtime its lexer and parser were generated with, while formula
+            # trees can be monitored without ANTLR (for example next to another
+            # library pinning a different ANTLR runtime).
+            from stgem.monitor.pystl.parser import parse  # pylint: disable=import-outside-toplevel
+
             self.formula = parse(formula)
             self.formula_str = formula
 
@@ -193,8 +198,9 @@ class STLRobustness(Monitor):
         # Use integer timestamps.
         trajectories.timestamps = np.arange(len(trajectories.timestamps))
 
-        # Adjust time bounds and the horizon.
-        horizon = self._adjust_time_bounds(self.horizon)
+        # Adjust time bounds and the horizon to the sampling period used for
+        # the trajectories above.
+        horizon = self._adjust_time_bounds(self.horizon, sampling_period=sampling_period)
 
         # Allow slight inaccuracy in horizon check.
         if strict_horizon_check and horizon - 1e-2 > trajectories.timestamps[-1]:
