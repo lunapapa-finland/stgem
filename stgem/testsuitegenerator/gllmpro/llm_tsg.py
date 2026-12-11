@@ -52,28 +52,38 @@ def _build_input_features(sut: SystemUnderTest) -> Dict[str, Dict[str, Any]]:
 
 
 def _build_output_features(sut: SystemUnderTest) -> Dict[str, Dict[str, Any]]:
+    """Describe supported outputs without requiring finite bounds."""
+
+    def finite_bound(value: Any) -> float | None:
+        if value is None:
+            return None
+        try:
+            bound = float(value)
+        except OverflowError:
+            return None
+        return bound if np.isfinite(bound) else None
+
     outputs: Dict[str, Dict[str, Any]] = {}
     try:
-        for feature in sut.new_ofv():
-            if isinstance(feature, PiecewiseConstantSignal):
-                outputs[feature.name] = {
-                    "type": feature.__class__.__name__,
-                    "min": float(feature._min_value),  # pylint: disable=protected-access
-                    "max": float(feature._max_value),  # pylint: disable=protected-access
-                    "control_point": feature._N_control_points,  # pylint: disable=protected-access
-                    "duration": sum(feature._piece_durations),  # pylint: disable=protected-access
-                    "piece_durations": list(feature._piece_durations),  # pylint: disable=protected-access
-                }
-            elif isinstance(feature, Signal):
-                outputs[feature.name] = {
-                    "type": feature.__class__.__name__,
-                    "min": float(getattr(feature, "_min_value", 0.0)),
-                    "max": float(getattr(feature, "_max_value", 0.0)),
-                }
-            else:
-                continue
+        features = sut.new_ofv()
     except Exception:
         return outputs
+
+    for feature in features:
+        if not isinstance(feature, (Real, Signal, PiecewiseConstantSignal)):
+            continue
+        metadata = {
+            "type": feature.__class__.__name__,
+            "min": finite_bound(feature._min_value),  # pylint: disable=protected-access
+            "max": finite_bound(feature._max_value),  # pylint: disable=protected-access
+        }
+        if isinstance(feature, PiecewiseConstantSignal):
+            metadata.update({
+                "control_point": feature._N_control_points,  # pylint: disable=protected-access
+                "duration": sum(feature._piece_durations),  # pylint: disable=protected-access
+                "piece_durations": list(feature._piece_durations),  # pylint: disable=protected-access
+            })
+        outputs[feature.name] = metadata
     return outputs
 
 

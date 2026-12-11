@@ -155,7 +155,7 @@ class PromptBuilder:
                 parts: List[str] = []
                 for name, meta in feats.items():
                     parts.append(
-                        f"- {name}: min={meta.get('min')} max={meta.get('max')} control_point={meta.get('control_point')} durations={meta.get('piece_durations', [])}"
+                        f"- {name}: type={meta.get('type')} min={meta.get('min')} max={meta.get('max')} control_point={meta.get('control_point')} durations={meta.get('piece_durations', [])}"
                     )
                 return "\n".join(parts) if parts else "(none provided)"
 
