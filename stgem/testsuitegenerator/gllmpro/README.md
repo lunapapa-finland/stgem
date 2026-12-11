@@ -86,3 +86,29 @@ that cannot be represented as finite floats appear as `None`, meaning unspecifie
 With `alpha_renaming=True`, input and output names in the prompt use aliases
 such as `IN_1` and `OUT_1`, including references in the goal. The SUT interface
 and the monitor's original formula keep their original names.
+
+## Batch limits and stopping
+
+An LLM request can propose several candidates, but each generated test is counted
+individually. Batches are capped by the remaining internal execution budget and
+the caller's `ExecutionCount` or `TestCount`. Caller limits are checked before
+each SUT execution, including after a proposal request returns. A wall-time limit
+stops further executions; it does not interrupt an already running request or SUT.
+
+Critical tests satisfy `robustness <= robustness_threshold`, using the same
+robustness values as the returned results. `falsify` stops at the first critical
+test. `generate_critical_tests` follows the caller's limit, including
+`CriticalTestCount(n)` for multiple critical tests. By default,
+`stop_on_falsification=False`; setting it to `True` explicitly stops at the first
+robustness value at or below zero, even when the caller's critical-test goal has
+not been reached.
+
+The run reports `Falsified` when it stops on a counterexample, `GoalReached` when
+it reaches a critical-test goal at positive robustness, or `BudgetExhausted` when
+a resource or internal execution budget stops it. Counters retain their actual
+values. Failed proposal rounds retry up to `retry_limit` times; if no candidate
+passes parsing and validation, the run returns completed results with status
+`InteractionFailure`. Empty rounds do not add generated-test counts or result rows.
+
+Responses may contain a JSON object or array, optionally inside a complete JSON
+Markdown fence. Candidate schema, bounds and novelty checks still apply.

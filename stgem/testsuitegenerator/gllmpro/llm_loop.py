@@ -27,6 +27,7 @@ from stgem.testsuitegenerator.gllmpro.scheduler import Scheduler
 _LLM_CONSTANTS = get_LLM_parameters(include_constants=True)
 STATUS_RUNNING = _LLM_CONSTANTS["STATUS_RUNNING"]
 STATUS_FALSIFIED = _LLM_CONSTANTS["STATUS_FALSIFIED"]
+STATUS_GOAL_REACHED = _LLM_CONSTANTS["STATUS_GOAL_REACHED"]
 STATUS_BUDGET_EXHAUSTED = _LLM_CONSTANTS["STATUS_BUDGET_EXHAUSTED"]
 STATUS_INTERACTION_FAILURE = _LLM_CONSTANTS["STATUS_INTERACTION_FAILURE"]
 
@@ -134,6 +135,7 @@ class LLMLoop:
             "iterations_logged": 0,
             "interaction_failures": 0,
             "falsified": 0,
+            "goal_reached": 0,
             "budget_exhausted": 0,
             "total_unexecuted": 0,
         }
@@ -489,6 +491,7 @@ class LLMLoop:
             "termination_counts": {
                 "interaction_failures": self._evidence_stats.get("interaction_failures", 0),
                 "falsified": self._evidence_stats.get("falsified", 0),
+                "goal_reached": self._evidence_stats.get("goal_reached", 0),
                 "budget_exhausted": self._evidence_stats.get("budget_exhausted", 0),
             },
         }
@@ -525,6 +528,8 @@ class LLMLoop:
             self._evidence_stats["interaction_failures"] += 1
         if status == STATUS_FALSIFIED:
             self._evidence_stats["falsified"] += 1
+        if status == STATUS_GOAL_REACHED:
+            self._evidence_stats["goal_reached"] += 1
         if status == STATUS_BUDGET_EXHAUSTED:
             self._evidence_stats["budget_exhausted"] += 1
 
@@ -590,8 +595,13 @@ class LLMLoop:
                 rho_val = float("inf")
 
             item_status = status
-            if status == STATUS_FALSIFIED:
-                item_status = STATUS_FALSIFIED if rho_val <= 0.0 else STATUS_RUNNING
+            if rho_val <= 0.0:
+                item_status = STATUS_FALSIFIED
+            elif status == STATUS_FALSIFIED:
+                item_status = STATUS_RUNNING
+            elif status == STATUS_GOAL_REACHED:
+                threshold = self.parameters.get("robustness_threshold", 0.0)
+                item_status = STATUS_GOAL_REACHED if rho_val <= threshold else STATUS_RUNNING
             elif status == STATUS_BUDGET_EXHAUSTED:
                 item_status = STATUS_BUDGET_EXHAUSTED
             elif status == STATUS_INTERACTION_FAILURE:
@@ -627,7 +637,12 @@ class LLMLoop:
         }
         return accepted, rejected, meta, proposer, draw
 
-    def observe(self, proposer: str, batch_id: int | None, candidates: list[dict[str, Any]], rewards: list[float], status: str) -> None:
+    def observe(
+        self, proposer: str, batch_id: int | None, candidates: list[dict[str, Any]],
+        rewards: list[float], status: str, *, robustnesses: list[float] | None = None,
+    ) -> None:
+        if robustnesses is not None and len(robustnesses) != len(rewards):
+            raise ValueError("Each executed reward must have a robustness value")
         # Align with the latest committed state before committing a new iteration.
         self._rehydrate_from_ledger()
         info = self._pending_reason or {
@@ -640,8 +655,10 @@ class LLMLoop:
 
         executed: list[dict[str, Any]] = []
         unexecuted_plan: list[dict[str, Any]] = []
-        for cand, reward in zip(candidates, rewards):
-            rho = 1.0 - float(reward)
+        for index, (cand, reward) in enumerate(zip(candidates, rewards)):
+            # Reward conversion can erase small positive values or move a
+            # threshold boundary. Preserve actual monitor values when supplied.
+            rho = float(robustnesses[index]) if robustnesses is not None else 1.0 - float(reward)
             entry = {
                 "k": len(self.history) + len(executed) + 1,
                 "input": cand.get("input"),
