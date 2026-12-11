@@ -118,7 +118,7 @@ class LLMGenerator(TestGenerator):
             return [item for item in raw if isinstance(item, dict)]
         try:
             data = json.loads(normalize_json_response(raw) if isinstance(raw, str) else raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             return []
         if isinstance(data, dict):
             return [data]

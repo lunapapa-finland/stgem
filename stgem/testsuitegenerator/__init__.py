@@ -162,8 +162,10 @@ class _CheckpointRecorder:
             raise unusable(f"the file is damaged ({type(e).__name__}: {e}).") from e
 
         new_tsg.sut = sut
-        # move everything to the existing TestSuiteGenerator
-        self._tsg.__dict__.update(copy.copy(new_tsg.__dict__))
+        try:
+            data = self._tsg.restore_checkpoint(new_tsg, data)
+        except CheckpointMismatchError as error:
+            raise unusable(str(error)) from error
 
         return (self._tsg, data)
 
@@ -272,6 +274,11 @@ class TestSuiteGenerator:
 
     def finalize_run(self, data: pd.DataFrame):
         pass
+
+    def restore_checkpoint(self, restored_tsg, data: pd.DataFrame):
+        """Restore a saved generator; subclasses can reconcile external state."""
+        self.__dict__.update(copy.copy(restored_tsg.__dict__))
+        return data
 
     def _append_data(self, data: pd.DataFrame, step_result: dict):
         """Appends the results of a step to the collected data.

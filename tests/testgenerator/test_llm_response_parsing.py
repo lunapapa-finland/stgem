@@ -110,3 +110,24 @@ def test_decoded_responses_are_parsed_without_doing_schema_validation(generator)
     # Parsing preserves objects; admission gates own candidate-schema validity.
     assert generator._parse_candidates({"input": {"x": [0.25]}}) == [{"input": {"x": [0.25]}}]
     assert generator._parse_candidates([CANDIDATES[0], None, "invalid", CANDIDATES[1]]) == CANDIDATES
+
+
+@pytest.mark.parametrize("fenced", [False, True], ids=["plain", "fenced"])
+def test_deep_json_is_an_unusable_response_instead_of_a_run_failure(generator, send_response, fenced):
+    # The real Python 3.11 decoder raises RecursionError for this depth;
+    # newer decoders may accept it. Either way it contains no candidate object.
+    payload = "[" * 1200 + "0" + "]" * 1200
+    raw = f"```json\n{payload}\n```" if fenced else payload
+
+    assert generator._parse_candidates(raw) == []
+    assert generator._parse_candidates(send_response(raw)) == []
+
+
+def test_unexpected_decoder_errors_still_propagate(generator, monkeypatch):
+    def broken_decoder(*args, **kwargs):
+        raise RuntimeError("unexpected decoder implementation error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(json, "loads", broken_decoder)
+        with pytest.raises(RuntimeError, match="unexpected decoder implementation error"):
+            generator._parse_candidates(ARRAY_JSON)
