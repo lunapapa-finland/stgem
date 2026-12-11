@@ -55,9 +55,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://gitlab.abo.fi/stc/stgem2"
-Issues = "https://gitlab.abo.fi/stc/stgem2/issues"
-Documentation = "https://gitlab.abo.fi/stc/stgem2"
+Homepage = "https://github.com/stgem2/stgem"
+Issues = "https://github.com/stgem2/stgem/issues"
+Documentation = "https://github.com/stgem2/stgem/tree/main/docs"
 
 [tool.setuptools.packages.find]
 include = ['stgem*']

@@ -4,6 +4,8 @@
 
 This repository contains `stgem` implementing the API Version 2. 
 
+Development of `stgem` takes place here on GitHub: please report issues and send pull requests to [github.com/stgem2/stgem](https://github.com/stgem2/stgem). Until December 2026 the project was hosted at [gitlab.abo.fi/stc/stgem2](https://gitlab.abo.fi/stc/stgem2), where its earlier merge requests and discussions remain archived; the commit history is the same in both.
+
 # Getting started
 
 The [INSTALLATION.md](INSTALLATION.md) file describes how to set up `stgem`.  After installation, use the `generate-docs.sh` script to build `stgem` documentation, available in the [docs](docs) folder.

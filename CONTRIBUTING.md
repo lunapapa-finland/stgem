@@ -94,7 +94,7 @@ unless the `archcomp24models` repository is cloned as `models/` in the repositor
 
 Follow these steps to submit your code contribution.
 
-## Step 1. Open an issue, Create a merge request
+## Step 1. Open an issue, create a pull request
 
 Before making any changes, we recommend opening an issue (if one doesn't already
 exist) and discussing your proposed changes. This way, we can give you feedback
@@ -103,10 +103,11 @@ and validate the proposed changes.
 If the changes are minor (simple bug fix or documentation fix), then feel free
 to open a PR without discussion.
 
-1. Select the gitlab issue that you plan to work on. If there is no issue, create one.
-2. At the gitlab issue page, `assign yourself` the issue, if this is not yet the case.
-3. At the gitlab issue page, `Create merge request`. You can do that even before you starting coding. This will create a
-   git branch to work with the issue.
+1. Select the [GitHub issue](https://github.com/stgem2/stgem/issues) that you plan to work on. If there is no issue,
+   create one.
+2. Comment on the issue that you are working on it (maintainers can assign it to you).
+3. Fork the repository, create a branch for the issue and open a draft pull request. You can do that even before you
+   start coding.
 
 ## Step 2. Make code changes
 
@@ -116,16 +117,17 @@ development environment and run the unit tests. This is covered in section
 
 4. Work on your issue. Commit often and write describe commit messages You should commit at least at the end of each
    working day, even if the code is not complete. This way you will get constant feedback on your task.
-5. If you have questions or comments it is better to write them in the gitlab issue page. This way you will get a
+5. If you have questions or comments it is better to write them in the GitHub issue page. This way you will get a
    detailed answer in written.
 6. Always document your code and write automatic tests. Tests in the top-level `tests` folders are executed
-   automatically by the continuous integration system. You can see the reports in gitlab, CI/CD, Pipelines page.
+   automatically by the continuous integration system (GitHub Actions). You can see the results in the checks of your
+   pull request and in the repository's Actions tab.
 7. You should watch for changes in the main branch, specially if you work in the same branch for many days. Merge
    updates from main to your branch often. This way you simplify the integration work in the future.
 
-## Step 3. Mark the merge request as ready
+## Step 3. Mark the pull request as ready
 
-8. Once your task is ready, `Mark as ready` the merge request.
+8. Once your task is ready, mark the pull request as `Ready for review`.
 
 A reviewer will review the pull request and provide comments. There may be several rounds of comments and code changes
 before merge pull request gets
@@ -133,13 +135,13 @@ approved by the reviewer.
 
 ## Step 4. Merge into Main
 
-Once the merge request is approved, the reviewer will take care of the merging.
+Once the pull request is approved, the reviewer will take care of the merging.
 
 ## Reporting errors
 
 If you want to report an error please make sure that your report contains the following information:
 
-1. Where to find your code for example a link to a gitlab commit description page.
+1. Where to find your code, for example a link to a GitHub commit page.
 2. The command that you are running from your shell. If the error seems to be related to missing files or modules or
    module import errors, report the directory from where you are running that command and your `PYTHONPATH` environment
    variable.
