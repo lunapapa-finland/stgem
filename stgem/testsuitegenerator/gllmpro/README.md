@@ -137,3 +137,52 @@ raise immediately rather than being treated as empty model output.
 Caller limits are checked before requests and during retry waits. Expiry stops
 further requests and returns completed results with the appropriate limit status.
 An already running request remains subject to its configured request timeout.
+
+## Resuming a run
+
+The JSONL ledger records completed iterations. To continue one, create a new
+generator with the same `run_uuid` and logging directory, or select its ledger
+directly:
+
+```python
+from stgem.testsuitegenerator.gllmpro import LLMTestSuiteGenerator
+
+resumed = LLMTestSuiteGenerator(parameters={
+    "ledger_path": "results/gllmpro/<run_uuid>/llm_ledger.jsonl",
+})
+```
+
+Pass `resumed` to the same `falsify` or `generate_critical_tests` call, with the
+same goal, interface, monitor settings, robustness threshold and limits. New
+ledgers record these settings and reject a mismatch before client setup. The SUT
+implementation itself is not fingerprinted; use the original system.
+
+Resume is enabled by default. Persisted configuration takes precedence, while
+credentials come from the current caller or environment. Recorded credentials
+are never reused. Set `resume=False` only with a new run UUID or ledger path;
+selecting an existing ledger then raises an error.
+
+Each new iteration saves the scheduler, random state, prompt and interaction
+counters, and caller limit usage. Resume restores completed history, search
+state and counters, and includes earlier tests once in the returned results.
+Saved wall time counts active time through the last committed iteration;
+time between processes is excluded. Mock and stochastic proposals continue
+their saved random sequences. Responses from a live service can still vary.
+
+Completed `Falsified`, `GoalReached` and `BudgetExhausted` runs return their
+existing results without executing again. Reopening an `InteractionFailure`
+run through the public task API allows another proposal round if resources
+remain; the earlier failure stays in the ledger. An interrupted, uncommitted
+iteration can execute again, so resume does not guarantee exactly-once SUT
+execution across a process crash.
+
+Older ledgers remain readable and restore recorded history, scheduler state and
+counts where available. They lack the saved random state and full run identity
+checks. A legacy run with completed iterations cannot resume a time limit
+without recorded elapsed usage; it raises an error instead of granting fresh
+time.
+
+The ledger is read once at startup. Generation updates state in memory and
+appends records; it does not reread the growing ledger before and after each
+round. Full prompt history and existing prompt limits are preserved. Use one
+writer per ledger; edits from another process are not loaded during a run.
