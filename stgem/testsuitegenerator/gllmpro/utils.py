@@ -30,9 +30,9 @@ from stgem.testgenerator.gllmpro.core.prompt_utils import (
 REDACTED = "<redacted>"
 
 # Keys whose values are credentials, e.g. api_key, OPENAI_API_KEY, x-api-key,
-# access_token, Authorization. Deliberately does not match max_tokens or
+# access_token, Authorization, Cookie. Deliberately does not match max_tokens or
 # env_api_key_var (the name of an environment variable, not its value).
-_SECRET_KEY = re.compile(r"^(.*[_-])?(api[_-]?key|token|secret|password|authorization)$", re.IGNORECASE)
+_SECRET_KEY = re.compile(r"^(.*[_-])?(api[_-]?key|token|secret|password|authorization|cookie)$", re.IGNORECASE)
 
 
 def is_secret_key(key: Any) -> bool:

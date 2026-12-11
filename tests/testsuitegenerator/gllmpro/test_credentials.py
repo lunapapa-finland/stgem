@@ -3,6 +3,8 @@ import json
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 from stgem.features import Real
 from stgem.limit import ExecutionCount
 from stgem.task import falsify
@@ -34,7 +36,10 @@ def test_redact_secrets_hides_credentials_only():
         "client_parameters": {
             "api_key": SECRET,
             "env_api_key_var": "OPENAI_API_KEY",  # a variable name, not a secret
-            "default_headers": {"Authorization": f"Bearer {SECRET}", "User-Agent": "STGEM/2.0"},
+            "default_headers": {
+                "Authorization": f"Bearer {SECRET}", "Cookie": f"session={SECRET}",
+                "Set-Cookie": f"session={SECRET}; Secure", "User-Agent": "STGEM/2.0",
+            },
             "unset_token": None,
         },
         "prompt_parameters": {"max_tokens": 1000},
@@ -45,6 +50,8 @@ def test_redact_secrets_hides_credentials_only():
     assert SECRET not in json.dumps(redacted)
     assert redacted["client_parameters"]["api_key"] == REDACTED
     assert redacted["client_parameters"]["default_headers"]["Authorization"] == REDACTED
+    assert redacted["client_parameters"]["default_headers"]["Cookie"] == REDACTED
+    assert redacted["client_parameters"]["default_headers"]["Set-Cookie"] == REDACTED
     assert redacted["seeds"][0]["access_token"] == REDACTED
     assert redacted["client_parameters"]["env_api_key_var"] == "OPENAI_API_KEY"
     assert redacted["client_parameters"]["default_headers"]["User-Agent"] == "STGEM/2.0"
@@ -67,7 +74,9 @@ def test_restore_redacted_takes_secrets_from_the_caller():
 
 
 def test_llm_run_writes_no_credentials(tmp_path):
-    tsg = LLMTestSuiteGenerator(parameters=mock_parameters(tmp_path, api_key=SECRET))
+    tsg = LLMTestSuiteGenerator(parameters=mock_parameters(
+        tmp_path, api_key=SECRET, default_headers={"Cookie": f"session={SECRET}"},
+    ))
     falsify(sut=sut, formula="y > -0.5", limit=ExecutionCount(10), test_suite_generator=tsg, seed=1)
 
     files = [p for p in tmp_path.rglob("*") if p.is_file()]
@@ -79,6 +88,7 @@ def test_llm_run_writes_no_credentials(tmp_path):
     header = json.loads(ledgers[0].read_text().splitlines()[0])
     assert header["type"] == "header"
     assert header["parameters"]["client_parameters"]["api_key"] == REDACTED
+    assert header["parameters"]["client_parameters"]["default_headers"]["Cookie"] == REDACTED
 
 
 def test_resume_uses_the_callers_key_not_the_redacted_one(tmp_path):
@@ -95,6 +105,37 @@ def test_resume_uses_the_callers_key_not_the_redacted_one(tmp_path):
     resumed = LLMLoop(parameters={**mock_parameters(tmp_path), "run_uuid": run_uuid})
     assert "api_key" not in resumed.parameters["client_parameters"]
     assert resumed.generator.client.parameters.get("api_key") != REDACTED
+
+
+@pytest.mark.parametrize("stored_cookie", [REDACTED, f"session={SECRET}"], ids=["redacted", "legacy-plaintext"])
+@pytest.mark.parametrize("fresh_cookie", [None, "session=fresh-test-cookie"], ids=["no-caller-cookie", "fresh-cookie"])
+def test_resume_cookie_credentials_come_only_from_the_caller(tmp_path, stored_cookie, fresh_cookie):
+    run_uuid = "cookie-resume"
+    path = tmp_path / run_uuid / "llm_ledger.jsonl"
+    path.parent.mkdir()
+    # Include the old plaintext form explicitly: historical result folders
+    # must not supply a credential, even before Cookie redaction was supported.
+    path.write_text(json.dumps({
+        "type": "header", "run_uuid": run_uuid,
+        "parameters": mock_parameters(tmp_path, default_headers={
+            "Cookie": stored_cookie, "User-Agent": "stored-agent",
+        }),
+        "constraint_schema": {},
+    }) + "\n")
+    caller_headers = {"User-Agent": "caller-agent"}
+    if fresh_cookie is not None:
+        caller_headers["cOoKiE"] = fresh_cookie
+
+    resumed = LLMLoop(parameters={
+        **mock_parameters(tmp_path, default_headers=caller_headers), "run_uuid": run_uuid,
+    })
+
+    for client in (resumed.parameters["client_parameters"], resumed.generator.client.parameters):
+        assert client["default_headers"]["User-Agent"] == "stored-agent"
+        cookies = {name.lower(): value for name, value in client["default_headers"].items()
+                   if name.lower() == "cookie"}
+        assert cookies == ({"cookie": fresh_cookie} if fresh_cookie is not None else {})
+        assert SECRET not in json.dumps(client)
 
 
 def test_official_openai_preset_reads_the_openai_key(tmp_path, monkeypatch):

@@ -17,7 +17,7 @@ from stgem.limit import Limit
 from stgem.monitor import Monitor
 from stgem.search import SearchSpace
 from stgem.sut import SystemUnderTest
-from stgem.testsuitegenerator import StepResult, TestSuiteGenerator
+from stgem.testsuitegenerator import CheckpointMismatchError, StepResult, TestSuiteGenerator
 from stgem.testsuitegenerator.gllmpro.llm_loop import LLMLoop
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
@@ -146,6 +146,9 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
         limit: Limit | None = None,
         parameters: dict | None = None,
     ):
+        self._explicit_ledger_selection = bool(
+            parameters and (parameters.get("ledger_path") or parameters.get("run_uuid"))
+        )
         if parameters is None:
             parameters = get_LLM_parameters()
 
@@ -165,6 +168,61 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
         self._restored_iteration = self.llm_loop.iteration
         self._restored_status = self.llm_loop.status
         self._restored_data_prepended = False
+
+    def restore_checkpoint(self, restored_tsg, data):
+        """Resume from the committed ledger without rewinding it to a pickle."""
+        if not isinstance(restored_tsg, type(self)):
+            raise CheckpointMismatchError("Checkpoint has a different test suite generator type")
+
+        def canonical(value):
+            return json.loads(json.dumps(value))
+
+        if canonical(self._run_context()) != canonical(restored_tsg._run_context()):
+            raise CheckpointMismatchError("Checkpoint has a different goal, interface, threshold or limit")
+
+        saved_loop = restored_tsg.llm_loop
+        saved_path = Path(saved_loop.ledger.path).expanduser().resolve()
+        current_path = self.llm_loop.ledger.path
+        if not self.parameters.get("resume", True):
+            raise CheckpointMismatchError("Checkpoint resume requires resume=True")
+        if self._explicit_ledger_selection and (
+            current_path != saved_path or self.llm_loop.run_uuid != saved_loop.run_uuid
+        ):
+            raise CheckpointMismatchError("Checkpoint belongs to a different selected run ledger")
+        if not saved_path.is_file():
+            raise CheckpointMismatchError("Checkpoint's run ledger is missing")
+
+        target = self
+        if current_path != saved_path:
+            # A caller using checkpoint_name alone gets a new automatic UUID.
+            # Reopen the checkpoint's ledger with the current credentials and
+            # task settings, rather than loading its serialized client/limits.
+            parameters = deepcopy(self.parameters)
+            parameters.update(ledger_path=str(saved_path), run_uuid=saved_loop.run_uuid)
+            target = type(self)(sut=self.sut, goal=self.goal, limit=self.limit, parameters=parameters)
+            target.setup(rng=self.rng)
+            target.robustness_threshold = self.robustness_threshold
+
+        loop = target.llm_loop
+        if not loop._restored_from_ledger or loop.run_uuid != saved_loop.run_uuid:
+            raise CheckpointMismatchError("Checkpoint does not match the committed run ledger")
+        saved_history = canonical(saved_loop.history)
+        if (
+            saved_loop.iteration > loop.iteration
+            or len(saved_history) > len(loop.history)
+            or saved_history != canonical(loop.history[:len(saved_history)])
+        ):
+            raise CheckpointMismatchError("Checkpoint progress is newer than or diverges from its run ledger")
+        if target is not self:
+            try:
+                target.initialize()
+            except ValueError as error:
+                raise CheckpointMismatchError(str(error)) from error
+            self.__dict__.update(target.__dict__)
+
+        # The ledger owns all completed results. finalize_run rebuilds that
+        # prefix once, including commits newer than the checkpoint's data.
+        return pd.DataFrame()
 
     def _limit_parts(self):
         if self.limit is None:

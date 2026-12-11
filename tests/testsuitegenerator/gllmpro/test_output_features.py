@@ -5,6 +5,7 @@ import pytest
 from stgem.features import PiecewiseConstantSignal, Real, Signal
 from stgem.monitor.stl import STLRobustness
 from stgem.sut import as_SystemUnderTest
+from stgem.testgenerator.gllmpro.core.prompt_builder import PromptBuilder
 from stgem.testsuitegenerator.gllmpro import LLMTestSuiteGenerator
 from stgem.testsuitegenerator.gllmpro.llm_tsg import _build_output_features
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
@@ -136,3 +137,62 @@ def test_scalar_output_range_and_goal_use_the_selected_prompt_names(tmp_path, al
     assert sut.new_ofv().names == ["Response"]
     assert sut.new_ofv().feature("Response").range == [-8, 12]
     assert scalar_system.__annotations__["return"].name == "Response"
+
+
+def test_output_alias_is_not_rewritten_as_an_alias_looking_original_input(tmp_path):
+    def scalar_system(OUT_1: Real(min_value=0, max_value=10)) -> Real(
+        "Response", min_value=-8, max_value=12,
+    ):
+        raise AssertionError("Prompt construction does not require executing the SUT")
+
+    sut = as_SystemUnderTest(scalar_system)
+    formula = "(Response > -5) and (OUT_1 < 10)"
+    goal = STLRobustness(formula)
+    parameters = get_LLM_parameters()
+    parameters["client_parameters"].update(model_type="mock", log_base_dir=str(tmp_path))
+    parameters["interface_aliasing"]["enabled"] = True
+    tsg = LLMTestSuiteGenerator(sut=sut, goal=goal, parameters=parameters)
+    tsg.initialize()
+
+    prompt, _ = tsg.llm_loop.generator.prompt_builder.build_prompt(
+        history=[], rejected=[], batch_size=1, run_seed=1,
+        truncate_k=10, truncate_k_prime=0, total_budget=10, budget_remaining=10,
+    )
+
+    assert "- IN_1: type=Real min=0.0 max=10.0" in prompt
+    assert "- OUT_1: type=Real min=-8.0 max=12.0" in prompt
+    assert "(OUT_1 > -5) and (IN_1 < 10)" in prompt
+    assert "(IN_1 > -5) and (IN_1 < 10)" not in prompt
+    assert str(goal) == formula
+    assert sut.new_ifv().names == ["OUT_1"]
+    assert sut.new_ofv().names == ["Response"]
+
+
+def test_alias_chains_are_replaced_once_in_history_reasons_without_mutating_history():
+    builder = PromptBuilder({})
+    builder.set_interface_alias_map({
+        "inputs": {"original_to_alias": {"OUT_1": "IN_1", "IN_1": "IN_2"}},
+        "outputs": {"original_to_alias": {"Response": "OUT_1"}},
+    })
+    reason = "Response follows OUT_1; IN_1 differs from IN_10 and ResponseExtra."
+    history = {"input": {"OUT_1": [2.0], "IN_1": [0.5]}, "reason": reason}
+
+    aliased = builder._alias_history_item(history)
+
+    assert aliased["input"] == {"IN_1": [2.0], "IN_2": [0.5]}
+    assert aliased["reason"] == "OUT_1 follows IN_1; IN_2 differs from IN_10 and ResponseExtra."
+    assert history == {"input": {"OUT_1": [2.0], "IN_1": [0.5]}, "reason": reason}
+
+
+def test_alias_replacement_preserves_longest_names_literal_characters_and_word_boundaries():
+    builder = PromptBuilder({})
+    builder.set_interface_alias_map({
+        "inputs": {"original_to_alias": {"vehicle": "IN_1", "speed": "IN_2"}},
+        "outputs": {"original_to_alias": {"vehicle.speed": "OUT_1", "gain+offset": "OUT_2"}},
+    })
+
+    aliased = builder._alias_text(
+        "vehicle.speed > speed and vehicle < gain+offset and vehicleX > speedometer"
+    )
+
+    assert aliased == "OUT_1 > IN_2 and IN_1 < OUT_2 and vehicleX > speedometer"
