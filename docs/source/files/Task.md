@@ -13,7 +13,7 @@ All functions described here utilize the classes and methods provided by the stg
 - **Description**: Converts a string or None into a corresponding TestGenerator object.
 - **Key Points**:
     - Accepts a string or None and returns the appropriate TestGenerator instance.
-    - Supports "None", "Random", "OGAN", "WOGAN", or an existing TestGenerator instance.
+    - Supports "None", "Random", "OGAN", "WOGAN", "Diffusion", "BO", or an existing TestGenerator instance.
     - Raises an exception if an unknown generator string is provided.
 
 ### falsify

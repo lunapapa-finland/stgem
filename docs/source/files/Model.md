@@ -27,6 +27,7 @@ All classes inherit from the abstract base class `Model` and follow the interfac
    - `WOGAN_Model(Model)`
       - `WOGAN_RandomModel(WOGAN_Model)`
    - `OGAN_Model(Model)`
+   - `GP_Model(Model)`
 
 ### Random_Model
 - **Description**: A model that generates random tests based on different random sampling techniques.
@@ -63,6 +64,13 @@ All classes inherit from the abstract base class `Model` and follow the interfac
 - **Key Points**:
   - Combines WGAN-based generation with random sampling methods.
   - Provides flexibility in generating diverse test cases.
+
+### GP_Model
+- **Description**: A Gaussian process surrogate of the objective, used by the `BayesianOptimization`
+  generator.
+- **Key Points**:
+  - Predicts both the mean and the standard deviation of the objective.
+  - `generate_test` samples uniformly; the samples are candidates for the acquisition function.
 
 ### OGAN_Model
 - **Description**: A model that uses general Generative Adversarial Network (GAN) for test generation.

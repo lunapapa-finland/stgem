@@ -9,8 +9,6 @@ from stgem.sut import SystemUnderTest, as_SystemUnderTest
 from stgem.testgenerator import TestGenerator
 from stgem.testgenerator.random import RandomGenerator, Uniform, LHS, Halton
 from stgem.testsuitegenerator import TestSuiteGenerator, run, OfflineTestGeneration, ExploreExploitOneGoal
-from stgem.testsuitegenerator.diffusion import Diffusion, Diffusion_Model
-from stgem.testsuitegenerator.diffusion import get_parameters as get_DIFFUSION_parameters
 from stgem.testsuitegenerator.ogan import OGAN, OGAN_Model
 from stgem.testsuitegenerator.ogan import get_parameters as get_OGAN_parameters
 from stgem.testsuitegenerator.wogan import WOGAN, WOGAN_Model
@@ -24,7 +22,7 @@ def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> T
 
     Parameters:
         generator (str, | None): The type of generator to be used. Can be None,
-            "Random", "OGAN", "WOGAN", "Diffusion, or an actual TestGenerator
+            "Random", "OGAN", "WOGAN", "Diffusion", "BO", or an actual TestGenerator
             instance.
         sut (SystemUnderTest | None, optional): The system under test (only
             used when generator is a string). Defaults to None.
@@ -52,7 +50,14 @@ def as_Generator(generator: str | None, sut: SystemUnderTest | None = None) -> T
             generator = None
         case "RANDOM":
             generator = RandomGenerator()
+        case "BO" | "BAYESIAN":
+            # Imported here so that scikit-learn is loaded only when BO is used.
+            from stgem.testgenerator.bo import BayesianOptimization  # pylint: disable=import-outside-toplevel
+            generator = BayesianOptimization()
         case "DIFFUSION":
+            # Imported here so that scikit-learn is loaded only when Diffusion is used.
+            from stgem.testsuitegenerator.diffusion import Diffusion, Diffusion_Model  # pylint: disable=import-outside-toplevel
+            from stgem.testsuitegenerator.diffusion import get_parameters as get_DIFFUSION_parameters  # pylint: disable=import-outside-toplevel
             network_type = "convolution" if has_signal_input else "dense"
             parameters = get_DIFFUSION_parameters("default", 1500)
             generator_parameters = parameters["generator_parameters"]

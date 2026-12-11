@@ -53,6 +53,7 @@ generators mentioned below will be explained in more details in the correspondin
 
 `TestGenerator`
 
+- `BayesianOptimization(TestGenerator)`
 - `OGAN(TestGenerator)`
 - `Random(TestGenerator)`
 - `WOGAN(TestGenerator)`
