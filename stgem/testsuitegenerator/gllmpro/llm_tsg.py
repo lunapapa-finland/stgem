@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import math
+import time
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict
 
 import numpy as np
+import pandas as pd
 
 from stgem.features import FeatureVector, PiecewiseConstantSignal, Real, Signal, SignalRepresentation
 from stgem.limit import Limit
@@ -156,11 +159,129 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
         self.internal_results: list[dict[str, Any]] = []
         self.trace_and_raw_robustness_records: list[dict[str, Any]] = []
         self.robustness_threshold = self.parameters.get("robustness_threshold", 0.0)
+        self._resuming_public_run = self.llm_loop._restored_from_ledger
+        self._restored_history = deepcopy(self.llm_loop.history)
+        self._restored_iterations = deepcopy(getattr(self.llm_loop, "restored_iterations", []))
+        self._restored_iteration = self.llm_loop.iteration
+        self._restored_status = self.llm_loop.status
+        self._restored_data_prepended = False
 
     def _limit_parts(self):
         if self.limit is None:
             return []
         return self.limit.get_limits() if hasattr(self.limit, "get_limits") else [self.limit]
+
+    def _run_context(self):
+        goal = {
+            "type": f"{type(self.goal).__module__}.{type(self.goal).__qualname__}",
+            "formula": str(self.goal),
+        }
+        for name in ("default_scale", "default_sampling_period", "default_strict_horizon_check"):
+            if hasattr(self.goal, name):
+                goal[name] = getattr(self.goal, name)
+        # A supplied AST has no formula string. Preserve its defining scalar
+        # fields and tree structure instead of comparing '<STL Tree>'.
+        if goal["formula"] == "<STL Tree>":
+            goal["tree"] = [
+                {"type": type(node).__qualname__, "children": len(node.formulas),
+                 "fields": {name: value.item() if isinstance(value, np.generic) else value
+                            for name, value in vars(node).items()
+                            if name in {"name", "val", "lower_time_bound", "upper_time_bound"}}}
+                for node in self.goal.formula
+            ]
+        return {
+            "version": 1, "goal": goal,
+            "robustness_threshold": float(self.robustness_threshold),
+            "inputs": self.input_features, "outputs": self.output_features,
+            "limits": [
+                {"type": type(limit).__qualname__,
+                 "limits": {name: float(maximum) for name, maximum in limit.limits.items()
+                            if math.isfinite(maximum)}}
+                for limit in self._limit_parts()
+            ],
+        }
+
+    def _run_state(self, generated_tests=0):
+        parts = []
+        for limit in self._limit_parts():
+            quantities = {}
+            for name, current in limit.quantities.items():
+                value = limit.report[name](limit.quantities) if name in limit.report else current
+                if name == "generated_tests":
+                    value += generated_tests  # The runner credits this after step() returns.
+                quantities[name] = value.item() if isinstance(value, np.generic) else value
+            parts.append({"quantities": quantities})
+        return {"version": 1, "limits": parts}
+
+    def _restore_public_run(self):
+        if not self._resuming_public_run:
+            return
+        parts = self._limit_parts()
+        state = self.llm_loop.restored_run_state
+        if state is None:
+            time_quantities = ("wall_time", "execution_time", "generation_time", "training_time")
+            if self._restored_iterations and any(math.isfinite(limit.limits.get(name, math.inf))
+                                                 for limit in parts for name in time_quantities):
+                raise ValueError("Cannot resume time limits from a legacy LLM ledger without elapsed run state")
+            inferred = {
+                "executed_tests": len(self._restored_history),
+                "generated_tests": self.llm_loop.restored_generated_tests,
+                "critical_test_count": sum(float(item["rho"]) <= self.robustness_threshold
+                                           for item in self._restored_history),
+            }
+            saved_parts = [{"quantities": inferred} for _ in parts]
+        else:
+            if state.get("version") != 1 or len(state.get("limits", [])) != len(parts):
+                raise ValueError("Invalid LLM ledger run state for the caller's limits")
+            saved_parts = state["limits"]
+        for limit, saved in zip(parts, saved_parts):
+            for name, value in saved["quantities"].items():
+                if name not in limit.quantities:
+                    continue
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                    raise ValueError(f"Invalid restored LLM limit quantity: {name}")
+                if name == "wall_time":
+                    # Resume committed active time; time between processes is
+                    # not charged to the caller's wall-time allowance.
+                    limit.initial_wall_time = time.perf_counter() - value
+                else:
+                    limit.add(name, max(0, value - limit.quantities[name]))
+        for item in self._restored_history:
+            robustness = float(item["rho"])
+            self.search_space.record(self._candidate_to_ifv(item), float(np.clip(robustness, 0.0, 1.0)))
+            self.min_robustness = min(self.min_robustness, robustness)
+        if self.llm_loop.status == STATUS_INTERACTION_FAILURE:
+            self.llm_loop.status = (
+                STATUS_RUNNING if self._remaining_batch_budget() > 0 and not (self.limit and self.limit.finished())
+                else self._limit_status(self.min_robustness)
+            )
+
+    def _prepend_restored_results(self, data):
+        if self._restored_data_prepended or not self._restored_history:
+            return
+        prefix = pd.DataFrame()
+        for iteration in self._restored_iterations:
+            executed = iteration.get("executed") or []
+            if not executed:
+                continue
+            accepted = iteration.get("accepted") or []
+            results = [{"candidate": accepted[index] if index < len(accepted) else item,
+                        "robustness": float(item["rho"])} for index, item in enumerate(executed)]
+            step_result = {
+                "proposer": iteration.get("proposer"), "status": iteration.get("status", STATUS_RUNNING),
+                "accepted": accepted, "rejected": iteration.get("rejected") or [], "results": results,
+                "robustness": min(item["robustness"] for item in results),
+            }
+            prefix = super()._append_data(prefix, step_result)
+            self.finalize_step(prefix, step_result)
+        combined = pd.concat([prefix, data], ignore_index=True)
+        combined.index = np.arange(1, len(combined) + 1)
+        combined["idx"] = combined.index
+        # The runner retains this DataFrame object, so replace its contents in place.
+        data.drop(index=data.index, columns=data.columns, inplace=True)
+        for name in combined.columns:
+            data[name] = combined[name]
+        self._restored_data_prepended = True
 
     def _remaining_batch_budget(self):
         remaining = int(self.parameters["execution_budget"]) - len(self.llm_loop.history)
@@ -197,7 +318,6 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
     def initialize(self):
         if self.has_been_initialized:
             return
-        super().initialize()
 
         if self.sut is None or self.goal is None:
             raise RuntimeError("sut and goal must be set before initialize().")
@@ -226,7 +346,10 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
             llm_input_features=llm_input_features,
             llm_output_features=llm_output_features,
             interface_alias_map=alias_bundle,
+            run_context=self._run_context(),
         )
+        self._restore_public_run()
+        super().initialize()
 
     def _candidate_to_ifv(self, candidate: dict) -> FeatureVector:
         fv = self.search_space.new_ifv()
@@ -285,7 +408,7 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
         try:
             scalar = robustness
             record = {
-                "k": len(self.trace_and_raw_robustness_records) + 1,
+                "k": len(self._restored_history) + len(self.trace_and_raw_robustness_records) + 1,
                 "input": _serialize_fv(input_fv),
                 "output": _serialize_fv(output_fv),
                 "robustness_raw": scalar,
@@ -325,7 +448,8 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
                 if self.limit is not None and self.limit.finished()
                 else STATUS_INTERACTION_FAILURE
             )
-            self.llm_loop.observe(proposer, meta.get("prompt_id"), [], [], status)
+            self.llm_loop.observe(proposer, meta.get("prompt_id"), [], [], status,
+                                  generated_tests=0, run_state=self._run_state())
             result = self._step_result(proposer, [], rejected, [], status)
             if "request_failure" in meta:
                 result["request_failure"] = meta["request_failure"]
@@ -379,15 +503,28 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
         self.llm_loop.observe(
             proposer, meta.get("prompt_id"), accepted, rewards, status,
             robustnesses=[item["robustness"] for item in exec_results],
+            generated_tests=generated_tests, run_state=self._run_state(generated_tests),
         )
         return self._step_result(proposer, accepted, rejected, exec_results, status, generated_tests)
 
     def finalize_run(self, data):
+        self._prepend_restored_results(data)
+        status_changed = False
         if self.llm_loop.status == STATUS_RUNNING and self.limit is not None and self.limit.finished():
             self.llm_loop.status = self._limit_status(self.min_robustness)
-        if self.llm_loop.status != STATUS_RUNNING and not (self.llm_loop.run_dir / "evidence_bundle.json").exists():
+            status_changed = True
+        evidence_stale = self._resuming_public_run and (
+            status_changed or (self.llm_loop.iteration == self._restored_iteration
+                               and self.llm_loop.status != self._restored_status)
+        )
+        if self.llm_loop.status != STATUS_RUNNING and (
+            evidence_stale or not (self.llm_loop.run_dir / "evidence_bundle.json").exists()
+        ):
+            unexecuted_plan = []
+            if self.llm_loop.iteration == self._restored_iteration and self._restored_iterations:
+                unexecuted_plan = self._restored_iterations[-1].get("unexecuted_plan") or []
             self.llm_loop._emit_lineage_once()
-            self.llm_loop._write_evidence_bundle(self.llm_loop.status, [])
+            self.llm_loop._write_evidence_bundle(self.llm_loop.status, unexecuted_plan)
         # Empty interactions are not tests; keep the task API's result schema.
         if "robustness" not in data:
             data["robustness"] = np.array([], dtype=float)

@@ -82,9 +82,7 @@ def test_llm_run_writes_no_credentials(tmp_path):
 
 
 def test_resume_uses_the_callers_key_not_the_redacted_one(tmp_path):
-    # A ledger with only its header: resuming a ledger that already has
-    # iterations currently fails for an unrelated reason (the scheduler is
-    # restored before it is created in LLMLoop.__init__).
+    # Keep header-only restoration covered separately from completed iterations.
     run_uuid = "run-1"
     Ledger(tmp_path / run_uuid / "llm_ledger.jsonl").log_header(
         run_uuid, None, mock_parameters(tmp_path, api_key=SECRET), {})
