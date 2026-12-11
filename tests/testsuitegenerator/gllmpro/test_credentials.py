@@ -1,5 +1,7 @@
 """Credentials must never end up in LLM result folders or reach the wrong host."""
 import json
+import sys
+from types import SimpleNamespace
 
 from stgem.features import Real
 from stgem.limit import ExecutionCount
@@ -97,14 +99,52 @@ def test_resume_uses_the_callers_key_not_the_redacted_one(tmp_path):
     assert resumed.generator.client.parameters.get("api_key") != REDACTED
 
 
-def test_proxy_preset_does_not_receive_the_openai_key(tmp_path, monkeypatch):
+def test_official_openai_preset_reads_the_openai_key(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", SECRET)
-    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    calls = []
 
-    parameters, _ = build_tsg("OPENCODE-GPT-5.4-MINI", str(tmp_path), 10, 1, False)
+    def fake_openai(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace()
 
-    client = parameters["client_parameters"]
-    assert "api.687786.xyz" in client["base_url"]
-    assert client.get("api_key") is None
-    assert client["env_api_key_var"] == "OPENCODE_API_KEY"
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=fake_openai))
+    parameters, tsg = build_tsg("OPENAI-GPT-5-2025-08-07", str(tmp_path), 10, 1, False)
+
+    client = tsg.llm_loop.generator.client
+    assert client.parameters["env_api_key_var"] == "OPENAI_API_KEY"
     assert SECRET not in json.dumps(parameters, default=str)
+    client._get_client()
+
+    assert len(calls) == 1
+    assert calls[0]["api_key"] == SECRET
+    assert calls[0].get("base_url", "https://api.openai.com/v1") == "https://api.openai.com/v1"
+
+
+def test_generic_endpoint_and_credential_override_environment_defaults(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-unrelated-openai-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://environment.example/v1")
+    monkeypatch.setenv("CUSTOM_LLM_API_KEY", SECRET)
+    calls = []
+
+    def fake_openai(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace()
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=fake_openai))
+    parameters, tsg = build_tsg(
+        "GENERIC-LLM", str(tmp_path), 10, 1, False,
+        client_parameters={
+            "model_type": "openai_env",
+            "model": "custom-model",
+            "base_url": "https://configured.example/v1",
+            "env_api_key_var": "CUSTOM_LLM_API_KEY",
+        },
+    )
+
+    assert SECRET not in json.dumps(parameters, default=str)
+    tsg.llm_loop.generator.client._get_client()
+
+    assert len(calls) == 1
+    assert calls[0]["api_key"] == SECRET
+    assert calls[0]["base_url"] == "https://configured.example/v1"

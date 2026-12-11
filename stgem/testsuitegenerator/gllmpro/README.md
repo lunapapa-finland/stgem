@@ -1,0 +1,77 @@
+# GLLMPro configuration
+
+GLLMPro uses an LLM to propose candidate test inputs for falsification. This guide
+covers the presets and client configuration provided by [build_tsg](llm_build_tsg.py).
+
+`build_tsg` provides three fixed presets:
+
+- `MOCK-LLM`: mock LLM proposals, with no external service.
+- `STOCHASTIC-UNIFORM`: uniform random proposals, with no external service.
+- `OPENAI-GPT-5-2025-08-07`: OpenAI's `gpt-5-2025-08-07`, using `OPENAI_API_KEY`.
+
+Call `build_tsg` with an identifier, results directory, execution budget, random
+seed and alpha-renaming flag. It returns `(parameters, tsg)`, where `tsg` is an
+`LLMTestSuiteGenerator`:
+
+```python
+from stgem.testsuitegenerator.gllmpro.llm_build_tsg import build_tsg
+
+parameters, tsg = build_tsg(
+    "OPENAI-GPT-5-2025-08-07", "results/gllmpro", 1500, 1, False
+)
+```
+
+For other models or endpoints, use `GENERIC-LLM` and supply `client_parameters`.
+Both `model_type` and `model` must be explicit, non-mock values. Named presets
+reject overrides; use the generic selection to configure a different service.
+For an OpenAI-compatible service, set its credential in an environment variable
+such as `MY_LLM_API_KEY`, then configure:
+
+```python
+parameters, tsg = build_tsg(
+    "GENERIC-LLM", "results/custom-llm", 1500, 1, False,
+    client_parameters={
+        "model_type": "openai_env",
+        "model": "your-model-name",
+        "base_url": "https://your-llm-server.example/v1",
+        "env_api_key_var": "MY_LLM_API_KEY",
+        "max_tokens": 4096,
+        "request_timeout": 300,
+    },
+)
+```
+
+`api_key` can also be supplied directly. For `openai_env`, an explicit `base_url`
+takes precedence over the environment variable named by `env_base_url_var`
+(default `OPENAI_BASE_URL`). If neither is supplied, endpoint selection is left
+to the OpenAI SDK, whose default is `https://api.openai.com/v1`. An explicit
+key takes precedence over `env_api_key_var`
+(default `OPENAI_API_KEY`).
+
+Compatibility depends on the selected API: the OpenAI adapter uses Responses
+for model names beginning with `gpt-5`, `o1`, or `o3`, and Chat Completions for
+other model names. A custom endpoint must implement the selected API. Native
+Anthropic requests are not implemented by these clients.
+
+For a local or remote Ollama server, use its dedicated client:
+
+```python
+parameters, tsg = build_tsg(
+    "GENERIC-LLM", "results/ollama", 1500, 1, False,
+    client_parameters={
+        "model_type": "ollama_env",
+        "model": "your-installed-ollama-model",
+        "base_url": "http://localhost:11434/v1",
+        "max_tokens": 4096,
+        "request_timeout": 300,
+    },
+)
+```
+
+Ollama endpoint precedence is explicit `base_url`, then the variable named by
+`env_base_url_var` (default `OLLAMA_BASE_URL`), then
+`http://localhost:11434/v1`. Omit `base_url` to use the environment setting.
+The Ollama adapter calls the native `/api/chat` endpoint; server-root and `/v1`
+base URLs are accepted, including trailing slashes. This native request path
+does not forward `api_key` or `default_headers`, so authenticated proxies need
+an appropriate OpenAI-compatible configuration instead.
