@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+
+def resolve_ollama_base_url(parameters: dict[str, Any]) -> str:
+    """Prefer an explicit endpoint, then the configured environment variable."""
+    return str(
+        parameters.get("base_url")
+        or os.getenv(parameters.get("env_base_url_var") or "OLLAMA_BASE_URL")
+        or "http://localhost:11434/v1"
+    )
 
 
 @dataclass(frozen=True)
@@ -310,7 +320,7 @@ class OllamaProviderAdapter(OpenAIProviderAdapter):
         timeout = parameters.get("request_timeout") or parameters.get("timeout")
         requested_batch_size = int(context.get("batch_size", 1) or 1)
         kwargs: dict[str, Any] = {
-            "base_url": str(parameters.get("base_url") or "http://localhost:11434/v1"),
+            "base_url": resolve_ollama_base_url(parameters),
             "payload": {
                 "model": model_name,
                 "messages": [
@@ -356,8 +366,8 @@ class OllamaProviderAdapter(OpenAIProviderAdapter):
             return super().execute_request(client, request)
 
         del client
-        base_url = str(request.kwargs.get("base_url") or "http://localhost:11434/v1")
-        api_root = base_url[:-3] if base_url.endswith("/v1") else base_url.rstrip("/")
+        base_url = resolve_ollama_base_url(request.kwargs).rstrip("/")
+        api_root = base_url[:-3] if base_url.endswith("/v1") else base_url
         url = f"{api_root}/api/chat"
 
         payload = request.kwargs.get("payload") or {}
@@ -469,4 +479,5 @@ __all__ = [
     "ProviderResult",
     "OpenAIProviderAdapter",
     "OllamaProviderAdapter",
+    "resolve_ollama_base_url",
 ]
