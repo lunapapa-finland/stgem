@@ -13,4 +13,5 @@ stgem.testgenerator Package
    ogan
    wogan
    random
+   bo
 
