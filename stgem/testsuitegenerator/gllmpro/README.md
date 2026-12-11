@@ -75,3 +75,14 @@ The Ollama adapter calls the native `/api/chat` endpoint; server-root and `/v1`
 base URLs are accepted, including trailing slashes. This native request path
 does not forward `api_key` or `default_headers`, so authenticated proxies need
 an appropriate OpenAI-compatible configuration instead.
+
+## Output metadata and alpha renaming
+
+Prompts include the names, types and bounds of `Real`, `Signal` and
+`PiecewiseConstantSignal` outputs. `Real` outputs are scalar values; signal
+outputs retain their time-varying interpretation. Missing bounds and bounds
+that cannot be represented as finite floats appear as `None`, meaning unspecified.
+
+With `alpha_renaming=True`, input and output names in the prompt use aliases
+such as `IN_1` and `OUT_1`, including references in the goal. The SUT interface
+and the monitor's original formula keep their original names.
