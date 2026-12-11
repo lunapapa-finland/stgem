@@ -15,6 +15,7 @@ from stgem.testgenerator.gllmpro.core.gating import (
 )
 from stgem.testgenerator.gllmpro.core.prompt_builder import PromptBuilder
 from stgem.testgenerator.gllmpro.clients.factory import make_client
+from stgem.testgenerator.gllmpro.parsing.json_response import normalize_json_response
 from stgem.testsuitegenerator.parameters import get_LLM_parameters
 
 
@@ -87,11 +88,13 @@ class LLMGenerator(TestGenerator):
     def _parse_candidates(self, raw: Any) -> list[dict[str, Any]]:
         if raw is None:
             return []
+        if isinstance(raw, dict):
+            return [raw]
         if isinstance(raw, (list, tuple)):
             return [item for item in raw if isinstance(item, dict)]
         try:
-            data = json.loads(raw)
-        except Exception:
+            data = json.loads(normalize_json_response(raw) if isinstance(raw, str) else raw)
+        except (TypeError, ValueError):
             return []
         if isinstance(data, dict):
             return [data]
