@@ -1,6 +1,7 @@
 import traceback
 
 import numpy as np
+import pytest
 
 from stgem.features import *
 from stgem.exceptions import FeatureNotFoundError
@@ -413,3 +414,40 @@ def test_piecewise_linear_signal_coarse_sampling():
     assert np.allclose(t, [0.0, 0.5, 1.0])
     # Every sample at a piece boundary equals that control point.
     assert np.allclose(v, [0.0, 8.0, 6.0])
+
+
+def test_piecewise_constant_signal_float_boundaries():
+    # Regression (#12): accumulated piece durations put a boundary one sample
+    # late, e.g. 0.1 * 8 - (0.2 + 0.2 + 0.2) < 0.2, so the sample at 0.8 kept
+    # the 4th value.
+    s = PiecewiseConstantSignal(name="s", min_value=0, max_value=10,
+                                piece_durations=[0.2] * 5, sampling_period=0.1,
+                                round_duration=False)
+    s._value = [1.0, 2.0, 3.0, 4.0, 5.0]
+    t, v = s.synthesize_signal()
+    assert np.allclose(t, 0.1 * np.arange(11))
+    # Each piece covers [start, end); a sample on a boundary starts the next piece.
+    assert v.tolist() == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5]
+
+
+def test_piecewise_constant_signal_coarse_sampling():
+    # Regression (#12): with a sampling period longer than a piece, the old
+    # loop advanced at most one piece per sample.
+    s = PiecewiseConstantSignal(name="s", min_value=0, max_value=10,
+                                piece_durations=[0.25] * 4, sampling_period=0.5)
+    s._value = [1.0, 2.0, 3.0, 4.0]
+    t, v = s.synthesize_signal()
+    assert np.allclose(t, [0.0, 0.5, 1.0])
+    assert v.tolist() == [1, 3, 4]
+
+
+@pytest.mark.parametrize("signal_class", [PiecewiseConstantSignal, PiecewiseLinearSignal])
+def test_signal_keeps_last_sample(signal_class):
+    # Regression (#12): int(0.3 / 0.1) == 2, so a duration that is a multiple
+    # of the sampling period lost its last sample when not rounded.
+    s = signal_class(name="s", min_value=0, max_value=10, piece_durations=[0.3],
+                     sampling_period=0.1, round_duration=False)
+    s._value = [1.0] if signal_class is PiecewiseConstantSignal else [1.0, 2.0]
+    t, v = s.synthesize_signal()
+    assert np.allclose(t, [0.0, 0.1, 0.2, 0.3])
+    assert v[-1] == s._value[-1]
