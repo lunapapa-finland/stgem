@@ -674,6 +674,19 @@ class Signal(Feature):
         return self._value
 
 
+# Tolerance for comparing times that should be equal but differ by floating
+# point error, as a fraction of the sampling period.
+_TIME_TOLERANCE = 1e-9
+
+
+def _sample_count(total_duration: float, sampling_period: float) -> int:
+    """Number of samples at 0, sampling_period, ... up to total_duration
+    inclusive. A duration that is a multiple of the sampling period up to
+    floating point error (e.g. 0.3 / 0.1 = 2.9999999999999996) keeps its last
+    sample."""
+    return int(np.floor(total_duration / sampling_period + _TIME_TOLERANCE)) + 1
+
+
 class SignalRepresentation(RealVector):
     """Base class for signal representations that can be synthesized to signals."""
 
@@ -768,23 +781,23 @@ class PiecewiseConstantSignal(SignalRepresentation):
         # lengths do not exactly sum to an integer.
         if self._round_duration:
             total_duration = round(total_duration, 0)
-        N_samples = int(total_duration / self._sampling_period) + 1
+        N_samples = _sample_count(total_duration, self._sampling_period)
 
         # Timestamps.
         timestamps = self._sampling_period * np.arange(N_samples)
 
-        # Values.
-        values = np.zeros(N_samples)
-        i = 0
-        offset = 0
-        for t in range(N_samples):
-            if self._sampling_period * t - offset >= self._piece_durations[i]:
-                offset += self._piece_durations[i]
-                i += 1
-            if t < N_samples - 1:
-                values[t] = control_points[i]
-            else:
-                values[t] = control_points[-1]
+        # Values. Piece i covers [start_i, end_i): a sample exactly at a
+        # boundary belongs to the next piece, and times past the last piece
+        # (the duration may be rounded up) take the last value, as does the
+        # final sample. The piece is looked up from the boundaries instead of
+        # accumulating durations, which put boundaries one sample late through
+        # floating point error and advanced at most one piece per sample.
+        piece_ends = np.cumsum(self._piece_durations)
+        tolerance = _TIME_TOLERANCE * self._sampling_period
+        pieces = np.searchsorted(piece_ends, timestamps + tolerance, side="right")
+        pieces = np.minimum(pieces, len(control_points) - 1)
+        pieces[-1] = len(control_points) - 1
+        values = np.asarray(control_points, dtype=float)[pieces]
 
         return [timestamps, values]
 
@@ -823,7 +836,7 @@ class PiecewiseLinearSignal(SignalRepresentation):
         # lengths do not exactly sum to an integer.
         if self._round_duration:
             total_duration = round(total_duration, 0)
-        N_samples = int(total_duration / self._sampling_period) + 1
+        N_samples = _sample_count(total_duration, self._sampling_period)
 
         # Timestamps.
         timestamps = self._sampling_period * np.arange(N_samples)
