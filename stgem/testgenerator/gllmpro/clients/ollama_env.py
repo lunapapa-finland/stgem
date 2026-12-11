@@ -28,7 +28,7 @@ class LLMClientOllamaEnv(LLMClientOpenAICompatible):
 
         api_key = self.parameters.get("api_key") or "ollama"
         base_url = resolve_ollama_base_url(self.parameters)
-        return openai.OpenAI(api_key=api_key, base_url=base_url)
+        return openai.OpenAI(api_key=api_key, base_url=base_url, max_retries=0)
 
 
 __all__ = ["LLMClientOllamaEnv"]

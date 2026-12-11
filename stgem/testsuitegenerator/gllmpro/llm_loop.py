@@ -362,7 +362,9 @@ class LLMLoop:
         self.weights = dict(self.scheduler.weights)
         self.q_l = float(self.scheduler.q_l)
 
-    def _reason(self, budget_remaining: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, float]:
+    def _reason(
+        self, budget_remaining: int, *, should_stop: Callable[[], bool] | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, float]:
         allow_features = list(self.input_features.keys())
         proposer, draw = self.scheduler.choose(self.rng)
 
@@ -377,6 +379,7 @@ class LLMLoop:
                 run_seed=int(self.parameters.get("seed", 1234)) + self.iteration,
                 truncate_k=self._truncate_k,
                 truncate_k_prime=self._truncate_k_prime,
+                should_stop=should_stop,
             )
         else:
             accepted, rejected, meta = self._propose_stochastic(
@@ -568,6 +571,10 @@ class LLMLoop:
             "status": status,
             "budget_remaining": budget_remaining,
         }
+        if "request_failure" in meta:
+            iteration_record["request_failure"] = meta["request_failure"]
+        if meta.get("request_stopped"):
+            iteration_record["request_stopped"] = True
         self.ledger.log_iteration(iteration_record)
         self._write_llm_interactions_file(
             self.iteration,
@@ -623,11 +630,13 @@ class LLMLoop:
             }
             self.ledger.log_projection_row(projection)
 
-    def propose(self, budget_remaining: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, float]:
+    def propose(
+        self, budget_remaining: int, *, should_stop: Callable[[], bool] | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, float]:
         # Refresh from the ledger so REASON uses the last committed state.
         self._rehydrate_from_ledger()
         q_before = self.q_l
-        accepted, rejected, meta, proposer, draw = self._reason(budget_remaining)
+        accepted, rejected, meta, proposer, draw = self._reason(budget_remaining, should_stop=should_stop)
         self._pending_reason = {
             "q_before": q_before,
             "draw": draw,
@@ -756,8 +765,11 @@ class LLMLoop:
                 or client_params.get("generating_reasoning", {}).get("effort")
             )
 
+            fallback_id = f"{iteration}-{attempt_no}"
+            if "request_attempt" in context:
+                fallback_id += f"-{context['request_attempt']}"
             lines.append(f"file_path: {self.run_dir / 'llm_interactions.jsonl'}")
-            lines.append(f"id: {context.get('id', f'{iteration}-{attempt_no}')}")
+            lines.append(f"id: {context.get('id', fallback_id)}")
             lines.append(f"ts: {ts}")
             lines.append(f"ts_iso_utc: {ts_iso}")
             lines.append("jsonl_line: -")
