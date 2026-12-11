@@ -316,7 +316,9 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
             self.llm_loop.status = self._limit_status()
             return self._step_result(None, [], [], [], self.llm_loop.status)
 
-        accepted, rejected, meta, proposer, _ = self.llm_loop.propose(budget_remaining)
+        accepted, rejected, meta, proposer, _ = self.llm_loop.propose(
+            budget_remaining, should_stop=self.limit.finished if self.limit is not None else None,
+        )
         if not accepted:
             status = (
                 self._limit_status()
@@ -324,7 +326,10 @@ class LLMTestSuiteGenerator(TestSuiteGenerator):
                 else STATUS_INTERACTION_FAILURE
             )
             self.llm_loop.observe(proposer, meta.get("prompt_id"), [], [], status)
-            return self._step_result(proposer, [], rejected, [], status)
+            result = self._step_result(proposer, [], rejected, [], status)
+            if "request_failure" in meta:
+                result["request_failure"] = meta["request_failure"]
+            return result
 
         rewards: list[float] = []
         exec_results: list[dict[str, Any]] = []

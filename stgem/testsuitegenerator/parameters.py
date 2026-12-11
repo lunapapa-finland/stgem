@@ -680,6 +680,7 @@ def get_LLM_parameters(include_constants: bool = False):
         "model": "mock",
         "effort": "low",
         "request_timeout": 500,
+        "request_retry_delays": [1.0, 2.0, 4.0],
     }
 
     default_prompt_parameters = {

@@ -112,3 +112,28 @@ passes parsing and validation, the run returns completed results with status
 
 Responses may contain a JSON object or array, optionally inside a complete JSON
 Markdown fence. Candidate schema, bounds and novelty checks still apply.
+
+## Request failures and retries
+
+The generator controls transport retries. Each client call makes one request;
+SDK retries and automatic requests with stripped parameters are disabled. Timeout,
+reasoning effort and other configured settings are preserved across attempts.
+
+`client_parameters["request_retry_delays"]` specifies the backoff delays in
+seconds. The default `[1.0, 2.0, 4.0]` permits one initial request and up to three
+retries. Set it to `[]` for one attempt. Retryable failures include connection
+errors, timeouts and HTTP 408, 409, 429, 500, 502, 503 and 504. Other HTTP failures,
+including 400, 401 and 403, end the proposal round without another request.
+
+Transport retries are separate from `retry_limit`, which controls attempts to
+obtain usable candidates. Once a request exhausts its transport retries, the
+generator does not restart that allowance through the proposal-attempt loop.
+It returns completed tests with status `InteractionFailure` and records a
+structured `request_failure` in the iteration ledger and the terminal internal
+step result. Failed physical attempts remain visible in the interaction records.
+Missing credentials, unavailable dependencies and unexpected programming errors
+raise immediately rather than being treated as empty model output.
+
+Caller limits are checked before requests and during retry waits. Expiry stops
+further requests and returns completed results with the appropriate limit status.
+An already running request remains subject to its configured request timeout.
