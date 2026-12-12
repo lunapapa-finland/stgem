@@ -459,6 +459,19 @@ class FeatureVector(Feature):
                 features.append(f)
 
 
+# Packed values within this distance outside [-1, 1] are round-off errors.
+_PACK_TOLERANCE = 1e-9
+
+
+def _snap_to_unit_interval(x):
+    """Moves packed values that are outside [-1, 1] only by floating point
+    round-off (e.g. 1 + 2e-16 after packing an unpacked 1) back to -1 or 1.
+    Values farther outside are left as they are."""
+    x = np.asarray(x, dtype=float)
+    x = np.where((x > 1) & (x <= 1 + _PACK_TOLERANCE), 1.0, x)
+    return np.where((x < -1) & (x >= -1 - _PACK_TOLERANCE), -1.0, x)
+
+
 class RealVector(Feature):
     """A feature that is a vector of real numbers."""
 
@@ -526,7 +539,7 @@ class RealVector(Feature):
         x = np.array(self._value)
         M = self._max_value
         m = self._min_value
-        return 2 * ((x - m) / (M - m)) - 1
+        return _snap_to_unit_interval(2 * ((x - m) / (M - m)) - 1)
 
     def unpack(self, value):
         """
@@ -543,7 +556,10 @@ class RealVector(Feature):
 
         if np.isscalar(value):
             value = [value]
-        x = np.array(value)
+        # Compute in float64: generators produce float32, whose round-off
+        # (1e-7) loses precision and could pack an endpoint -1 or 1 back to
+        # farther outside [-1, 1] than the pack tolerance.
+        x = np.asarray(value, dtype=float)
         M = self._max_value
         m = self._min_value
         self._value = 0.5 * ((M - m) * x + M + m)
@@ -908,7 +924,7 @@ class Real(Feature):
 
         M = self._max_value
         m = self._min_value
-        return 2 * ((self._value - m) / (M - m)) - 1
+        return float(_snap_to_unit_interval(2 * ((self._value - m) / (M - m)) - 1))
 
     def unpack(self, value):
         """
@@ -926,7 +942,8 @@ class Real(Feature):
 
         M = self._max_value
         m = self._min_value
-        self._value = 0.5 * ((M - m) * value + M + m)
+        # Compute in float64, see RealVector.unpack.
+        self._value = 0.5 * ((M - m) * float(value) + M + m)
 
     def set(self, value):
         """Set the value of the real number."""

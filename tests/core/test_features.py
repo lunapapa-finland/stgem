@@ -451,3 +451,32 @@ def test_signal_keeps_last_sample(signal_class):
     t, v = s.synthesize_signal()
     assert np.allclose(t, [0.0, 0.1, 0.2, 0.3])
     assert v[-1] == s._value[-1]
+
+
+def test_pack_unpack_endpoints_stay_in_unit_interval():
+    # Regression: OGAN's generator (float32, tanh) outputs exactly -1 and 1.
+    # Unpacked in float32 and packed again, 1 became 1.0000002 for e.g. the
+    # range [-0.4, 0.4], and SearchSpace.record failed its assertion. Even in
+    # float64 the round trip can give 1 + 2e-16.
+    rng = np.random.default_rng(0)
+    for _ in range(2000):
+        m, M = round(rng.uniform(-10, 0), 3), round(rng.uniform(0.01, 10), 3)
+        endpoints = np.array([1.0, -1.0], dtype=np.float32)
+
+        vector = PiecewiseConstantSignal(piece_durations=[1, 1], min_value=m, max_value=M)
+        vector.unpack(endpoints)
+        packed = vector.pack()
+        assert np.all(np.abs(packed) <= 1) and np.allclose(packed, [1.0, -1.0])
+
+        real = Real(min_value=m, max_value=M)
+        for endpoint in endpoints:
+            real.unpack(endpoint)
+            assert abs(real.pack()) <= 1 and np.isclose(real.pack(), endpoint)
+
+
+def test_pack_keeps_values_outside_range():
+    # Only round-off is snapped: a value really outside the range still packs
+    # outside [-1, 1].
+    real = Real(min_value=0, max_value=1)
+    real._value = 1.5
+    assert real.pack() == 2.0
