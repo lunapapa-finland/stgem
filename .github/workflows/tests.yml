@@ -2,7 +2,7 @@
 #
 # Pushes and pull requests run the quick tests (-m "not slow"). The nightly
 # schedule and runs started by hand (Actions > Tests > Run workflow) run the
-# full suite.
+# full suite, then the distributed tests with Ray installed.
 name: Tests
 
 on:
@@ -57,9 +57,22 @@ jobs:
             ./run-tests.sh -m "not slow" --junitxml=pytest-report.xml
           fi
 
+      # Distributed execution needs Ray, an optional extra. Its tests start Ray
+      # clusters and some depend on timing, so they run only in the nightly and
+      # hand-started runs, after the main suite, and serially: one Ray instance
+      # at a time on the runner's few cores.
+      - name: Install Ray
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: pip install -e ".[distributed]"
+
+      - name: Run distributed tests
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        timeout-minutes: 20
+        run: ./run-tests.sh -n 0 tests/distributed --junitxml=pytest-report-distributed.xml
+
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pytest-report
-          path: pytest-report.xml
+          path: pytest-report*.xml
