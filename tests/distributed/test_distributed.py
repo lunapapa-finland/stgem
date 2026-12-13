@@ -195,6 +195,7 @@ def test_rejected_draws_do_not_overlap(model):
     assert sorted(distributed) == sorted(sequential)
 
 
+@needs_ray
 @pytest.mark.slow
 def test_reseeding_reaches_cached_rngs():
     """WOGAN's analyzer keeps its own reference to a random number generator."""
