@@ -678,7 +678,6 @@ def get_LLM_parameters(include_constants: bool = False):
     default_client_parameters = {
         "model_type": "mock",
         "model": "mock",
-        "effort": "low",
         "request_timeout": 500,
         "request_retry_delays": [1.0, 2.0, 4.0],
     }

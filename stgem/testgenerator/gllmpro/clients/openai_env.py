@@ -13,8 +13,6 @@ class LLMClientOpenAIEnv(LLMClientOpenAICompatible):
 
     default_parameters = {
         **LLMClientOpenAICompatible.default_parameters,
-        "model_type": "openai_env",
-        "provider": "openai",
         "env_api_key_var": "OPENAI_API_KEY",
         "env_base_url_var": "OPENAI_BASE_URL",
     }

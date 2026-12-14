@@ -107,7 +107,7 @@ def sdk(monkeypatch):
     return state
 
 
-@pytest.mark.parametrize("client_class", [LLMClientOpenAICompatible, LLMClientOpenAIEnv, LLMClientOllamaEnv])
+@pytest.mark.parametrize("client_class", [LLMClientOpenAICompatible, LLMClientOpenAIEnv])
 @pytest.mark.parametrize("base_url", [None, "https://configured.example.invalid/v1"])
 def test_all_sdk_constructors_disable_hidden_retries(sdk, client_class, base_url):
     client = client_class(parameters={"api_key": SECRET, "base_url": base_url})
@@ -118,23 +118,57 @@ def test_all_sdk_constructors_disable_hidden_retries(sdk, client_class, base_url
     assert sdk.constructors[0]["max_retries"] == 0
 
 
-@pytest.mark.parametrize("max_tokens", [None, 128])
-def test_single_responses_request_keeps_timeout_and_reasoning_without_requiring_a_token_cap(sdk, max_tokens):
+@pytest.mark.parametrize(("cap_parameters", "expected_cap"), [
+    ({}, 512), ({"max_tokens": None}, None), ({"max_tokens": 128}, 128),
+])
+def test_single_responses_request_keeps_timeout_and_reasoning(sdk, cap_parameters, expected_cap):
+    run_uuid = "860c9849-8581-469e-99d7-12b9fb28918e"
     client = LLMClientOpenAICompatible(parameters={
-        "api_key": SECRET, "model": "gpt-5-example", "max_tokens": max_tokens,
-        "request_timeout": 17, "effort": "low", "prompt_cache_key": "offline-cache",
+        "api_key": SECRET, **cap_parameters,
+        "request_timeout": 17, "effort": "low",
+        # Opt in to reusing the run UUID for cache routing in this Responses request.
+        "enable_prompt_cache_key": True, "run_id": run_uuid,
     })
 
     assert json.loads(client.send_request("offline prompt")) == CANDIDATE
 
     assert len(sdk.requests) == 1
+    assert sdk.requests[0]["model"] == "gpt-6.2-sol"
+    assert sdk.requests[0]["input"] == "offline prompt"
     assert sdk.requests[0]["timeout"] == 17
     assert sdk.requests[0]["reasoning"] == {"effort": "low"}
-    assert sdk.requests[0]["prompt_cache_key"] == "offline-cache"
-    if max_tokens is None:
+    assert sdk.requests[0]["prompt_cache_key"] == run_uuid
+    if expected_cap is None:
         assert "max_output_tokens" not in sdk.requests[0]
     else:
-        assert sdk.requests[0]["max_output_tokens"] == max_tokens
+        assert sdk.requests[0]["max_output_tokens"] == expected_cap
+
+
+@pytest.mark.parametrize("cap_parameters", [{}, {"max_tokens": 128}])
+def test_chat_completions_only_sends_an_explicit_output_cap(sdk, cap_parameters):
+    client = LLMClientOpenAIEnv(parameters={
+        "api_key": SECRET, "api_mode": "chat_completions", **cap_parameters,
+    })
+
+    assert json.loads(client.send_request("offline prompt")) == CANDIDATE
+
+    request, = sdk.requests
+    assert request["messages"][-1] == {"role": "user", "content": "offline prompt"}
+    if cap_parameters:
+        assert request["max_tokens"] == cap_parameters["max_tokens"]
+    else:
+        assert "max_tokens" not in request
+
+
+@pytest.mark.parametrize("api_mode", ["auto", "chat", None, ["responses"]])
+def test_invalid_api_mode_fails_before_sdk_initialization(sdk, api_mode):
+    client = LLMClientOpenAICompatible(parameters={"api_key": SECRET, "api_mode": api_mode})
+
+    with pytest.raises(ValueError, match="api_mode"):
+        client.send_request("offline prompt")
+
+    assert not sdk.constructors
+    assert not sdk.requests
 
 
 @pytest.mark.parametrize("error", [TimeoutError(SECRET), HTTPFailure(429), HTTPFailure(401)])

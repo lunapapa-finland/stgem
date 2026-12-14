@@ -440,7 +440,7 @@ def test_synthetic_benchmarks_sota():
     execution_budget = 1500
     seeds = [1]
     
-    # Other presets: OPENAI-GPT-5-2025-08-07, STOCHASTIC-UNIFORM.
+    # Other presets: OPENAI-GPT-6.2-SOL, STOCHASTIC-UNIFORM.
     # For GENERIC-LLM, pass client_parameters to build_tsg (see README).
     identifiers = ["MOCK-LLM"]
     alpha_renaming = False

@@ -324,7 +324,7 @@ def test_stop_is_checked_before_backoff_and_before_another_proposal(
     assert sleeps == []
 
 
-@pytest.mark.parametrize("model_type", ["openai", "openai_env", "ollama_env"])
+@pytest.mark.parametrize("model_type", ["openai_env", "ollama_env"])
 @pytest.mark.parametrize("chained", [False, True])
 def test_real_clients_do_not_retry_sdk_construction_errors(
     make_generator, monkeypatch, sleeps, model_type, chained,
@@ -357,7 +357,7 @@ def test_real_clients_do_not_retry_sdk_construction_errors(
     assert sleeps == []
 
 
-@pytest.mark.parametrize("model_type", ["openai", "openai_env", "ollama_env"])
+@pytest.mark.parametrize("model_type", ["openai_env", "ollama_env"])
 @pytest.mark.parametrize("error_type", [ConnectionError, TimeoutError])
 def test_real_clients_do_not_retry_transport_named_response_processing_errors(
     make_generator, monkeypatch, sleeps, model_type, error_type,
@@ -390,7 +390,7 @@ def test_real_clients_do_not_retry_transport_named_response_processing_errors(
 def test_real_client_transport_timeout_is_normalized_and_retried_with_identical_settings(
     make_generator, monkeypatch, sleeps,
 ):
-    generator = make_generator(model_type="openai", model="gpt-5-test", request_retry_delays=[0.2])
+    generator = make_generator(model_type="openai_env", model="gpt-5-test", request_retry_delays=[0.2])
     requests = []
 
     def create(**kwargs):

@@ -8,7 +8,6 @@ from typing import Any
 from stgem.testgenerator.gllmpro.clients.base import LLMClientBase
 from stgem.testgenerator.gllmpro.clients.adapters import (
     OpenAIProviderAdapter,
-    OllamaProviderAdapter,
     ProviderAdapter,
 )
 from stgem.testgenerator.gllmpro.clients.errors import normalize_request_error
@@ -18,14 +17,14 @@ class LLMClientOpenAICompatible(LLMClientBase):
     """Call an OpenAI-compatible endpoint and return parsed candidates list."""
 
     default_parameters = {
-        "model_type": "openai",
-        "provider": "openai",
-        "model": "gpt-4o-mini",
+        "model_type": "openai_env",
+        "model": "gpt-6.2-sol",
+        "api_mode": "responses",
         "temperature": 0.3,
-        "max_tokens": 512,
         "api_key": None,
         "base_url": None,
         "default_headers": None,
+        "enable_prompt_cache_key": False,
     }
 
     def _get_client(self):  # pragma: no cover - network dependency
@@ -43,21 +42,7 @@ class LLMClientOpenAICompatible(LLMClientBase):
             client = openai.OpenAI(api_key=api_key, default_headers=default_headers, max_retries=0)
         return client
 
-    def _is_ollama_like(self) -> bool:
-        model_type = str(self.parameters.get("model_type", "")).lower()
-        if model_type in {"ollama", "ollama_env", "deepseek_ollama", "deepseek-r1-ollama"}:
-            return True
-        base_url = str(self.parameters.get("base_url") or "").lower()
-        return "localhost:11434" in base_url or "127.0.0.1:11434" in base_url
-
     def _make_provider_adapter(self) -> ProviderAdapter:
-        provider = str(self.parameters.get("provider") or "").strip().lower()
-        if provider == "ollama":
-            return OllamaProviderAdapter()
-        if provider == "openai":
-            return OpenAIProviderAdapter()
-        if self._is_ollama_like():
-            return OllamaProviderAdapter()
         return OpenAIProviderAdapter()
 
     def send_request(self, prompt: str, context: dict[str, Any] | None = None) -> str:  # pragma: no cover - network dependency

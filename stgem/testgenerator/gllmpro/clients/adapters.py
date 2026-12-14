@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Any
 
 
+OPENAI_API_MODES = ("responses", "chat_completions")
+
+
 def resolve_ollama_base_url(parameters: dict[str, Any]) -> str:
     """Prefer an explicit endpoint, then the configured environment variable."""
     return str(
@@ -139,10 +142,6 @@ class OpenAIProviderAdapter(ProviderAdapter):
             except Exception:
                 return ""
 
-    @staticmethod
-    def _is_reasoning_model(model_name: Any) -> bool:
-        return isinstance(model_name, str) and model_name.startswith(("gpt-5", "o1", "o3"))
-
     def build_primary_request(
         self,
         prompt: str,
@@ -150,43 +149,42 @@ class OpenAIProviderAdapter(ProviderAdapter):
         context: dict[str, Any] | None = None,
     ) -> AdapterRequest:
         del context
-        model_name = parameters.get("model")
-        max_tokens = parameters.get("max_tokens")
+        api_mode = parameters.get("api_mode", "responses")
+        if not isinstance(api_mode, str) or api_mode not in OPENAI_API_MODES:
+            raise ValueError("api_mode must be 'responses' or 'chat_completions'")
+        kwargs: dict[str, Any] = {"model": parameters.get("model")}
         timeout = parameters.get("request_timeout") or parameters.get("timeout")
-        cache_key = parameters.get("run_id") or parameters.get("prompt_cache_key")
+        if timeout:
+            kwargs["timeout"] = float(timeout)
+        cache_key_enabled = parameters.get("enable_prompt_cache_key", False)
+        if not isinstance(cache_key_enabled, bool):
+            raise ValueError("enable_prompt_cache_key must be a boolean")
+        # GLLMPro supplies its run UUID as run_id. Reuse it across the run's
+        # OpenAI-compatible requests to help route prompts with shared prefixes.
+        cache_key = parameters.get("run_id") if cache_key_enabled else None
+        if cache_key:
+            kwargs["prompt_cache_key"] = str(cache_key)
 
-        if self._is_reasoning_model(model_name):
-            kwargs: dict[str, Any] = {
-                "model": model_name,
-                "input": prompt,
-            }
-            if cache_key is not None:
-                kwargs["prompt_cache_key"] = str(cache_key)
+        if api_mode == "responses":
+            kwargs["input"] = prompt
+            max_tokens = parameters.get("max_tokens", 512)
             if isinstance(max_tokens, (int, float)):
                 kwargs["max_output_tokens"] = int(max_tokens)
             effort = parameters.get("effort")
             if effort:
                 kwargs["reasoning"] = {"effort": str(effort)}
-            if timeout:
-                kwargs["timeout"] = float(timeout)
             return AdapterRequest(endpoint="responses", kwargs=kwargs)
 
-        kwargs = {
-            "model": model_name,
-            "messages": [
-                {"role": "system", "content": "You are a test generator emitting JSON only."},
-                {"role": "user", "content": prompt},
-            ],
-        }
+        kwargs["messages"] = [
+            {"role": "system", "content": "You are a test generator emitting JSON only."},
+            {"role": "user", "content": prompt},
+        ]
         temperature = parameters.get("temperature")
         if temperature is not None:
             kwargs["temperature"] = temperature
+        max_tokens = parameters.get("max_tokens")
         if isinstance(max_tokens, (int, float)):
             kwargs["max_tokens"] = int(max_tokens)
-        if cache_key is not None:
-            kwargs["prompt_cache_key"] = str(cache_key)
-        if timeout:
-            kwargs["timeout"] = float(timeout)
         return AdapterRequest(endpoint="chat.completions", kwargs=kwargs)
 
     def build_fallback_requests(self, request: AdapterRequest, error: Exception) -> list[AdapterRequest]:

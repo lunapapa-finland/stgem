@@ -8,7 +8,6 @@ import urllib.request
 
 import pytest
 
-from stgem.testgenerator.gllmpro.clients.adapters import OllamaProviderAdapter
 from stgem.testgenerator.gllmpro.clients.factory import make_client
 
 
@@ -126,31 +125,64 @@ def test_custom_key_variable_does_not_fall_back_to_openai_key(
     assert not fake_openai
 
 
+def test_openai_env_uses_chat_completions_on_the_ollama_host(monkeypatch):
+    openai = pytest.importorskip("openai")
+    import httpx
+
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "[]"}}]})
+
+    def unexpected_native_request(*args, **kwargs):
+        pytest.fail("openai_env must use the OpenAI-compatible route")
+
+    make_sdk_client = openai.OpenAI
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http_client:
+        def make_openai(**kwargs):
+            return make_sdk_client(http_client=http_client, **kwargs)
+
+        monkeypatch.setattr(urllib.request, "urlopen", unexpected_native_request)
+        monkeypatch.setattr(openai, "OpenAI", make_openai)
+        client = make_client({
+            "model_type": "openai_env",
+            "model": "gemma3:4b",
+            "base_url": "http://localhost:11434/v1",
+            "api_key": "ollama",
+            "api_mode": "chat_completions",
+            "provider": "ollama",
+        })
+
+        assert json.loads(client.send_request("Generate a candidate")) == []
+
+    request, = requests
+    assert str(request.url) == "http://localhost:11434/v1/chat/completions"
+    assert request.method == "POST"
+    assert json.loads(request.content)["model"] == "gemma3:4b"
+
+
 @pytest.mark.parametrize(
-    ("parameters", "environment", "sdk_url", "native_url"),
+    ("parameters", "environment", "native_url"),
     [
         (
             {"base_url": "http://explicit.example.invalid:11434/v1"},
             {"OLLAMA_BASE_URL": "http://environment.example.invalid:11434/v1"},
-            "http://explicit.example.invalid:11434/v1",
             "http://explicit.example.invalid:11434/api/chat",
         ),
         (
             {"base_url": "http://explicit.example.invalid:11434/v1/"},
             {"OLLAMA_BASE_URL": "http://environment.example.invalid:11434/v1"},
-            "http://explicit.example.invalid:11434/v1/",
             "http://explicit.example.invalid:11434/api/chat",
         ),
         (
             {"base_url": "http://explicit.example.invalid:11434/"},
             {"OLLAMA_BASE_URL": "http://environment.example.invalid:11434/v1"},
-            "http://explicit.example.invalid:11434/",
             "http://explicit.example.invalid:11434/api/chat",
         ),
         (
             {},
             {"OLLAMA_BASE_URL": "http://environment.example.invalid:11434/v1/"},
-            "http://environment.example.invalid:11434/v1/",
             "http://environment.example.invalid:11434/api/chat",
         ),
         (
@@ -159,10 +191,9 @@ def test_custom_key_variable_does_not_fall_back_to_openai_key(
                 "STGEM_TEST_BASE_URL": "http://custom.example.invalid:11434/",
                 "OLLAMA_BASE_URL": "http://environment.example.invalid:11434/v1",
             },
-            "http://custom.example.invalid:11434/",
             "http://custom.example.invalid:11434/api/chat",
         ),
-        ({}, {}, "http://localhost:11434/v1", "http://localhost:11434/api/chat"),
+        ({}, {}, "http://localhost:11434/api/chat"),
     ],
     ids=[
         "explicit-v1",
@@ -173,8 +204,8 @@ def test_custom_key_variable_does_not_fall_back_to_openai_key(
         "localhost-default",
     ],
 )
-def test_ollama_sdk_and_native_transport_use_the_configured_endpoint(
-    parameters, environment, sdk_url, native_url,
+def test_ollama_env_uses_the_configured_native_endpoint(
+    parameters, environment, native_url,
     endpoint_environment, fake_openai, monkeypatch,
 ):
     for name, value in environment.items():
@@ -183,7 +214,7 @@ def test_ollama_sdk_and_native_transport_use_the_configured_endpoint(
 
     def fake_urlopen(request, *, timeout):
         captured.append((request, timeout))
-        return io.BytesIO(b'{"message": {"content": "{}"}}')
+        return io.BytesIO(b'{"message": {"content": "[]"}}')
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     client = make_client({
@@ -193,15 +224,9 @@ def test_ollama_sdk_and_native_transport_use_the_configured_endpoint(
         **parameters,
     })
 
-    client._get_client()
-    adapter = client._make_provider_adapter()
-    assert isinstance(adapter, OllamaProviderAdapter)
-    request = adapter.build_primary_request("Generate a candidate", client.parameters)
-    assert request.endpoint == "ollama.native.chat"
-    adapter.execute_request(None, request)
+    assert json.loads(client.send_request("Generate a candidate")) == []
 
-    assert len(fake_openai) == 1
-    assert fake_openai[0]["base_url"] == sdk_url
+    assert not fake_openai
     assert len(captured) == 1
     sent_request, timeout = captured[0]
     assert sent_request.full_url == native_url

@@ -148,7 +148,7 @@ def test_official_openai_preset_reads_the_openai_key(tmp_path, monkeypatch):
         return SimpleNamespace()
 
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=fake_openai))
-    parameters, tsg = build_tsg("OPENAI-GPT-5-2025-08-07", str(tmp_path), 10, 1, False)
+    parameters, tsg = build_tsg("OPENAI-GPT-6.2-SOL", str(tmp_path), 10, 1, False)
 
     client = tsg.llm_loop.generator.client
     assert client.parameters["env_api_key_var"] == "OPENAI_API_KEY"
@@ -176,6 +176,7 @@ def test_generic_endpoint_and_credential_override_environment_defaults(tmp_path,
         client_parameters={
             "model_type": "openai_env",
             "model": "custom-model",
+            "api_mode": "chat_completions",
             "base_url": "https://configured.example/v1",
             "env_api_key_var": "CUSTOM_LLM_API_KEY",
         },
