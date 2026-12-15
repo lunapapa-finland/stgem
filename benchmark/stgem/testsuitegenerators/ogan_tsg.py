@@ -1,6 +1,6 @@
 """OGAN_TestSuiteGenerator, the test suite generator of the OGAN paper."""
 
-from benchmark.testsuitegenerator import testsuitegenerator, deep_merge, network_type
+from benchmark.stgem.testsuitegenerator import testsuitegenerator, deep_merge, network_type
 
 
 @testsuitegenerator("OGAN_TSG", options=None)

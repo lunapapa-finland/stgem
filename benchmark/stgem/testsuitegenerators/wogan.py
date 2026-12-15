@@ -1,6 +1,6 @@
 """WOGAN as falsify() runs it."""
 
-from benchmark.testsuitegenerator import testsuitegenerator, deep_merge, generator, network_type
+from benchmark.stgem.testsuitegenerator import testsuitegenerator, deep_merge, generator, network_type
 
 
 @generator("WOGAN")

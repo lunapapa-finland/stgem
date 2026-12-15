@@ -3,8 +3,8 @@
 from stgem.testgenerator.random import RandomGenerator
 from stgem.testsuitegenerator import ExploreExploitOneGoal
 
-from benchmark.testsuitegenerator import testsuitegenerator
-from benchmark.testsuitegenerators.bo import bo_generator
+from benchmark.stgem.testsuitegenerator import testsuitegenerator
+from benchmark.stgem.testsuitegenerators.bo import bo_generator
 
 
 @testsuitegenerator("BO_E5", options=("exploration", "generator_parameters", "model_parameters"))

@@ -2,7 +2,7 @@
 
 from stgem.testgenerator.random import RandomGenerator
 
-from benchmark.testsuitegenerator import testsuitegenerator, generator
+from benchmark.stgem.testsuitegenerator import testsuitegenerator, generator
 
 
 @generator("Random")

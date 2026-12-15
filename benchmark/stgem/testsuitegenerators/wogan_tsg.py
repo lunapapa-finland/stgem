@@ -1,6 +1,6 @@
 """WOGAN_TestSuiteGenerator, the test suite generator of the WOGAN paper."""
 
-from benchmark.testsuitegenerator import testsuitegenerator, deep_merge, network_type
+from benchmark.stgem.testsuitegenerator import testsuitegenerator, deep_merge, network_type
 
 
 @testsuitegenerator("WOGAN_TSG", options=None)

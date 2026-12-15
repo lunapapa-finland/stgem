@@ -5,7 +5,7 @@ keyword arguments for stgem.task.falsify that select the test suite generator, t
 either {"exploit_generator": ...} or {"test_suite_generator": ...}. The
 harness adds the SUT, the requirement, the limit and the seed.
 
-Each test suite generator lives in its own module of the benchmark.testsuitegenerators package and
+Each test suite generator lives in its own module of the benchmark.stgem.testsuitegenerators package and
 registers itself with the @testsuitegenerator decorator, under the name that the
 command line and the result files use. A module that builds a stgem test
 generator also registers that builder with @generator, so that suite
@@ -74,11 +74,11 @@ def generator(name: str):
 
 
 def _load():
-    """Import every module of benchmark.testsuitegenerators, so that they register."""
+    """Import every module of benchmark.stgem.testsuitegenerators, so that they register."""
     global _loaded  # pylint: disable=global-statement
     if _loaded:
         return
-    package = importlib.import_module("benchmark.testsuitegenerators")
+    package = importlib.import_module("benchmark.stgem.testsuitegenerators")
     for module in pkgutil.iter_modules(package.__path__):
         importlib.import_module(f"{package.__name__}.{module.name}")
     _loaded = True

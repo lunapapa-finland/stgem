@@ -1,6 +1,6 @@
 """Bayesian optimization as falsify() runs it."""
 
-from benchmark.testsuitegenerator import testsuitegenerator, generator
+from benchmark.stgem.testsuitegenerator import testsuitegenerator, generator
 
 
 @generator("BO")

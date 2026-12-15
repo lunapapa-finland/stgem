@@ -3,7 +3,7 @@
 from stgem.testgenerator.random import RandomGenerator
 from stgem.testsuitegenerator import ExploreExploitOneGoal
 
-from benchmark.testsuitegenerator import testsuitegenerator, deep_merge, generator, network_type
+from benchmark.stgem.testsuitegenerator import testsuitegenerator, deep_merge, generator, network_type
 
 
 @generator("OGAN")
