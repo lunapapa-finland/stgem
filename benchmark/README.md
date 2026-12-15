@@ -1,4 +1,4 @@
-# stgem harness for Falsipy
+# stgem and Falsipy
 
 [Falsipy](https://github.com/stgem2/falsipy) is a synthetic falsification benchmark: 74 falsification problems for
 cyber-physical systems, written in Python only (no MATLAB), described without reference to any falsification tool.
