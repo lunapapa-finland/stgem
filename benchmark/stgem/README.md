@@ -1,16 +1,15 @@
-# Running Falsipy with stgem
+# The stgem harness for Falsipy
 
 The harness that runs stgem's test suite generators on the problems of [Falsipy](https://github.com/stgem2/falsipy),
 the calibration of the problems, and baseline results. Use it to check that a change to stgem does not make
 falsification worse, and to develop and tune test suite generators. [sut.py](sut.py) turns a problem, under its
 default parametrization or another one, into a stgem system under test.
 
-## Installing Falsipy
+## Which Falsipy
 
-`pip install -e ".[benchmark]"` installs the Falsipy version that stgem pins (a tag in `pyproject.toml`). To work on
-the problems, install a Falsipy checkout instead: `pip install -e path/to/falsipy`. Every run records the Falsipy
-version and commit (`falsipy_version`, `falsipy_commit`, with `+dirty` for a checkout with changes), and the hash
-of its problem's file.
+Install Falsipy as described in [../README.md](../README.md): a clone installed with `pip install -e`, or the
+version that stgem pins. Every run records the Falsipy version and commit (`falsipy_version`, `falsipy_commit`, with
+`+dirty` for a checkout with changes), and the hash of its problem's file.
 
 ## Running the benchmark
 
@@ -18,16 +17,15 @@ From the repository root, in the stgem virtual environment:
 
 ```shell
 # One test suite generator, all problems, 10 seeds, 300 tests per run, results appended to a JSON lines file.
-python -m benchmark.stgem.run --testsuitegenerator OGAN --budget 300 --seeds 10 --workers 8 --out
-benchmark/stgem/results/ogan.jsonl
+python -m benchmark.stgem.run --testsuitegenerator OGAN --budget 300 --seeds 10 --workers 8 --out benchmark/stgem/results/ogan.jsonl
 
 # A subset of the problems.
 python -m benchmark.stgem.run --testsuitegenerator Random --problems 'sphere*' tank_low --out results/random.jsonl
 python -m benchmark.stgem.run --testsuitegenerator OGAN --landscapes smooth deceptive --out results/ogan-smooth.jsonl
 
-# Tuning: options are deep-merged into the test suite generator's parameters. The label names the configuration in
-reports. python -m benchmark.stgem.run --testsuitegenerator OGAN --label ogan-de150 \     --options
-'{"model_parameters": {"train_settings": {"discriminator_epochs": 150}}}' --out results/de150.jsonl
+# Tuning: options are deep-merged into the test suite generator's parameters. The label names the configuration in reports.
+python -m benchmark.stgem.run --testsuitegenerator OGAN --label ogan-de150 \
+    --options '{"model_parameters": {"train_settings": {"discriminator_epochs": 150}}}' --out results/de150.jsonl
 ```
 
 Each test suite generator is a module of [testsuitegenerators/](testsuitegenerators), one per test suite generator;
