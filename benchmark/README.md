@@ -14,7 +14,7 @@ Clone Falsipy next to stgem and install it, in editable mode, into stgem's virtu
 git clone https://github.com/stgem2/falsipy.git
 cd stgem
 source venv/bin/activate        # stgem's virtual environment
-pip install -e ../falsipy        # add "../falsipy[report]" for report --compare (needs scipy)
+pip install -e ../falsipy       # add "../falsipy[report]" for report --compare (needs scipy)
 ```
 
 With a checkout, changes to the problems take effect at once, and the calibration can be written back to it and
