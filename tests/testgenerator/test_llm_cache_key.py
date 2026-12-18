@@ -22,26 +22,24 @@ API_ROUTES = [
 
 
 @contextmanager
-def capture_requests(monkeypatch, *, reject_cache_key=False):
-    openai = pytest.importorskip("openai")
-    import httpx
-
+def capture_requests(monkeypatch, openai_http_modules, *, reject_cache_key=False):
+    openai, http = openai_http_modules
     requests = []
 
     def respond(request):
         payload = json.loads(request.content)
         requests.append((request, payload))
         if reject_cache_key and "prompt_cache_key" in payload:
-            return httpx.Response(422, json={"error": {"message": "Unexpected prompt_cache_key"}})
+            return http.Response(422, json={"error": {"message": "Unexpected prompt_cache_key"}})
         content = json.dumps(CANDIDATE)
         if request.url.path == "/v1/responses":
-            return httpx.Response(200, json={
+            return http.Response(200, json={
                 "output": [{"type": "message", "content": [{"type": "output_text", "text": content}]}],
             })
-        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+        return http.Response(200, json={"choices": [{"message": {"content": content}}]})
 
     sdk_constructor = openai.OpenAI
-    with httpx.Client(transport=httpx.MockTransport(respond)) as http_client:
+    with openai.DefaultHttpxClient(transport=http.MockTransport(respond)) as http_client:
         def constructor(**kwargs):
             return sdk_constructor(http_client=http_client, **kwargs)
 
@@ -61,14 +59,15 @@ def capture_requests(monkeypatch, *, reject_cache_key=False):
                  PROXY, None, id="disable-via-proxy"),
 ])
 def test_cache_key_follows_explicit_config(
-    tmp_path, monkeypatch, api_mode, path, parameters, environment, endpoint, expected_key,
+    tmp_path, monkeypatch, openai_http_modules, api_mode, path,
+    parameters, environment, endpoint, expected_key,
 ):
     for name in ("OPENAI_BASE_URL", "STGEM_TEST_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
 
-    with capture_requests(monkeypatch, reject_cache_key=expected_key is None) as requests:
+    with capture_requests(monkeypatch, openai_http_modules, reject_cache_key=expected_key is None) as requests:
         client = LLMClientOpenAIEnv(parameters={
             "api_key": "offline-test-key", "model": "gpt-6.2-sol", "api_mode": api_mode,
             "log_base_dir": str(tmp_path),
@@ -87,7 +86,9 @@ def test_cache_key_follows_explicit_config(
 
 
 @pytest.mark.parametrize(("api_mode", "path"), API_ROUTES)
-def test_new_run_resume_preserves_saved_api_mode_and_cache_key(tmp_path, monkeypatch, api_mode, path):
+def test_new_run_resume_preserves_saved_api_mode_and_cache_key(
+    tmp_path, monkeypatch, openai_http_modules, api_mode, path,
+):
     api_key = "offline-test-key"
     _, tsg = build_tsg(
         "GENERIC-LLM", str(tmp_path), 10, 1, False,
@@ -103,7 +104,7 @@ def test_new_run_resume_preserves_saved_api_mode_and_cache_key(tmp_path, monkeyp
     assert header["type"] == "header"
     assert header["parameters"]["client_parameters"]["api_mode"] == api_mode
 
-    with capture_requests(monkeypatch) as requests:
+    with capture_requests(monkeypatch, openai_http_modules) as requests:
         assert json.loads(original.generator.client.send_request("before resume")) == CANDIDATE
 
         # Omit the API mode so resume must restore it from the ledger.

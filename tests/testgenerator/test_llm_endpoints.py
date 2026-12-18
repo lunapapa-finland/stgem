@@ -125,21 +125,19 @@ def test_custom_key_variable_does_not_fall_back_to_openai_key(
     assert not fake_openai
 
 
-def test_openai_env_uses_chat_completions_on_the_ollama_host(monkeypatch):
-    openai = pytest.importorskip("openai")
-    import httpx
-
+def test_openai_env_uses_chat_completions_on_the_ollama_host(monkeypatch, openai_http_modules):
+    openai, http = openai_http_modules
     requests = []
 
     def respond(request):
         requests.append(request)
-        return httpx.Response(200, json={"choices": [{"message": {"content": "[]"}}]})
+        return http.Response(200, json={"choices": [{"message": {"content": "[]"}}]})
 
     def unexpected_native_request(*args, **kwargs):
         pytest.fail("openai_env must use the OpenAI-compatible route")
 
     make_sdk_client = openai.OpenAI
-    with httpx.Client(transport=httpx.MockTransport(respond)) as http_client:
+    with openai.DefaultHttpxClient(transport=http.MockTransport(respond)) as http_client:
         def make_openai(**kwargs):
             return make_sdk_client(http_client=http_client, **kwargs)
 
